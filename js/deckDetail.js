@@ -22,6 +22,7 @@ import {
   getPickedImageUrl,
   renderCardImageHtml
 } from './imageUpload.js';
+import { trackRecentAccess } from './recentTracker.js';
 
 export async function openDeck(deckId, autoStudyMode = null, skipPushState = false) {
   const { data: deck, error } = await supabaseClient.from('decks').select('*').eq('id', deckId).single();
@@ -47,6 +48,7 @@ export async function openDeckByShareId(shareId, autoStudyMode = null) {
 
 export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushState = false) {
   state.currentDeck = deck;
+  trackRecentAccess('decks', deck.id);
   state.isDeckOwner = state.currentUser && deck.user_id === state.currentUser.id;
 
   if (!skipPushState) {
@@ -482,7 +484,6 @@ export function initDeckDetailEvents() {
     });
   });
 
-  // カード新規作成（リッチテキスト＆フォント＆画像対応）
   document.getElementById('create-card-btn').addEventListener('click', async () => {
     if (!state.currentDeck || !state.isDeckOwner) return;
     let content = null;
@@ -535,6 +536,7 @@ export function initDeckDetailEvents() {
     if (error) {
       alert(`カード追加エラー: ${error.message}`);
     } else {
+      trackRecentAccess('decks', state.currentDeck.id);
       renderCardFormFields(type);
       const fontSelect = document.getElementById('input-card-font');
       if (fontSelect) fontSelect.value = font;
@@ -693,6 +695,9 @@ export function initDeckDetailEvents() {
 
     const { error } = await supabaseClient.from('cards').update({ content: newContent, page_number: pageVal, question_number: qNumVal }).eq('id', cardId);
     if (error) alert(`カード更新エラー: ${error.message}`);
-    else await loadCardsAndStats(state.currentDeck.id);
+    else {
+      trackRecentAccess('decks', state.currentDeck.id);
+      await loadCardsAndStats(state.currentDeck.id);
+    }
   };
 }
