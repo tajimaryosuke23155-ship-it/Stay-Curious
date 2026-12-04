@@ -1,5 +1,7 @@
 // js/googleSheetsSync.js
-import { GOOGLE_CLIENT_ID } from './config.js';
+import { GOOGLE_CLIENT_ID, escapeHtml } from './config.js';
+import { state } from './state.js';
+import { serializeCards } from './importExport.js';
 
 const SCOPES = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly';
 
@@ -7,7 +9,7 @@ let accessToken = null;
 let tokenClient = null;
 
 /**
- * Google OAuth トークンを取得（初回のみポップアップ）
+ * Google OAuth アクセストークン取得
  */
 function ensureGoogleAuth() {
   return new Promise((resolve, reject) => {
@@ -16,7 +18,7 @@ function ensureGoogleAuth() {
       return;
     }
     if (typeof google === 'undefined' || !google.accounts) {
-      reject(new Error('Google認証ライブラリの読み込み中です。数秒待ってから再度お試しください。'));
+      reject(new Error('Google認証ライブラリの読み込み中です。少し待ってから再度お試しください。'));
       return;
     }
 
@@ -35,8 +37,11 @@ function ensureGoogleAuth() {
             return;
           }
           accessToken = res.access_token;
-          const statusEl = document.getElementById('gsheet-auth-status');
-          if (statusEl) statusEl.textContent = '✅ Google連携済み';
+          const badge = document.getElementById('gsheet-auth-status');
+          if (badge) {
+            badge.textContent = '✅ Google連携済み';
+            badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+          }
           resolve(accessToken);
         }
       });
@@ -47,93 +52,36 @@ function ensureGoogleAuth() {
 }
 
 /**
- * カード配列をスプレッドシート用の2次元配列（ヘッダー＋全4形式データ）に変換
+ * Stay Curious のカードをスプレッドシート書き込み用の2次元配列に変換
  */
-function cardsToSheetRows(cards) {
-  const header = ['形式 (basic/order/multi/cloze)', '問題 / 表面 / 穴埋め文', '答え / 順番(->区切り) / 複数要素(/区切り)', 'タグ (カンマ区切り)', 'メモ・補足'];
-  const rows = [header];
+function buildSheetValues(cards) {
+  // 既存の serializeCards と同じ4列構成にする（再インポートと完全互換）
+  const tsv = serializeCards(cards, '\t');
+  const rows = tsv.split('\n').map(line => line.split('\t'));
 
-  (cards || []).forEach(card => {
-    const type = card.type || 'basic';
-    let col2 = '';
-    let col3 = '';
-
-    if (type === 'order') {
-      col2 = card.question || card.front || '';
-      col3 = Array.isArray(card.items) ? card.items.join(' -> ') : (card.back || '');
-    } else if (type === 'multi') {
-      col2 = card.question || card.front || '';
-      col3 = Array.isArray(card.answers) ? card.answers.join(' / ') : (card.back || '');
-    } else if (type === 'cloze') {
-      col2 = card.text || card.front || '';
-      col3 = card.back || '';
-    } else {
-      col2 = card.front || card.question || '';
-      col3 = card.back || '';
-    }
-
-    const tags = Array.isArray(card.tags) ? card.tags.join(', ') : (card.tags || '');
-    const note = card.note || '';
-    rows.push([type, col2, col3, tags, note]);
-  });
-
-  // 空デッキでも書き方がすぐ分かるようにサンプル行を1行入れる
-  if (rows.length === 1) {
-    rows.push(['basic', 'apple', 'りんご', '英単語, 食べ物', 'サンプル行（自由に編集・追加してください）']);
+  // カードが0枚の場合は全4形式のサンプル行を自動挿入
+  if (rows.length <= 1) {
+    rows.push(
+      ['achieve', '〜を達成する', '12', 'No.1'],
+      ['[並べ替え] 以下の出来事を古い順に並べ替えよ', '大化の改新 | 平城京遷都 | 平安京遷都', '45', '問3'],
+      ['[複数] 日本国憲法の三大原理を3つ挙げよ', '国民主権 | 基本的人権の尊重 | 平和主義', '88', '4'],
+      ['[穴埋め] 光合成は植物の{{葉緑体}}で行われ、{{デンプン}}と酸素をつくる。', '', '50', '2']
+    );
   }
-
   return rows;
 }
 
 /**
- * スプレッドシートの2次元配列をStay Curiousのカードオブジェクト配列にパース
+ * 自分のGoogleドライブにスプレッドシートを直接作成してデータを書き込む
  */
-export function sheetRowsToCards(rows) {
-  if (!rows || rows.length === 0) return [];
-  const cards = [];
-
-  rows.forEach((row, idx) => {
-    if (!row || row.length === 0) return;
-    const rawType = (row[0] || '').trim().toLowerCase();
-    const col2 = (row[1] || '').trim();
-    const col3 = (row[2] || '').trim();
-    const rawTags = (row[3] || '').trim();
-    const note = (row[4] || '').trim();
-
-    // 1行目がヘッダー行ならスキップ
-    if (idx === 0 && (rawType.includes('形式') || rawType === 'type' || col2.includes('問題'))) {
-      return;
-    }
-    if (!col2 && !col3) return;
-
-    const tags = rawTags ? rawTags.split(/[,、]/).map(t => t.trim()).filter(Boolean) : [];
-    const type = ['basic', 'order', 'multi', 'cloze'].includes(rawType) ? rawType : 'basic';
-
-    if (type === 'order') {
-      const items = col3.split(/\s*->\s*|\s*→\s*|\n/).map(s => s.trim()).filter(Boolean);
-      cards.push({ type: 'order', question: col2, front: col2, items, back: items.join(' -> '), tags, note });
-    } else if (type === 'multi') {
-      const answers = col3.split(/\s*\/\s*|\s*／\s*|\n/).map(s => s.trim()).filter(Boolean);
-      cards.push({ type: 'multi', question: col2, front: col2, answers, back: answers.join(' / '), tags, note });
-    } else if (type === 'cloze') {
-      cards.push({ type: 'cloze', text: col2, front: col2, back: col3, tags, note });
-    } else {
-      cards.push({ type: 'basic', front: col2, back: col3, tags, note });
-    }
-  });
-
-  return cards;
-}
-
-/**
- * 自分のGoogleドライブにスプレッドシートを直接新規作成してデータを書き込む
- */
-export async function createSpreadsheetInDrive(deckTitle, cards) {
+export async function createSpreadsheetInDrive() {
   const token = await ensureGoogleAuth();
-  const title = `StayCurious_${deckTitle || 'デッキ'}_${new Date().toLocaleDateString('ja-JP')}`;
-  const rows = cardsToSheetRows(cards);
+  const deckTitle = state.currentDeck?.title || 'StayCurious_Deck';
+  const dateStr = new Date().toLocaleDateString('ja-JP');
+  const title = `StayCurious_${deckTitle}_${dateStr}`;
+  const values = buildSheetValues(state.currentCards || []);
 
-  // 1. スプレッドシート本体を作成
+  // 1. スプレッドシート本体を新規作成
   const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
     method: 'POST',
     headers: {
@@ -155,17 +103,17 @@ export async function createSpreadsheetInDrive(deckTitle, cards) {
   const spreadsheetId = sheetData.spreadsheetId;
   const sheetId = sheetData.sheets[0].properties.sheetId;
 
-  // 2. カードデータを一括書き込み
+  // 2. 全カードデータを書き込み
   await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/Cards!A1?valueInputOption=USER_ENTERED`, {
     method: 'PUT',
     headers: {
       'Authorization': `Bearer ${token}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ values: rows })
+    body: JSON.stringify({ values })
   });
 
-  // 3. ヘッダー装飾＆列幅自動調整（見やすく整形）
+  // 3. ヘッダー装飾＆列幅自動調整
   await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
     method: 'POST',
     headers: {
@@ -188,7 +136,7 @@ export async function createSpreadsheetInDrive(deckTitle, cards) {
         },
         {
           autoResizeDimensions: {
-            dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 5 }
+            dimensions: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 4 }
           }
         }
       ]
@@ -203,7 +151,7 @@ export async function createSpreadsheetInDrive(deckTitle, cards) {
 }
 
 /**
- * マイドライブ内のスプレッドシート一覧を取得（最新20件）
+ * マイドライブ内のスプレッドシート一覧を取得（更新日順・最新20件）
  */
 export async function listDriveSpreadsheets() {
   const token = await ensureGoogleAuth();
@@ -222,64 +170,75 @@ export async function listDriveSpreadsheets() {
 }
 
 /**
- * 指定したスプレッドシートIDから全行を読み込む
+ * 指定したスプレッドシートから全行を取得してTSV文字列に変換
  */
-export async function fetchCardsFromSpreadsheet(spreadsheetId) {
+export async function fetchSpreadsheetAsTsv(spreadsheetId) {
   const token = await ensureGoogleAuth();
-  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A1:E1000`, {
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/A1:D1000`, {
     headers: { 'Authorization': `Bearer ${token}` }
   });
   const data = await res.json();
   if (!res.ok) {
     if (res.status === 401) accessToken = null;
-    throw new Error(data.error?.message || 'スプレッドシートの読み込みに失敗しました');
+    throw new Error(data.error?.message || 'シートの読み込みに失敗しました');
   }
-  return sheetRowsToCards(data.values || []);
+
+  const rows = data.values || [];
+  return rows.map(row => {
+    const cells = [row[0] || '', row[1] || '', row[2] || '', row[3] || ''];
+    return cells.map(cell => {
+      const str = String(cell);
+      return (str.includes('\t') || str.includes('"') || str.includes('\n'))
+        ? `"${str.replace(/"/g, '""')}"`
+        : str;
+    }).join('\t');
+  }).join('\n');
 }
 
 /**
- * UIボタンとGoogleスプレッドシート連携イベントを紐付ける
+ * UIボタンとGoogleスプレッドシート連携イベントを初期化
  */
-export function initGoogleSheetsDirectEvents({ getCurrentDeck, onCardsImported }) {
-  const btnCreate = document.getElementById('btn-gsheet-create');
-  const btnList = document.getElementById('btn-gsheet-list');
-  const linkArea = document.getElementById('gsheet-created-link');
+export function initGoogleSheetsDirectEvents(onTsvLoaded) {
+  const btnCreate = document.getElementById('gsheet-create-btn');
+  const btnList = document.getElementById('gsheet-list-btn');
+  const linkArea = document.getElementById('gsheet-created-link-area');
   const listArea = document.getElementById('gsheet-file-list-area');
   const listContainer = document.getElementById('gsheet-file-list');
 
   if (btnCreate) {
     btnCreate.addEventListener('click', async () => {
-      const deck = getCurrentDeck();
-      if (!deck) return alert('デッキが開かれていません。');
+      if (!state.currentDeck) return alert('単語帳が開かれていません');
 
-      const originalText = btnCreate.textContent;
+      const origText = btnCreate.textContent;
       btnCreate.disabled = true;
       btnCreate.textContent = '⏳ ドライブに作成中...';
       if (linkArea) linkArea.innerHTML = '';
 
       try {
-        const result = await createSpreadsheetInDrive(deck.title || deck.name, deck.cards || []);
+        const result = await createSpreadsheetInDrive();
         if (linkArea) {
           linkArea.innerHTML = `
-            <div style="display:flex; align-items:center; justify-content:space-between; background:#fff; padding:8px 12px; border-radius:8px; border:1px solid #86efac; gap:8px; flex-wrap:wrap;">
-              <span style="font-size:13px; color:#166534;">✅ <strong>${result.title}</strong> を作成しました！</span>
-              <a href="${result.spreadsheetUrl}" target="_blank" rel="noopener" style="background:#059669; color:#fff; padding:6px 12px; border-radius:6px; text-decoration:none; font-size:13px; font-weight:bold;">📄 シートを開く ↗</a>
+            <div class="mt-2 p-2.5 rounded-lg bg-white border border-emerald-200 flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs text-emerald-800 font-medium">✅ <strong>${escapeHtml(result.title)}</strong> を作成しました</span>
+              <a href="${result.spreadsheetUrl}" target="_blank" rel="noopener" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                📄 シートを開く ↗
+              </a>
             </div>
           `;
         }
         window.open(result.spreadsheetUrl, '_blank', 'noopener');
       } catch (err) {
-        alert('作成エラー: ' + err.message);
+        alert(`作成エラー: ${err.message}`);
       } finally {
         btnCreate.disabled = false;
-        btnCreate.textContent = originalText;
+        btnCreate.textContent = origText;
       }
     });
   }
 
   if (btnList) {
     btnList.addEventListener('click', async () => {
-      const originalText = btnList.textContent;
+      const origText = btnList.textContent;
       btnList.disabled = true;
       btnList.textContent = '⏳ 一覧を取得中...';
 
@@ -289,7 +248,7 @@ export function initGoogleSheetsDirectEvents({ getCurrentDeck, onCardsImported }
 
         listArea.classList.remove('hidden');
         if (files.length === 0) {
-          listContainer.innerHTML = '<div style="font-size:13px; color:#64748b;">マイドライブにスプレッドシートが見つかりませんでした。</div>';
+          listContainer.innerHTML = '<p class="text-xs text-slate-500 py-2">マイドライブにスプレッドシートが見つかりませんでした。</p>';
           return;
         }
 
@@ -297,23 +256,22 @@ export function initGoogleSheetsDirectEvents({ getCurrentDeck, onCardsImported }
         files.forEach(file => {
           const item = document.createElement('button');
           item.type = 'button';
-          item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; padding:8px 10px; border:1px solid #e2e8f0; border-radius:6px; background:#f8fafc; cursor:pointer; font-size:13px;';
+          item.className = 'w-full text-left px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 flex items-center justify-between gap-2 transition';
           const dateStr = new Date(file.modifiedTime).toLocaleDateString('ja-JP');
-          item.innerHTML = `<span>📄 <strong>${file.name}</strong></span><span style="color:#64748b; font-size:11px;">更新: ${dateStr}</span>`;
+          item.innerHTML = `
+            <span class="text-xs font-bold text-slate-800 truncate">📄 ${escapeHtml(file.name)}</span>
+            <span class="text-[11px] text-slate-400 whitespace-nowrap">更新: ${dateStr}</span>
+          `;
 
           item.addEventListener('click', async () => {
             item.disabled = true;
-            item.innerHTML = `<span>⏳ <strong>${file.name}</strong> を読み込み中...</span>`;
+            item.innerHTML = `<span class="text-xs font-bold text-emerald-700">⏳ ${escapeHtml(file.name)} を読み込み中...</span>`;
             try {
-              const importedCards = await fetchCardsFromSpreadsheet(file.id);
-              if (importedCards.length === 0) {
-                alert('読み込めるカードデータが見つかりませんでした（2行目以降にデータが入っているか確認してください）。');
-              } else {
-                onCardsImported(importedCards, file.name);
-                listArea.classList.add('hidden');
-              }
+              const tsv = await fetchSpreadsheetAsTsv(file.id);
+              onTsvLoaded(tsv, file.name);
+              listArea.classList.add('hidden');
             } catch (e) {
-              alert('読み込みエラー: ' + e.message);
+              alert(`読み込みエラー: ${e.message}`);
             } finally {
               item.disabled = false;
             }
@@ -322,10 +280,10 @@ export function initGoogleSheetsDirectEvents({ getCurrentDeck, onCardsImported }
           listContainer.appendChild(item);
         });
       } catch (err) {
-        alert('ドライブ取得エラー: ' + err.message);
+        alert(`ドライブ取得エラー: ${err.message}`);
       } finally {
         btnList.disabled = false;
-        btnList.textContent = originalText;
+        btnList.textContent = origText;
       }
     });
   }
