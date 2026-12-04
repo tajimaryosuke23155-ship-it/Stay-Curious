@@ -7,6 +7,7 @@ import { openCreatorPage, initCreatorEvents } from './creator.js';
 import { openClassPage, joinClassByCode, initClassEvents } from './classes.js';
 import { openFolderPage, initFolderEvents } from './folders.js';
 import { initStudyOptionEvents } from './studyOptions.js';
+import { initTestModeEvents } from './testMode.js';
 
 registerRouteHandlers({
   openDeck,
@@ -26,5 +27,5 @@ initCreatorEvents();
 initClassEvents();
 initFolderEvents();
 initStudyOptionEvents();
-
+initTestModeEvents();
 initAuthSession();
