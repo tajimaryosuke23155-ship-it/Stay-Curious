@@ -72,7 +72,9 @@ export function prepareCardsForStudy(cards, options = {}) {
         content: {
           ...card.content,
           front: card.content.back,
-          back: card.content.front
+          back: card.content.front,
+          frontImage: card.content.backImage || null,
+          backImage: card.content.frontImage || null
         },
         _isReversed: true
       };
@@ -249,7 +251,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
 }
 
 function getCardPreviewFront(card) {
-  if (card.card_type === 'basic') return stripHtmlToText(card.content.front);
+  if (card.card_type === 'basic') return stripHtmlToText(card.content.front) || '（画像問題）';
   if (card.card_type === 'order') return stripHtmlToText(card.content.prompt);
   if (card.card_type === 'multi_element') return stripHtmlToText(card.content.prompt);
   if (card.card_type === 'cloze') return stripHtmlToText(card.content.text).replace(/\{\{(.+?)\}\}/g, '（ $1 ）');
@@ -257,7 +259,7 @@ function getCardPreviewFront(card) {
 }
 
 function getCardPreviewBack(card) {
-  if (card.card_type === 'basic') return stripHtmlToText(card.content.back);
+  if (card.card_type === 'basic') return stripHtmlToText(card.content.back) || '（画像解答）';
   if (card.card_type === 'order') return card.content.items.join(' → ');
   if (card.card_type === 'multi_element') return card.content.answers.join(' / ');
   if (card.card_type === 'cloze') {
