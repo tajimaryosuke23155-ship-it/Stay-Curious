@@ -1,3 +1,4 @@
+// js/router.js
 import { state } from './state.js';
 
 let routeHandlers = {
@@ -38,6 +39,21 @@ export function updateUrlParams(paramsObj, replace = false) {
   else window.history.pushState({}, '', url);
 }
 
+export function switchDashboardSubView(subView = 'home') {
+  const subViews = ['home', 'library', 'classes', 'explore', 'stats'];
+  subViews.forEach(name => {
+    const el = document.getElementById(`dash-subview-${name}`);
+    if (el) el.classList.toggle('hidden', name !== subView);
+  });
+
+  document.querySelectorAll('.nav-drawer-item').forEach(btn => {
+    const isActive = btn.dataset.navTarget === subView;
+    btn.className = isActive
+      ? 'nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition bg-indigo-50 text-indigo-700 font-extrabold'
+      : 'nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+  });
+}
+
 export function showView(viewName) {
   const sections = [
     'auth-section',
@@ -64,6 +80,11 @@ export function showView(viewName) {
   };
   const targetEl = document.getElementById(targetMap[viewName]);
   if (targetEl) targetEl.classList.remove('hidden');
+
+  const drawerBtn = document.getElementById('open-nav-drawer-btn');
+  if (drawerBtn) {
+    drawerBtn.classList.toggle('hidden', viewName === 'auth');
+  }
 }
 
 export function initRouterEvents() {
@@ -83,6 +104,7 @@ export function initRouterEvents() {
     } else if (route.creatorId && routeHandlers.openCreatorPage) {
       await routeHandlers.openCreatorPage(route.creatorId, true);
     } else {
+      switchDashboardSubView('home');
       showView('dashboard');
     }
   });
@@ -93,6 +115,7 @@ export function initRouterEvents() {
     state.currentClass = null;
     state.currentFolder = null;
     updateUrlParams({});
+    switchDashboardSubView('home');
     showView('dashboard');
   };
 
