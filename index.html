@@ -225,6 +225,20 @@
 
       <!-- [サブビュー A] 🏠 ホーム（最近使ったセット ＋ 各項目4〜6個ずつの厳選表示） -->
       <div id="dash-subview-home" class="space-y-8">
+        <!-- 🔍 Home最上部：横断クイック検索バー -->
+        <div class="relative">
+          <div class="bg-white p-2.5 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center gap-2 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100 transition">
+            <span class="pl-2 text-slate-400 text-base">🔍</span>
+            <input type="text" id="home-global-search-input" autocomplete="off"
+              placeholder="単語帳・フォルダ・クラス・カードの中身を横断検索..."
+              class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none">
+            <button type="button" id="home-global-search-clear" class="hidden text-xs font-bold text-slate-400 hover:text-slate-700 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition">
+              クリア
+            </button>
+          </div>
+          <!-- 検索結果ドロップダウンパネル -->
+          <div id="home-global-search-results" class="hidden mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 space-y-4"></div>
+        </div>
         <!-- スリム・ストリーク＆クイックバナー -->
         <div class="bg-white p-4 md:p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-4">
           <div class="flex items-center gap-3.5">
@@ -654,6 +668,24 @@
       <!-- 登録済みカード一覧 -->
       <div>
         <h3 class="text-base font-extrabold text-slate-800 mb-3">登録済みカード (<span id="cards-count">0</span>枚)</h3>
+        <!-- 登録済みカード一覧 -->
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-extrabold text-slate-800">登録済みカード (<span id="cards-count">0</span>枚)</h3>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-card-filter="all" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition">すべて</button>
+            <button type="button" data-card-filter="weak" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition">🔥 苦手のみ</button>
+            <button type="button" data-card-filter="starred" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-600 transition">⭐ 星つきのみ</button>
+          </div>
+        </div>
+        <div class="bg-white p-2 rounded-xl border border-slate-200/80 flex items-center gap-2 focus-within:border-indigo-400">
+          <span class="pl-2 text-slate-400 text-xs">🔍</span>
+          <input type="text" id="deck-card-search-input" placeholder="この単語帳内の問題・答え・ページ番号で絞り込み..."
+            class="w-full text-xs font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none">
+          <button type="button" id="deck-card-search-clear" class="hidden text-[11px] font-bold text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100">✕</button>
+        </div>
+        <div id="cards-list" class="space-y-3"></div>
+      </div>
         <div id="cards-list" class="space-y-3"></div>
       </div>
     </section>
