@@ -84,6 +84,12 @@
     border: 3px solid rgba(244, 63, 94, 0.85);
     justify-content: flex-end;
   }
+  /* リッチテキスト入力欄のプレースホルダー表示 */
+  .rich-editable-area:empty:before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    pointer-events: none;
+  }
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
@@ -297,11 +303,11 @@
               🔥 苦手だけ (<span id="weak-cards-count">0</span>)
             </button>
             <button id="start-test-mode-btn" type="button" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-3 rounded-xl font-bold shadow transition">
-  📝 テスト
-</button>
-<button id="start-study-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-xl font-bold shadow transition">
-  ▶ 全問学習
-</button>
+              📝 テスト
+            </button>
+            <button id="start-study-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-3 rounded-xl font-bold shadow transition">
+              ▶ 全問学習
+            </button>
           </div>
         </div>
         <!-- 学習オプション共通バー（シャッフル & 表裏反転） -->
@@ -361,7 +367,6 @@
           </div>
         </div>
       </div>
-
       <!-- インポート・エクスポートパネル -->
       <div class="bg-white p-4 rounded-xl shadow-md space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -373,7 +378,6 @@
             📥 一括読み込み / 📤 書き出しを開く
           </button>
         </div>
-
         <div id="import-export-panel" class="hidden pt-3 border-t border-slate-100 space-y-4">
           <!-- Googleスプレッドシート直接連携ボックス -->
           <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200">
@@ -384,7 +388,6 @@
               </div>
               <span id="gsheet-auth-status" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">未連携</span>
             </div>
-
             <div class="flex flex-wrap gap-2 mt-2.5">
               <button type="button" id="gsheet-create-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
                 ✨ ドライブに新規作成して開く
@@ -393,17 +396,14 @@
                 📂 マイドライブから読み込む
               </button>
             </div>
-
             <!-- 作成完了リンク表示エリア -->
             <div id="gsheet-created-link-area"></div>
-
             <!-- マイドライブのシート一覧表示エリア -->
             <div id="gsheet-file-list-area" class="hidden mt-3 p-2.5 rounded-lg bg-white border border-emerald-200">
               <p class="text-[11px] font-bold text-slate-600 mb-1.5">読み込むスプレッドシートを選択：</p>
               <div id="gsheet-file-list" class="max-h-44 overflow-y-auto space-y-1.5"></div>
             </div>
           </div>
-
           <!-- 書き出し（エクスポート）エリア：閲覧者・オーナー共通で使える -->
           <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
             <p class="text-xs font-bold text-slate-700">📤 この単語帳を書き出す（全4形式そのまま出力）</p>
@@ -416,7 +416,6 @@
               </button>
             </div>
           </div>
-
           <!-- 一括読み込み（インポート）エリア：オーナーのみ表示 -->
           <div id="bulk-import-owner-box" class="bg-indigo-50/50 p-3.5 rounded-xl border border-indigo-200 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -447,7 +446,6 @@
           </div>
         </div>
       </div>
-
       <!-- カード新規作成フォーム（オーナーのみ表示） -->
       <div id="create-card-container" class="bg-white p-6 rounded-xl shadow-md space-y-4">
         <h3 class="text-lg font-bold text-slate-800">問題カードを追加</h3>
