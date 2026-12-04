@@ -8,6 +8,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Identity Services (Googleスプレッドシート直接連携用) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   /* 3Dカードフリップ用スタイル */
   .fc-scene {
@@ -85,7 +87,6 @@
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
-
   <!-- ヘッダー -->
   <header class="bg-indigo-600 text-white p-4 shadow-md flex justify-between items-center">
     <h1 id="home-logo" class="text-2xl font-bold flex items-center gap-2 cursor-pointer hover:opacity-90 transition">
@@ -100,9 +101,7 @@
       <button id="logout-btn" type="button" class="bg-rose-500 hover:bg-rose-600 px-3 py-1 rounded text-sm font-semibold transition">ログアウト</button>
     </div>
   </header>
-
   <main class="max-w-4xl mx-auto p-4">
-
     <!-- 1. 認証画面（未ログイン時） -->
     <section id="auth-section" class="bg-white p-6 rounded-xl shadow-md max-w-md mx-auto mt-12">
       <h2 class="text-xl font-bold mb-4 text-center">ログイン / 新規登録</h2>
@@ -124,7 +123,6 @@
         </div>
       </form>
     </section>
-
     <!-- 2. ダッシュボード（ログイン後画面） -->
     <section id="dashboard-section" class="hidden space-y-8">
       <!-- 新規単語帳作成 -->
@@ -136,7 +134,6 @@
           <button id="create-deck-btn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded transition">作成する</button>
         </form>
       </div>
-
       <!-- マイ単語帳一覧 -->
       <div>
         <h2 class="text-xl font-bold mb-4">📚 マイ単語帳一覧</h2>
@@ -144,30 +141,25 @@
           <!-- JSから動的に挿入 -->
         </div>
       </div>
-
       <!-- フォルダ一覧（セットをまとめる） -->
       <div class="space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2">
           <h2 class="text-xl font-bold">📁 フォルダ（セットのまとめ）</h2>
         </div>
-
         <form id="create-folder-form" class="bg-white p-4 rounded-xl shadow-sm border border-amber-100 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
           <input type="text" id="new-folder-title" class="border rounded p-2 text-sm" placeholder="フォルダ名 (例: 2学期中間テスト範囲)">
           <input type="text" id="new-folder-desc" class="border rounded p-2 text-sm" placeholder="メモ・説明 (任意)">
           <button id="create-folder-btn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold py-2 px-4 rounded transition">＋ フォルダを作成</button>
         </form>
-
         <div id="folders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- JSから動的に挿入 -->
         </div>
       </div>
-
       <!-- クラス（グループ）管理・一覧 -->
       <div class="space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2">
           <h2 class="text-xl font-bold">🏫 参加中のクラス（グループ）</h2>
         </div>
-
         <!-- クラス作成 & 招待コード参加ボックス -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <form id="create-class-form" class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 space-y-2.5" onsubmit="return false;">
@@ -178,7 +170,6 @@
               <button id="create-class-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold px-4 py-2 rounded shrink-0 transition">作成</button>
             </div>
           </form>
-
           <form id="join-class-form" class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 space-y-2.5" onsubmit="return false;">
             <h3 class="text-sm font-bold text-slate-700">🔑 招待コードでクラスに参加</h3>
             <p class="text-xs text-slate-500">招待リンクを開くか、8桁のコードを入力して参加できます。</p>
@@ -188,12 +179,10 @@
             </div>
           </form>
         </div>
-
         <div id="classes-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <!-- JSから動的に挿入 -->
         </div>
       </div>
-
       <!-- 保存したライブラリ一覧 -->
       <div>
         <h2 class="text-xl font-bold mb-4">⭐ 保存したライブラリ</h2>
@@ -201,7 +190,6 @@
           <!-- JSから動的に挿入 -->
         </div>
       </div>
-
       <!-- 全体公開されている単語帳一覧 -->
       <div>
         <h2 class="text-xl font-bold mb-4">🌐 公開されているみんなの単語帳</h2>
@@ -209,7 +197,6 @@
           <!-- JSから動的に挿入 -->
         </div>
       </div>
-
       <!-- 学習履歴・ストリークレポート -->
       <div class="bg-white p-6 rounded-xl shadow-md border border-indigo-100 space-y-5">
         <div class="flex flex-wrap justify-between items-center gap-2">
@@ -218,7 +205,6 @@
             読み込み中...
           </span>
         </div>
-
         <!-- 4つの主要指標カード -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div class="bg-gradient-to-br from-orange-50 to-amber-50 border border-amber-200 p-4 rounded-xl text-center">
@@ -228,7 +214,6 @@
             </p>
             <p id="stat-streak-weeks" class="text-[11px] text-amber-700 mt-0.5">（0週連続）</p>
           </div>
-
           <div class="bg-slate-50 border border-slate-200 p-4 rounded-xl text-center">
             <p class="text-xs font-bold text-slate-600">📝 作成したセット</p>
             <p class="text-2xl font-extrabold text-slate-800 mt-1">
@@ -236,7 +221,6 @@
             </p>
             <p class="text-[11px] text-slate-400 mt-0.5">マイ単語帳の総数</p>
           </div>
-
           <div class="bg-indigo-50/70 border border-indigo-200 p-4 rounded-xl text-center">
             <p class="text-xs font-bold text-indigo-800">📖 学習したセット</p>
             <p class="text-2xl font-extrabold text-indigo-600 mt-1">
@@ -244,7 +228,6 @@
             </p>
             <p class="text-[11px] text-indigo-600/80 mt-0.5">1問以上解いたセット</p>
           </div>
-
           <div class="bg-emerald-50/70 border border-emerald-200 p-4 rounded-xl text-center">
             <p class="text-xs font-bold text-emerald-800">✅ 累計解答数 / 正答率</p>
             <p class="text-2xl font-extrabold text-emerald-600 mt-1">
@@ -253,7 +236,6 @@
             <p id="stat-overall-accuracy" class="text-[11px] text-emerald-700 mt-0.5">正答率 --%</p>
           </div>
         </div>
-
         <!-- 直近7日間の学習ミニカレンダー -->
         <div class="pt-3 border-t border-slate-100">
           <p class="text-xs font-bold text-slate-500 mb-2.5">📅 直近7日間の学習記録</p>
@@ -263,14 +245,12 @@
         </div>
       </div>
     </section>
-
     <!-- 3. 単語帳詳細 & カード作成・一覧画面 -->
     <section id="deck-detail-section" class="hidden space-y-6">
       <div class="bg-white p-5 rounded-xl shadow-md space-y-4">
         <div class="flex flex-wrap justify-between items-start gap-4">
           <div class="flex-1 min-w-[240px]">
             <button id="back-to-dashboard-btn" type="button" class="text-sm text-indigo-600 hover:underline font-medium mb-1">← ホームに戻る</button>
-
             <!-- 通常表示モード -->
             <div id="deck-title-display-area">
               <div class="flex flex-wrap items-center gap-2">
@@ -287,7 +267,6 @@
                 </button>
               </div>
             </div>
-
             <!-- タイトル・教科書名インライン編集モード（オーナーのみ） -->
             <div id="deck-title-edit-area" class="hidden bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 space-y-2.5 mt-1">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -306,7 +285,6 @@
               </div>
             </div>
           </div>
-
           <div class="flex flex-wrap gap-2">
             <!-- ライブラリ保存ボタン（自分以外の単語帳のときに表示） -->
             <button id="toggle-save-deck-btn" type="button" class="hidden border-2 border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-3 rounded-xl font-bold shadow-sm transition">
@@ -323,7 +301,6 @@
             </button>
           </div>
         </div>
-
         <!-- 学習オプション共通バー（シャッフル & 表裏反転） -->
         <div class="bg-indigo-50/60 border border-indigo-100 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center gap-4 text-xs">
           <span class="font-bold text-indigo-900">⚙️ 学習設定:</span>
@@ -336,7 +313,6 @@
             <span>⇄ 一問一答の表裏を反転</span>
           </label>
         </div>
-
         <!-- 共有設定パネル（オーナーのみ表示） -->
         <div id="share-settings-panel" class="hidden bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -355,20 +331,17 @@
               </button>
             </div>
           </div>
-
           <!-- 所属クラスへのワンクリック共有 -->
           <div id="deck-class-share-box" class="hidden pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
             <span class="text-xs font-bold text-slate-600">🏫 クラスに共有:</span>
             <div id="deck-class-toggles" class="flex flex-wrap gap-1.5"></div>
           </div>
         </div>
-
         <!-- 自分のフォルダへのワンクリック追加（自分・他人のセット共通） -->
         <div id="deck-folder-share-box" class="hidden bg-amber-50/70 p-3 rounded-xl border border-amber-200 flex flex-wrap items-center gap-2">
           <span class="text-xs font-bold text-amber-900">📁 フォルダに追加:</span>
           <div id="deck-folder-toggles" class="flex flex-wrap gap-1.5"></div>
         </div>
-
         <!-- 学習成績サマリー -->
         <div class="grid grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-center">
           <div class="bg-slate-50 p-2.5 rounded-lg">
@@ -386,7 +359,7 @@
         </div>
       </div>
 
-      <!-- ★ ここに以下のインポート・エクスポートパネルを挿入 ★ -->
+      <!-- インポート・エクスポートパネル -->
       <div class="bg-white p-4 rounded-xl shadow-md space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
@@ -399,6 +372,35 @@
         </div>
 
         <div id="import-export-panel" class="hidden pt-3 border-t border-slate-100 space-y-4">
+          <!-- Googleスプレッドシート直接連携ボックス -->
+          <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <p class="text-xs font-bold text-emerald-900">📊 Googleスプレッドシート直接連携</p>
+                <p class="text-[11px] text-emerald-700 mt-0.5">自分のGoogleドライブに直接シートを作成したり、マイドライブのシートから一括読み込みできます。</p>
+              </div>
+              <span id="gsheet-auth-status" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">未連携</span>
+            </div>
+
+            <div class="flex flex-wrap gap-2 mt-2.5">
+              <button type="button" id="gsheet-create-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                ✨ ドライブに新規作成して開く
+              </button>
+              <button type="button" id="gsheet-list-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition">
+                📂 マイドライブから読み込む
+              </button>
+            </div>
+
+            <!-- 作成完了リンク表示エリア -->
+            <div id="gsheet-created-link-area"></div>
+
+            <!-- マイドライブのシート一覧表示エリア -->
+            <div id="gsheet-file-list-area" class="hidden mt-3 p-2.5 rounded-lg bg-white border border-emerald-200">
+              <p class="text-[11px] font-bold text-slate-600 mb-1.5">読み込むスプレッドシートを選択：</p>
+              <div id="gsheet-file-list" class="max-h-44 overflow-y-auto space-y-1.5"></div>
+            </div>
+          </div>
+
           <!-- 書き出し（エクスポート）エリア：閲覧者・オーナー共通で使える -->
           <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
             <p class="text-xs font-bold text-slate-700">📤 この単語帳を書き出す（全4形式そのまま出力）</p>
@@ -420,7 +422,6 @@
                 📑 全4形式の見本テンプレートをコピー
               </button>
             </div>
-
             <div class="text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-indigo-100 space-y-1 leading-relaxed">
               <p class="font-bold text-slate-700">💡 入力ルール（スプレッドシートは 1列目:問題 / 2列目:答え・要素 / 3列目:ページ / 4列目:問題番号）：</p>
               <p>・<strong>一問一答</strong>：1列目に問題、2列目に答え（ドキュメントなら <code class="bg-slate-100 px-1 rounded">apple :: りんご</code> でもOK）</p>
@@ -428,7 +429,6 @@
               <p>・<strong>複数要素</strong>：1列目に <code class="bg-purple-50 text-purple-800 px-1 rounded">[複数] 問題文</code>、2列目に <code class="bg-purple-50 text-purple-800 px-1 rounded">答え1 | 答え2 | 答え3</code></p>
               <p>・<strong>穴埋め</strong>：1列目に <code class="bg-emerald-50 text-emerald-800 px-1 rounded">[穴埋め] 1192年に{{源頼朝}}が幕府を開いた</code>（2列目は空欄でOK）</p>
             </div>
-
             <div class="flex flex-wrap items-center gap-2">
               <label class="cursor-pointer inline-flex items-center gap-1.5 text-xs bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold px-3 py-1.5 rounded-lg transition">
                 <span>📂 CSV / TSV / TXTファイルを選択</span>
@@ -436,11 +436,8 @@
               </label>
               <span class="text-[11px] text-slate-500">または下の欄に直接ペーストしてください</span>
             </div>
-
             <textarea id="import-paste-textarea" rows="5" class="w-full border border-indigo-200 rounded-lg p-2.5 text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにスプレッドシートやExcelのセルをコピーして貼り付け、またはドキュメントのテキストを貼り付けてください..."></textarea>
-
             <div id="import-preview-area"></div>
-
             <button id="execute-bulk-import-btn" type="button" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-xs font-bold py-2.5 rounded-lg transition">
               プレビューを確認して一括登録する
             </button>
@@ -448,11 +445,9 @@
         </div>
       </div>
 
-      
       <!-- カード新規作成フォーム（オーナーのみ表示） -->
       <div id="create-card-container" class="bg-white p-6 rounded-xl shadow-md space-y-4">
         <h3 class="text-lg font-bold text-slate-800">問題カードを追加</h3>
-
         <!-- 4種類のカード形式選択 -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
           <button type="button" data-card-type="basic" class="card-type-tab bg-indigo-600 text-white py-2 px-3 rounded-lg text-sm font-semibold transition">一問一答</button>
@@ -460,13 +455,11 @@
           <button type="button" data-card-type="multi_element" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-lg text-sm font-semibold transition">複数要素（完答）</button>
           <button type="button" data-card-type="cloze" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-lg text-sm font-semibold transition">穴埋め</button>
         </div>
-
         <!-- 動的フォームエリア -->
         <form id="create-card-form" class="space-y-4" onsubmit="return false;">
           <div id="dynamic-card-fields" class="space-y-3">
             <!-- JSでカードタイプに応じた入力欄を描画 -->
           </div>
-
           <!-- メタ情報（ページ・問題番号） -->
           <div class="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
             <div>
@@ -478,13 +471,11 @@
               <input type="text" id="card-question-number" class="w-full border rounded p-2 text-sm" placeholder="例: 問3-(2)">
             </div>
           </div>
-
           <button id="create-card-btn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-lg transition">
             このカードを追加する
           </button>
         </form>
       </div>
-
       <!-- 登録済みカード一覧 -->
       <div>
         <h3 class="text-lg font-bold mb-3">登録済みカード (<span id="cards-count">0</span>枚)</h3>
@@ -493,7 +484,6 @@
         </div>
       </div>
     </section>
-
     <!-- 4. 学習（クイズ）画面 -->
     <section id="study-section" class="hidden space-y-6">
       <div class="flex justify-between items-center bg-white p-4 rounded-xl shadow-sm">
@@ -505,13 +495,11 @@
           </span>
         </div>
       </div>
-
       <!-- 問題カード本体 -->
       <div id="study-card-container" class="bg-white p-6 md:p-8 rounded-2xl shadow-md min-h-[280px] flex flex-col justify-between">
         <!-- JSでカード種類ごとの出題UIを描画 -->
       </div>
     </section>
-
     <!-- 5. クリエイターページ（ユーザー別単語帳一覧画面） -->
     <section id="creator-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-xl shadow-md">
@@ -526,7 +514,6 @@
           </div>
         </div>
       </div>
-
       <div>
         <h3 class="text-lg font-bold mb-3">作成した単語帳セット</h3>
         <div id="creator-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -534,7 +521,6 @@
         </div>
       </div>
     </section>
-
     <!-- 6. クラス詳細画面（メンバー・クラス内単語帳・招待リンク） -->
     <section id="class-detail-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-xl shadow-md space-y-4">
@@ -551,7 +537,6 @@
             <!-- オーナーなら削除、メンバーなら退会ボタンをJSで描画 -->
           </div>
         </div>
-
         <!-- 招待リンク & 招待コード共有ボックス -->
         <div class="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100 flex flex-wrap items-center justify-between gap-3">
           <div class="text-xs text-indigo-900">
@@ -566,7 +551,6 @@
           </div>
         </div>
       </div>
-
       <!-- 自分の単語帳をこのクラスに追加 -->
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 space-y-3">
         <h3 class="text-base font-bold text-slate-800">＋ 自分の単語帳をこのクラスに共有する</h3>
@@ -580,7 +564,6 @@
           </button>
         </div>
       </div>
-
       <!-- クラス共有単語帳一覧 -->
       <div>
         <h3 class="text-lg font-bold mb-3">📚 クラスの単語帳 (<span id="class-decks-count">0</span>セット)</h3>
@@ -588,7 +571,6 @@
           <!-- JSから動的に挿入 -->
         </div>
       </div>
-
       <!-- クラスメンバー一覧 -->
       <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
         <h3 class="text-base font-bold mb-3">👥 メンバー (<span id="class-members-count">0</span>人)</h3>
@@ -597,7 +579,6 @@
         </div>
       </div>
     </section>
-
     <!-- 7. フォルダ詳細画面 -->
     <section id="folder-detail-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-xl shadow-md space-y-3">
@@ -615,7 +596,6 @@
             <button id="delete-folder-btn" type="button" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold px-3 py-2 rounded-lg transition">フォルダを削除</button>
           </div>
         </div>
-
         <!-- フォルダ横断学習アクションバー -->
         <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-4 text-xs">
@@ -629,7 +609,6 @@
               <span>⇄ 表裏反転</span>
             </label>
           </div>
-
           <div class="flex flex-wrap gap-2">
             <button id="folder-start-starred-btn" type="button" disabled class="bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-sm transition">
               ⭐ 星つきだけ (<span id="folder-starred-cards-count">0</span>)
@@ -643,7 +622,6 @@
           </div>
         </div>
       </div>
-
       <!-- フォルダにセットを追加するバー -->
       <div class="bg-white p-5 rounded-xl shadow-sm border border-amber-100 space-y-3">
         <h3 class="text-base font-bold text-slate-800">＋ 単語帳セットをこのフォルダに追加</h3>
@@ -657,7 +635,6 @@
           </button>
         </div>
       </div>
-
       <!-- フォルダ内の単語帳一覧 -->
       <div>
         <h3 class="text-lg font-bold mb-3">📚 フォルダ内のセット (<span id="folder-decks-count">0</span>セット)</h3>
@@ -666,14 +643,11 @@
         </div>
       </div>
     </section>
-
   </main>
-
   <script>
     window.addEventListener('error', (e) => alert('エラー: ' + e.message + '\n場所: ' + e.filename));
     window.addEventListener('unhandledrejection', (e) => alert('非同期エラー: ' + e.reason));
   </script>
-
   <!-- スクリプト参照（ES Modules） -->
   <script type="module" src="js/main.js"></script>
 </body>
