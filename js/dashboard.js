@@ -5,7 +5,7 @@ import { fetchDisplayNames } from './auth.js';
 import { openDeck } from './deckDetail.js';
 import { loadMyClasses } from './classes.js';
 import { loadMyFolders } from './folders.js';
-import { updateUrlParams, showView, switchDashboardSubView } from './router.js';
+import { updateUrlParams, showView, switchDashboardSubView, getInitialRouteFromUrl } from './router.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
@@ -70,7 +70,8 @@ export async function loadDecks() {
   cachedMyDecks = decks || [];
   if (homeCountEl) homeCountEl.textContent = `(${cachedMyDecks.length})`;
 
-  renderFilteredMyDecks('');
+  const currentQuery = document.getElementById('library-search-input')?.value || '';
+  renderFilteredMyDecks(currentQuery);
 
   if (homeMyListEl) {
     if (cachedMyDecks.length === 0) {
@@ -119,7 +120,8 @@ export async function loadSavedDecks() {
   cachedSavedDecks = (rows || []).map(r => r.decks).filter(Boolean);
   await fetchDisplayNames(cachedSavedDecks.map(d => d.user_id));
 
-  renderFilteredSavedDecks('');
+  const currentQuery = document.getElementById('library-search-input')?.value || '';
+  renderFilteredSavedDecks(currentQuery);
 
   if (homeSavedEl) {
     if (cachedSavedDecks.length === 0) {
@@ -174,7 +176,8 @@ export async function loadPublicDecks() {
   cachedPublicDecks = decks || [];
   await fetchDisplayNames(cachedPublicDecks.map(d => d.user_id));
 
-  renderFilteredPublicDecks('');
+  const currentQuery = document.getElementById('explore-search-input')?.value || '';
+  renderFilteredPublicDecks(currentQuery);
 
   if (homePublicEl) {
     if (cachedPublicDecks.length === 0) {
@@ -437,7 +440,7 @@ export function initDashboardEvents() {
   document.getElementById('close-nav-drawer-btn').addEventListener('click', closeDrawer);
   drawerBackdrop.addEventListener('click', closeDrawer);
 
-  // ドロワー内のメニュー項目クリック
+  // ドロワー内のメニュー項目クリック（URLに ?tab=... を同期）
   document.querySelectorAll('.nav-drawer-item').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.navTarget;
@@ -445,16 +448,15 @@ export function initDashboardEvents() {
       state.currentDeck = null;
       state.currentClass = null;
       state.currentFolder = null;
-      updateUrlParams({});
-      switchDashboardSubView(target);
+      switchDashboardSubView(target, true);
       showView('dashboard');
     });
   });
 
-  // ホーム画面内の「すべて見る →」ショートカット
+  // ホーム画面内の「すべて見る →」ショートカット（URLに ?tab=... を同期）
   document.querySelectorAll('[data-go-subview]').forEach(btn => {
     btn.addEventListener('click', () => {
-      switchDashboardSubView(btn.dataset.goSubview);
+      switchDashboardSubView(btn.dataset.goSubview, true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
@@ -513,7 +515,9 @@ export function initDashboardEvents() {
     });
   }
 
-  switchDashboardSubView('home');
+  // 初回表示時にURLの ?tab=... を復元
+  const initialRoute = getInitialRouteFromUrl();
+  switchDashboardSubView(initialRoute.tab || 'home', false);
 
   window.refreshDashboard = async function() {
     const [, , , , , safeLogs] = await Promise.all([
