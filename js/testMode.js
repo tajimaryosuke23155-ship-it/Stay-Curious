@@ -6,6 +6,7 @@ import { recordLearningLog, exitStudyToOrigin } from './study.js';
 import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
 import { cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
+import { renderCardImageHtml } from './imageUpload.js';
 
 let testState = {
   questions: [],
@@ -173,8 +174,8 @@ function startTestSession(cards, format) {
     let qMode = 'written';
     if (card.card_type === 'basic') {
       const basicCount = state.currentCards.filter(c => c.card_type === 'basic').length;
-      if (format === 'choice' && basicCount >= 2) qMode = 'choice';
-      else if (format === 'mixed' && basicCount >= 2) qMode = Math.random() < 0.6 ? 'choice' : 'written';
+      if (format === 'choice' && basicCount >= 2 && stripHtmlToText(card.content.back)) qMode = 'choice';
+      else if (format === 'mixed' && basicCount >= 2 && stripHtmlToText(card.content.back)) qMode = Math.random() < 0.6 ? 'choice' : 'written';
       else qMode = 'written';
     } else {
       qMode = card.card_type;
@@ -253,6 +254,7 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">4択問題</span>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
         <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
         <div id="test-choices-box" class="grid grid-cols-1 gap-2.5">
           ${choices.map((choice, idx) => `
@@ -297,7 +299,10 @@ function renderTestQuestion() {
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
-      fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解… 正解は「${escapeHtml(correctAnswer)}」`}</p>`;
+      fb.innerHTML = `
+        <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解… 正解は「${escapeHtml(correctAnswer)}」`}</p>
+        ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
+      `;
 
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
@@ -316,6 +321,7 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">記述問題</span>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
         <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
         <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 focus:border-violet-600 rounded-xl p-3.5 text-base font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
@@ -345,7 +351,8 @@ function renderTestQuestion() {
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
-        <p class="text-sm mt-1">正解: <strong>${escapeHtml(plainAnswer)}</strong></p>
+        ${plainAnswer ? `<p class="text-sm mt-1">正解: <strong>${escapeHtml(plainAnswer)}</strong></p>` : ''}
+        ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
       `;
       document.getElementById('test-written-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
@@ -369,8 +376,9 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替えテスト（正しい順番にタップ）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center mb-4"></div>
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-40')}
+        <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center my-4"></div>
         <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
@@ -423,8 +431,9 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素テスト（${count}つすべて完答で正解）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        <div class="space-y-2.5">
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-40')}
+        <div class="space-y-2.5 mt-3">
           ${Array.from({ length: count }, (_, i) => `
             <div class="flex items-center gap-2">
               <span class="text-xs font-bold text-slate-400 w-6">${i + 1}.</span>
@@ -478,7 +487,8 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋めテスト</p>
-        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 ${fontClass}">${questionHtml}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-40')}
+        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
       <div class="mt-6">
