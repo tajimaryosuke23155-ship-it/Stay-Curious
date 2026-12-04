@@ -1,9 +1,8 @@
+// js/studyOptions.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
+import { stripHtmlToText } from './richText.js';
 
-/**
- * ユーザーの星つきカードID一覧をSupabaseから取得し、state.starredCardIds (Set) を更新する
- */
 export async function loadUserStarredCards() {
   if (!state.currentUser) {
     state.starredCardIds = new Set();
@@ -13,20 +12,15 @@ export async function loadUserStarredCards() {
     .from('starred_cards')
     .select('card_id')
     .eq('user_id', state.currentUser.id);
-
   if (!error && data) {
     state.starredCardIds = new Set(data.map(row => row.card_id));
   }
   return state.starredCardIds;
 }
 
-/**
- * 指定カードの星マークをトグル（DB反映 + state更新 + 画面上の全星ボタン同期）
- */
 export async function toggleStarCard(cardId) {
   if (!state.currentUser) return false;
   const currentlyStarred = state.starredCardIds.has(cardId);
-
   if (currentlyStarred) {
     const { error } = await supabaseClient
       .from('starred_cards')
@@ -40,16 +34,12 @@ export async function toggleStarCard(cardId) {
       .insert([{ user_id: state.currentUser.id, card_id: cardId }]);
     if (!error) state.starredCardIds.add(cardId);
   }
-
   const nowStarred = state.starredCardIds.has(cardId);
   syncStarButtonsUI(cardId, nowStarred);
   updateDeckStarCountUI();
   return nowStarred;
 }
 
-/**
- * 画面上の同じ cardId を持つすべての星ボタンの見た目を同期する
- */
 export function syncStarButtonsUI(cardId, isStarred) {
   document.querySelectorAll(`[data-star-card-id="${cardId}"]`).forEach(btn => {
     btn.textContent = isStarred ? '★' : '☆';
@@ -64,22 +54,15 @@ export function syncStarButtonsUI(cardId, isStarred) {
   });
 }
 
-/**
- * 単語帳詳細画面の「星つきだけ復習」ボタンの件数を更新する
- */
 export function updateDeckStarCountUI() {
   const countEl = document.getElementById('starred-cards-count');
   const btnEl = document.getElementById('start-starred-study-btn');
   if (!countEl || !btnEl || !state.currentCards) return;
-
   const starredInDeck = state.currentCards.filter(c => state.starredCardIds.has(c.id));
   countEl.textContent = starredInDeck.length;
   btnEl.disabled = starredInDeck.length === 0;
 }
 
-/**
- * シャッフル & 表裏反転のオプションを適用した出題用カード配列を生成する
- */
 export function prepareCardsForStudy(cards, options = {}) {
   const { shuffle = false, reverse = false } = options;
   let result = cards.map(card => {
@@ -87,6 +70,7 @@ export function prepareCardsForStudy(cards, options = {}) {
       return {
         ...card,
         content: {
+          ...card.content,
           front: card.content.back,
           back: card.content.front
         },
@@ -95,7 +79,6 @@ export function prepareCardsForStudy(cards, options = {}) {
     }
     return { ...card, _isReversed: false };
   });
-
   if (shuffle) {
     for (let i = result.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -105,9 +88,6 @@ export function prepareCardsForStudy(cards, options = {}) {
   return result;
 }
 
-/**
- * 学習完了時のドーナツ型円グラフ付きリザルト画面を描画する
- */
 export function renderStudyResultScreen(containerEl, summary, callbacks) {
   const { totalCount, correctCount, wrongCards, modeLabel } = summary;
   const wrongCount = totalCount - correctCount;
@@ -173,7 +153,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
         <h3 class="text-xl md:text-2xl font-extrabold text-slate-800 mt-2">${message}</h3>
       </div>
 
-      <!-- アニメーション付きドーナツ型円グラフ -->
       <div class="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 py-2">
         <div class="relative w-44 h-44 flex items-center justify-center">
           <div id="result-donut-chart"
@@ -187,7 +166,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
           </div>
         </div>
 
-        <!-- 凡例・内訳カード -->
         <div class="grid grid-cols-2 md:grid-cols-1 gap-3 text-left min-w-[180px]">
           <div class="bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl flex items-center justify-between gap-4">
             <div class="flex items-center gap-2">
@@ -208,7 +186,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
 
       ${wrongListHtml}
 
-      <!-- アクションボタン -->
       <div class="flex flex-wrap justify-center gap-3 pt-2">
         ${wrongCards.length > 0 ? `
           <button type="button" id="result-retry-wrong-btn" class="bg-rose-500 hover:bg-rose-600 text-white font-bold px-5 py-3 rounded-xl shadow transition">
@@ -225,7 +202,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     </div>
   `;
 
-  // 円グラフのアニメーション発火
   requestAnimationFrame(() => {
     setTimeout(() => {
       const chartEl = document.getElementById('result-donut-chart');
@@ -239,7 +215,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     }, 60);
   });
 
-  // イベントバインド
   const starAllBtn = document.getElementById('result-star-all-wrong-btn');
   if (starAllBtn && state.currentUser) {
     starAllBtn.addEventListener('click', async () => {
@@ -263,12 +238,10 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
   if (retryWrongBtn && callbacks.onRetryWrong) {
     retryWrongBtn.addEventListener('click', callbacks.onRetryWrong);
   }
-
   const retryAllBtn = document.getElementById('result-retry-all-btn');
   if (retryAllBtn && callbacks.onRetryAll) {
     retryAllBtn.addEventListener('click', callbacks.onRetryAll);
   }
-
   const backBtn = document.getElementById('result-back-btn');
   if (backBtn && callbacks.onBack) {
     backBtn.addEventListener('click', callbacks.onBack);
@@ -276,19 +249,19 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
 }
 
 function getCardPreviewFront(card) {
-  if (card.card_type === 'basic') return card.content.front;
-  if (card.card_type === 'order') return card.content.prompt;
-  if (card.card_type === 'multi_element') return card.content.prompt;
-  if (card.card_type === 'cloze') return card.content.text.replace(/\{\{(.+?)\}\}/g, '（ $1 ）');
+  if (card.card_type === 'basic') return stripHtmlToText(card.content.front);
+  if (card.card_type === 'order') return stripHtmlToText(card.content.prompt);
+  if (card.card_type === 'multi_element') return stripHtmlToText(card.content.prompt);
+  if (card.card_type === 'cloze') return stripHtmlToText(card.content.text).replace(/\{\{(.+?)\}\}/g, '（ $1 ）');
   return '';
 }
 
 function getCardPreviewBack(card) {
-  if (card.card_type === 'basic') return card.content.back;
+  if (card.card_type === 'basic') return stripHtmlToText(card.content.back);
   if (card.card_type === 'order') return card.content.items.join(' → ');
   if (card.card_type === 'multi_element') return card.content.answers.join(' / ');
   if (card.card_type === 'cloze') {
-    return [...card.content.text.matchAll(/\{\{(.+?)\}\}/g)].map(m => m[1]).join(' / ');
+    return [...stripHtmlToText(card.content.text).matchAll(/\{\{(.+?)\}\}/g)].map(m => m[1]).join(' / ');
   }
   return '';
 }
