@@ -1,7 +1,8 @@
+// js/auth.js
 import { supabaseClient } from './config.js';
 import { state } from './state.js';
-import { getInitialRouteFromUrl, updateUrlParams, showView } from './router.js';
-import { loadDecks, loadSavedDecks, loadPublicDecks, loadLearningStats } from './dashboard.js';
+import { getInitialRouteFromUrl, updateUrlParams, showView, switchDashboardSubView } from './router.js';
+import { loadDecks, loadSavedDecks, loadPublicDecks, loadLearningStats, renderHomeCompactSummaries } from './dashboard.js';
 import { openDeck, openDeckByShareId } from './deckDetail.js';
 import { openCreatorPage } from './creator.js';
 import { loadMyClasses, openClassPage, joinClassByCode } from './classes.js';
@@ -59,15 +60,21 @@ export async function handleInitialRouting() {
   } else if (route.creatorId) {
     await openCreatorPage(route.creatorId, true);
   } else {
+    switchDashboardSubView(route.tab || 'home', false);
     showView('dashboard');
-    await Promise.all([
-      loadDecks(),
-      loadMyFolders(),
-      loadMyClasses(),
-      loadSavedDecks(),
-      loadPublicDecks(),
-      loadLearningStats()
-    ]);
+    if (window.refreshDashboard) {
+      await window.refreshDashboard();
+    } else {
+      const safeLogs = await loadLearningStats();
+      await Promise.all([
+        loadDecks(),
+        loadMyFolders(),
+        loadMyClasses(),
+        loadSavedDecks(),
+        loadPublicDecks()
+      ]);
+      await renderHomeCompactSummaries(safeLogs);
+    }
   }
 }
 
