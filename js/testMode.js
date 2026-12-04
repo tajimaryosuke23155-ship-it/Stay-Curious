@@ -25,20 +25,16 @@ function shuffleArray(arr) {
 }
 
 /**
- * 同じ単語帳の他カードからダミー選択肢を3つ生成する
- */
-/**
- * 同じ単語帳の他カードからダミー選択肢を3つ生成する
+ * 同じ単語帳の他カードからダミー選択肢を3つ生成する（表裏反転・装飾テキスト対応）
  */
 function generateChoices(targetCard, allCards) {
   const isReversed = Boolean(targetCard._isReversed);
-  // targetCard はすでに prepareCardsForStudy で反転済みなので content.back が常に正解
-  const correctAnswer = targetCard.content.back;
-  // allCards は未反転の元データなので、反転モード時は content.front（表面）からダミーを作る
+  const correctAnswer = stripHtmlToText(targetCard.content.back);
+
   const pool = allCards
     .filter(c => c.id !== targetCard.id && c.card_type === 'basic')
-    .map(c => (isReversed ? c.content.front : c.content.back).trim())
-    .filter(ans => ans && ans !== correctAnswer.trim());
+    .map(c => stripHtmlToText(isReversed ? c.content.front : c.content.back))
+    .filter(ans => ans && ans !== correctAnswer);
 
   const uniqueDistractors = shuffleArray([...new Set(pool)]).slice(0, 3);
   return {
@@ -47,9 +43,6 @@ function generateChoices(targetCard, allCards) {
   };
 }
 
-/**
- * テスト設定モーダルを開いて出題形式・問題数を選ばせる
- */
 export function openTestSetupModal() {
   if (!state.currentCards || state.currentCards.length === 0) {
     return alert('テストするカードがまだありません。');
@@ -172,9 +165,6 @@ export function openTestSetupModal() {
   };
 }
 
-/**
- * テストセッション開始
- */
 function startTestSession(cards, format) {
   cleanupFlashcardGestures();
   state.studyContext = 'deck';
@@ -187,7 +177,7 @@ function startTestSession(cards, format) {
       else if (format === 'mixed' && basicCount >= 2) qMode = Math.random() < 0.6 ? 'choice' : 'written';
       else qMode = 'written';
     } else {
-      qMode = card.card_type; // order, multi_element, cloze
+      qMode = card.card_type;
     }
     return { card, qMode };
   });
@@ -208,9 +198,6 @@ function startTestSession(cards, format) {
   renderTestQuestion();
 }
 
-/**
- * 現在のテスト問題を描画
- */
 function renderTestQuestion() {
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
@@ -240,6 +227,7 @@ function renderTestQuestion() {
   document.getElementById('study-progress').textContent = `${testState.currentIndex + 1} / ${total}`;
   const { card, qMode } = testState.questions[testState.currentIndex];
   const isStarred = state.starredCardIds.has(card.id);
+  const fontClass = getFontClass(card.content?.font);
 
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
@@ -258,7 +246,6 @@ function renderTestQuestion() {
     </div>
   `;
 
- // 1. 一問一答：4択テストモード
   if (card.card_type === 'basic' && qMode === 'choice') {
     const { correctAnswer, choices } = generateChoices(card, state.currentCards);
 
@@ -266,12 +253,12 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">4択問題</span>
-        <p class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6">${escapeHtml(card.content.front)}</p>
+        <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
         <div id="test-choices-box" class="grid grid-cols-1 gap-2.5">
           ${choices.map((choice, idx) => `
             <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3">
               <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
-              <span class="whitespace-pre-wrap">${escapeHtml(choice)}</span>
+              <span class="whitespace-pre-wrap ${fontClass}">${escapeHtml(choice)}</span>
             </button>
           `).join('')}
         </div>
@@ -323,13 +310,13 @@ function renderTestQuestion() {
     return;
   }
 
-  // 2. 一問一答：記述テストモード
   if (card.card_type === 'basic' && qMode === 'written') {
+    const plainAnswer = stripHtmlToText(card.content.back);
     container.innerHTML = `
       <div>
         ${headerBar}
         <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">記述問題</span>
-        <p class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5">${escapeHtml(card.content.front)}</p>
+        <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
         <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 focus:border-violet-600 rounded-xl p-3.5 text-base font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
@@ -346,7 +333,7 @@ function renderTestQuestion() {
       const userVal = inputEl.value.trim();
       if (!userVal) return alert('答えを入力してください');
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
-      const isCorrect = normalize(userVal) === normalize(card.content.back);
+      const isCorrect = normalize(userVal) === normalize(plainAnswer);
 
       if (isCorrect) testState.correctCount++;
       else testState.wrongCards.push(card);
@@ -358,7 +345,7 @@ function renderTestQuestion() {
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
-        <p class="text-sm mt-1">正解: <strong>${escapeHtml(card.content.back)}</strong></p>
+        <p class="text-sm mt-1">正解: <strong>${escapeHtml(plainAnswer)}</strong></p>
       `;
       document.getElementById('test-written-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
@@ -375,7 +362,6 @@ function renderTestQuestion() {
     return;
   }
 
-  // 3. 並べ替え / 複数要素 / 穴埋めは既存の出題ロジックと同じ採点方式で出題
   if (card.card_type === 'order') {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
@@ -383,7 +369,7 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替えテスト（正しい順番にタップ）</p>
-        <p class="text-lg md:text-xl font-bold text-slate-800 mb-4">${escapeHtml(card.content.prompt)}</p>
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
         <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center mb-4"></div>
         <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
@@ -437,7 +423,7 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素テスト（${count}つすべて完答で正解）</p>
-        <p class="text-lg md:text-xl font-bold text-slate-800 mb-4">${escapeHtml(card.content.prompt)}</p>
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
         <div class="space-y-2.5">
           ${Array.from({ length: count }, (_, i) => `
             <div class="flex items-center gap-2">
@@ -483,8 +469,8 @@ function renderTestQuestion() {
   if (card.card_type === 'cloze') {
     const answers = [];
     let blankIndex = 0;
-    const questionHtml = escapeHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
-      answers.push(ans.trim());
+    const questionHtml = sanitizeRichHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
+      answers.push(stripHtmlToText(ans));
       blankIndex++;
       return `<input type="text" class="cloze-blank-input inline-block w-32 md:w-40 mx-1 px-2 py-1 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
     });
@@ -492,7 +478,7 @@ function renderTestQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋めテスト</p>
-        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200">${questionHtml}</div>
+        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 ${fontClass}">${questionHtml}</div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
       <div class="mt-6">
