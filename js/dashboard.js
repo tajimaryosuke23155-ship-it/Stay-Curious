@@ -7,6 +7,7 @@ import { loadMyClasses } from './classes.js';
 import { loadMyFolders } from './folders.js';
 import { showView, switchDashboardSubView, getInitialRouteFromUrl } from './router.js';
 import { sortByRecentUsage, getRecentDeckIdsFromStorage } from './recentTracker.js';
+import { initGlobalSearchEvents, invalidateGlobalSearchCache } from './globalSearch.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
