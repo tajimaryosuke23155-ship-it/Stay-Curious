@@ -1,0 +1,524 @@
+// js/testMode.js
+import { escapeHtml } from './config.js';
+import { state } from './state.js';
+import { showView } from './router.js';
+import { recordLearningLog, exitStudyToOrigin } from './study.js';
+import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
+import { cleanupFlashcardGestures } from './flashcardGesture.js';
+
+let testState = {
+  questions: [],
+  currentIndex: 0,
+  correctCount: 0,
+  wrongCards: [],
+  modeLabel: '本番テスト'
+};
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * 同じ単語帳の他カードからダミー選択肢を3つ生成する
+ */
+function generateChoices(targetCard, allCards, isReversed) {
+  const correctAnswer = isReversed ? targetCard.content.front : targetCard.content.back;
+  const pool = allCards
+    .filter(c => c.id !== targetCard.id && c.card_type === 'basic')
+    .map(c => (isReversed ? c.content.front : c.content.back).trim())
+    .filter(ans => ans && ans !== correctAnswer.trim());
+
+  const uniqueDistractors = shuffleArray([...new Set(pool)]).slice(0, 3);
+  return {
+    correctAnswer,
+    choices: shuffleArray([correctAnswer, ...uniqueDistractors])
+  };
+}
+
+/**
+ * テスト設定モーダルを開いて出題形式・問題数を選ばせる
+ */
+export function openTestSetupModal() {
+  if (!state.currentCards || state.currentCards.length === 0) {
+    return alert('テストするカードがまだありません。');
+  }
+
+  let modal = document.getElementById('test-setup-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'test-setup-modal';
+    modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4';
+    document.body.appendChild(modal);
+  }
+
+  const totalCount = state.currentCards.length;
+  const weakCount = (state.weakCards || []).length;
+  const starredCount = state.currentCards.filter(c => state.starredCardIds.has(c.id)).length;
+
+  modal.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5 animate-fade-in">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+        <h3 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+          <span>📝 本番テスト設定</span>
+        </h3>
+        <button type="button" id="close-test-modal-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題形式</label>
+          <div class="grid grid-cols-3 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="test-format" value="choice" checked class="peer hidden">
+              <div class="text-center py-2.5 px-2 rounded-xl border-2 border-slate-200 peer-checked:border-violet-600 peer-checked:bg-violet-50 peer-checked:text-violet-800 font-bold text-xs transition">
+                🔘 4択中心
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="test-format" value="written" class="peer hidden">
+              <div class="text-center py-2.5 px-2 rounded-xl border-2 border-slate-200 peer-checked:border-violet-600 peer-checked:bg-violet-50 peer-checked:text-violet-800 font-bold text-xs transition">
+                ⌨️ 記述中心
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="test-format" value="mixed" class="peer hidden">
+              <div class="text-center py-2.5 px-2 rounded-xl border-2 border-slate-200 peer-checked:border-violet-600 peer-checked:bg-violet-50 peer-checked:text-violet-800 font-bold text-xs transition">
+                🎲 ミックス
+              </div>
+            </label>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">※並べ替え・複数要素・穴埋めはそれぞれの専用形式で出題されます</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題範囲</label>
+          <select id="test-scope-select" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
+            <option value="all">すべてのカード（${totalCount}枚）</option>
+            <option value="weak" ${weakCount === 0 ? 'disabled' : ''}>🔥 苦手カードのみ（${weakCount}枚）</option>
+            <option value="starred" ${starredCount === 0 ? 'disabled' : ''}>⭐ 星つきカードのみ（${starredCount}枚）</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">3. 出題数</label>
+          <div class="grid grid-cols-4 gap-2">
+            ${[
+              { val: '10', label: '10問' },
+              { val: '20', label: '20問' },
+              { val: '30', label: '30問' },
+              { val: 'all', label: '全問' }
+            ].map((opt, idx) => `
+              <label class="cursor-pointer">
+                <input type="radio" name="test-limit" value="${opt.val}" ${idx === 0 ? 'checked' : ''} class="peer hidden">
+                <div class="text-center py-2 rounded-lg border border-slate-200 peer-checked:border-violet-600 peer-checked:bg-violet-600 peer-checked:text-white font-bold text-xs transition">
+                  ${opt.label}
+                </div>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+          <input type="checkbox" id="test-reverse-chk" ${state.studyOptions.reverse ? 'checked' : ''} class="rounded text-violet-600 focus:ring-violet-500">
+          <span class="text-xs font-bold text-slate-700">⇄ 一問一答の表裏を反転して出題</span>
+        </label>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button type="button" id="cancel-test-modal-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
+        <button type="button" id="confirm-start-test-btn" class="w-2/3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow transition">
+          ▶ テストを開始する
+        </button>
+      </div>
+    </div>
+  `;
+
+  modal.classList.remove('hidden');
+
+  const closeModal = () => modal.classList.add('hidden');
+  document.getElementById('close-test-modal-btn').onclick = closeModal;
+  document.getElementById('cancel-test-modal-btn').onclick = closeModal;
+
+  document.getElementById('confirm-start-test-btn').onclick = () => {
+    const format = modal.querySelector('input[name="test-format"]:checked').value;
+    const scope = document.getElementById('test-scope-select').value;
+    const limitVal = modal.querySelector('input[name="test-limit"]:checked').value;
+    const reverse = document.getElementById('test-reverse-chk').checked;
+
+    let targetPool = [...state.currentCards];
+    if (scope === 'weak') targetPool = [...state.weakCards];
+    else if (scope === 'starred') targetPool = state.currentCards.filter(c => state.starredCardIds.has(c.id));
+
+    if (targetPool.length === 0) return alert('対象カードがありません。');
+
+    const prepared = prepareCardsForStudy(targetPool, { shuffle: true, reverse });
+    const limit = limitVal === 'all' ? prepared.length : Math.min(parseInt(limitVal, 10), prepared.length);
+    const selectedCards = prepared.slice(0, limit);
+
+    closeModal();
+    startTestSession(selectedCards, format);
+  };
+}
+
+/**
+ * テストセッション開始
+ */
+function startTestSession(cards, format) {
+  cleanupFlashcardGestures();
+  state.studyContext = 'deck';
+
+  const questions = cards.map(card => {
+    let qMode = 'written';
+    if (card.card_type === 'basic') {
+      const basicCount = state.currentCards.filter(c => c.card_type === 'basic').length;
+      if (format === 'choice' && basicCount >= 2) qMode = 'choice';
+      else if (format === 'mixed' && basicCount >= 2) qMode = Math.random() < 0.6 ? 'choice' : 'written';
+      else qMode = 'written';
+    } else {
+      qMode = card.card_type; // order, multi_element, cloze
+    }
+    return { card, qMode };
+  });
+
+  testState = {
+    questions,
+    currentIndex: 0,
+    correctCount: 0,
+    wrongCards: [],
+    modeLabel: '📝 本番テスト'
+  };
+
+  const modeBadge = document.getElementById('study-mode-badge');
+  modeBadge.textContent = testState.modeLabel;
+  modeBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700';
+
+  showView('study');
+  renderTestQuestion();
+}
+
+/**
+ * 現在のテスト問題を描画
+ */
+function renderTestQuestion() {
+  const container = document.getElementById('study-card-container');
+  const total = testState.questions.length;
+
+  if (testState.currentIndex >= total) {
+    renderStudyResultScreen(
+      container,
+      {
+        totalCount: total,
+        correctCount: testState.correctCount,
+        wrongCards: testState.wrongCards,
+        modeLabel: testState.modeLabel
+      },
+      {
+        onRetryWrong: () => {
+          startTestSession(shuffleArray(testState.wrongCards), 'mixed');
+        },
+        onRetryAll: () => {
+          startTestSession(shuffleArray(testState.questions.map(q => q.card)), 'mixed');
+        },
+        onBack: () => exitStudyToOrigin()
+      }
+    );
+    return;
+  }
+
+  document.getElementById('study-progress').textContent = `${testState.currentIndex + 1} / ${total}`;
+  const { card, qMode } = testState.questions[testState.currentIndex];
+  const isStarred = state.starredCardIds.has(card.id);
+
+  const metaBadge = (card.page_number !== null || card.question_number)
+    ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
+    : '<span></span>';
+
+  const headerBar = `
+    <div class="flex justify-between items-center mb-3">
+      <div class="flex items-center gap-2">
+        ${metaBadge}
+        ${card._isReversed ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-violet-50 text-violet-600">⇄ 表裏反転</span>' : ''}
+      </div>
+      <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
+        class="text-2xl leading-none p-1.5 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
+        ${isStarred ? '★' : '☆'}
+      </button>
+    </div>
+  `;
+
+  // 1. 一問一答：4択テストモード
+  if (card.card_type === 'basic' && qMode === 'choice') {
+    const { correctAnswer, choices } = generateChoices(card, state.currentCards, false);
+
+    container.innerHTML = `
+      <div>
+        ${headerBar}
+        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">4択問題</span>
+        <p class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6">${escapeHtml(card.content.front)}</p>
+        <div id="test-choices-box" class="grid grid-cols-1 gap-2.5">
+          ${choices.map((choice, idx) => `
+            <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3">
+              <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <span class="whitespace-pre-wrap">${escapeHtml(choice)}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+      </div>
+      <div class="mt-6">
+        <button id="test-next-btn" type="button" class="hidden w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      </div>
+    `;
+
+    let answered = false;
+    const buttons = [...container.querySelectorAll('.test-choice-btn')];
+
+    const submitChoice = async (selectedIdx) => {
+      if (answered) return;
+      answered = true;
+      const selectedText = choices[selectedIdx];
+      const isCorrect = selectedText.trim() === correctAnswer.trim();
+
+      if (isCorrect) testState.correctCount++;
+      else testState.wrongCards.push(card);
+      await recordLearningLog(card.id, isCorrect);
+
+      buttons.forEach((btn, idx) => {
+        btn.disabled = true;
+        const isRightChoice = choices[idx].trim() === correctAnswer.trim();
+        if (isRightChoice) {
+          btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3';
+        } else if (idx === selectedIdx && !isCorrect) {
+          btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3';
+        } else {
+          btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3';
+        }
+      });
+
+      const fb = document.getElementById('test-feedback-box');
+      fb.classList.remove('hidden');
+      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解… 正解は「${escapeHtml(correctAnswer)}」`}</p>`;
+
+      document.getElementById('test-next-btn').classList.remove('hidden');
+    };
+
+    buttons.forEach((btn, idx) => btn.addEventListener('click', () => submitChoice(idx)));
+    document.getElementById('test-next-btn').addEventListener('click', () => {
+      testState.currentIndex++;
+      renderTestQuestion();
+    });
+    return;
+  }
+
+  // 2. 一問一答：記述テストモード
+  if (card.card_type === 'basic' && qMode === 'written') {
+    container.innerHTML = `
+      <div>
+        ${headerBar}
+        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">記述問題</span>
+        <p class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5">${escapeHtml(card.content.front)}</p>
+        <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 focus:border-violet-600 rounded-xl p-3.5 text-base font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
+        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+      </div>
+      <div class="mt-6">
+        <button id="test-written-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      </div>
+    `;
+
+    const inputEl = document.getElementById('test-written-input');
+    inputEl.focus();
+
+    const submitWritten = async () => {
+      const userVal = inputEl.value.trim();
+      if (!userVal) return alert('答えを入力してください');
+      const normalize = s => s.toLowerCase().replace(/\s+/g, '');
+      const isCorrect = normalize(userVal) === normalize(card.content.back);
+
+      if (isCorrect) testState.correctCount++;
+      else testState.wrongCards.push(card);
+      await recordLearningLog(card.id, isCorrect);
+
+      inputEl.disabled = true;
+      const fb = document.getElementById('test-feedback-box');
+      fb.classList.remove('hidden');
+      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.innerHTML = `
+        <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
+        <p class="text-sm mt-1">正解: <strong>${escapeHtml(card.content.back)}</strong></p>
+      `;
+      document.getElementById('test-written-submit-btn').classList.add('hidden');
+      document.getElementById('test-next-btn').classList.remove('hidden');
+    };
+
+    document.getElementById('test-written-submit-btn').addEventListener('click', submitWritten);
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !inputEl.disabled) submitWritten();
+    });
+    document.getElementById('test-next-btn').addEventListener('click', () => {
+      testState.currentIndex++;
+      renderTestQuestion();
+    });
+    return;
+  }
+
+  // 3. 並べ替え / 複数要素 / 穴埋めは既存の出題ロジックと同じ採点方式で出題
+  if (card.card_type === 'order') {
+    const shuffled = shuffleArray(card.content.items);
+    let selectedOrder = [];
+    container.innerHTML = `
+      <div>
+        ${headerBar}
+        <p class="text-xs font-bold text-amber-600 mb-2">並べ替えテスト（正しい順番にタップ）</p>
+        <p class="text-lg md:text-xl font-bold text-slate-800 mb-4">${escapeHtml(card.content.prompt)}</p>
+        <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center mb-4"></div>
+        <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
+        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+      </div>
+      <div class="mt-6 flex gap-3">
+        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-xl transition">リセット</button>
+        <button id="order-submit-btn" type="button" class="w-2/3 bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">解答を確定する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      </div>
+    `;
+    const selectedBox = document.getElementById('order-selected-box');
+    const poolBox = document.getElementById('order-pool-box');
+    const renderOrder = () => {
+      selectedBox.innerHTML = selectedOrder.length === 0
+        ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
+        : selectedOrder.map((idx, pos) => `<span class="bg-violet-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
+      poolBox.innerHTML = shuffled.map((text, idx) => {
+        const used = selectedOrder.includes(idx);
+        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm font-medium px-3.5 py-2 rounded-lg border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200' : 'bg-white hover:bg-violet-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
+      }).join('');
+      poolBox.querySelectorAll('.order-choice-btn:not([disabled])').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedOrder.push(parseInt(btn.dataset.idx, 10));
+          renderOrder();
+        });
+      });
+    };
+    renderOrder();
+    document.getElementById('order-reset-btn').addEventListener('click', () => { selectedOrder = []; renderOrder(); });
+    document.getElementById('order-submit-btn').addEventListener('click', async () => {
+      if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてください');
+      const isCorrect = selectedOrder.map(idx => shuffled[idx]).every((val, i) => val === card.content.items[i]);
+      if (isCorrect) testState.correctCount++;
+      else testState.wrongCards.push(card);
+      await recordLearningLog(card.id, isCorrect);
+      const fb = document.getElementById('test-feedback-box');
+      fb.classList.remove('hidden');
+      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解…'}</p><p class="text-sm mt-1">正しい順番: ${card.content.items.map(escapeHtml).join(' → ')}</p>`;
+      document.getElementById('order-reset-btn').classList.add('hidden');
+      document.getElementById('order-submit-btn').classList.add('hidden');
+      document.getElementById('test-next-btn').classList.remove('hidden');
+    });
+    document.getElementById('test-next-btn').addEventListener('click', () => { testState.currentIndex++; renderTestQuestion(); });
+    return;
+  }
+
+  if (card.card_type === 'multi_element') {
+    const count = card.content.answers.length;
+    container.innerHTML = `
+      <div>
+        ${headerBar}
+        <p class="text-xs font-bold text-purple-600 mb-2">複数要素テスト（${count}つすべて完答で正解）</p>
+        <p class="text-lg md:text-xl font-bold text-slate-800 mb-4">${escapeHtml(card.content.prompt)}</p>
+        <div class="space-y-2.5">
+          ${Array.from({ length: count }, (_, i) => `
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-400 w-6">${i + 1}.</span>
+              <input type="text" class="multi-answer-input w-full border rounded-lg p-2.5 text-sm" placeholder="要素 ${i + 1}">
+            </div>
+          `).join('')}
+        </div>
+        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+      </div>
+      <div class="mt-6">
+        <button id="multi-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      </div>
+    `;
+    document.getElementById('multi-submit-btn').addEventListener('click', async () => {
+      const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
+      if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
+      const normalize = s => s.toLowerCase().replace(/\s+/g, '');
+      const remaining = card.content.answers.map(normalize);
+      let ok = true;
+      for (const u of userInputs) {
+        const idx = remaining.indexOf(normalize(u));
+        if (idx === -1) { ok = false; break; }
+        remaining.splice(idx, 1);
+      }
+      const isCorrect = ok && remaining.length === 0;
+      if (isCorrect) testState.correctCount++;
+      else testState.wrongCards.push(card);
+      await recordLearningLog(card.id, isCorrect);
+      document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
+      const fb = document.getElementById('test-feedback-box');
+      fb.classList.remove('hidden');
+      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 完答・正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${card.content.answers.map(escapeHtml).join(' / ')}</p>`;
+      document.getElementById('multi-submit-btn').classList.add('hidden');
+      document.getElementById('test-next-btn').classList.remove('hidden');
+    });
+    document.getElementById('test-next-btn').addEventListener('click', () => { testState.currentIndex++; renderTestQuestion(); });
+    return;
+  }
+
+  if (card.card_type === 'cloze') {
+    const answers = [];
+    let blankIndex = 0;
+    const questionHtml = escapeHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
+      answers.push(ans.trim());
+      blankIndex++;
+      return `<input type="text" class="cloze-blank-input inline-block w-32 md:w-40 mx-1 px-2 py-1 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
+    });
+    container.innerHTML = `
+      <div>
+        ${headerBar}
+        <p class="text-xs font-bold text-emerald-600 mb-2">穴埋めテスト</p>
+        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200">${questionHtml}</div>
+        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+      </div>
+      <div class="mt-6">
+        <button id="cloze-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">答え合わせをする</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      </div>
+    `;
+    document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
+      const inputs = [...document.querySelectorAll('.cloze-blank-input')];
+      if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
+      const normalize = s => s.toLowerCase().replace(/\s+/g, '');
+      const isCorrect = inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
+      if (isCorrect) testState.correctCount++;
+      else testState.wrongCards.push(card);
+      await recordLearningLog(card.id, isCorrect);
+      inputs.forEach((el, idx) => {
+        el.disabled = true;
+        el.classList.add(normalize(el.value) === normalize(answers[idx]) ? 'bg-emerald-200' : 'bg-rose-200');
+      });
+      const fb = document.getElementById('test-feedback-box');
+      fb.classList.remove('hidden');
+      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 全空欄正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${answers.map((a, i) => `(${i + 1}) ${escapeHtml(a)}`).join(' / ')}</p>`;
+      document.getElementById('cloze-submit-btn').classList.add('hidden');
+      document.getElementById('test-next-btn').classList.remove('hidden');
+    });
+    document.getElementById('test-next-btn').addEventListener('click', () => { testState.currentIndex++; renderTestQuestion(); });
+  }
+}
+
+export function initTestModeEvents() {
+  const testBtn = document.getElementById('start-test-mode-btn');
+  if (testBtn) {
+    testBtn.addEventListener('click', openTestSetupModal);
+  }
+}
