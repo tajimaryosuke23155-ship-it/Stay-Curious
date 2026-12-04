@@ -3,8 +3,8 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
 import { openDeck } from './deckDetail.js';
-import { loadMyClasses, getUserClasses } from './classes.js';
-import { loadMyFolders, getUserFolders } from './folders.js';
+import { loadMyClasses } from './classes.js';
+import { loadMyFolders } from './folders.js';
 import { showView, switchDashboardSubView, getInitialRouteFromUrl } from './router.js';
 import { sortByRecentUsage, getRecentDeckIdsFromStorage } from './recentTracker.js';
 
@@ -182,7 +182,7 @@ function renderFilteredPublicDecks(keyword = '') {
 }
 
 /**
- * ホーム画面のすべての一覧を「最近使った順」で確実に描画する
+ * ホーム画面のすべての一覧を「最近使った順」でSupabaseから直接取得して描画する
  */
 export async function renderHomeCompactSummaries(safeLogs = []) {
   if (!state.currentUser) return;
@@ -224,64 +224,65 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
     }
   }
 
-  // 3. フォルダ（既存の getUserFolders() を使って確実に取得＆最近使った順・最大4個）
+  // 3. フォルダ（直接取得して最近使った順・最大4個）
   const homeFoldersEl = document.getElementById('home-folders-list');
   if (homeFoldersEl) {
-    try {
-      const folders = await getUserFolders();
+    const { data: folders, error: folderErr } = await supabaseClient
+      .from('folders')
+      .select('id, title, created_at, folder_decks(deck_id)')
+      .eq('user_id', state.currentUser.id)
+      .order('created_at', { ascending: false });
+
+    if (folderErr || !folders || folders.length === 0) {
+      homeFoldersEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">フォルダはまだありません。</p>';
+    } else {
       const recentFolders = sortByRecentUsage(folders, 'folders').slice(0, 4);
-      if (recentFolders.length === 0) {
-        homeFoldersEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">フォルダはまだありません。</p>';
-      } else {
-        homeFoldersEl.innerHTML = recentFolders.map(f => {
-          const cnt = (f.folder_decks || []).length;
-          return `
-            <div onclick="window.openFolderPage('${f.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-amber-400 cursor-pointer transition flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <p class="text-sm font-bold text-slate-800 truncate">📁 ${escapeHtml(f.title)}</p>
-                <p class="text-[11px] text-slate-500">${cnt}セット収録</p>
-              </div>
-              <span class="text-xs font-bold text-amber-600 shrink-0">開く →</span>
+      homeFoldersEl.innerHTML = recentFolders.map(f => {
+        const cnt = (f.folder_decks || []).length;
+        return `
+          <div onclick="window.openFolderPage('${f.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-amber-400 cursor-pointer transition flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-800 truncate">📁 ${escapeHtml(f.title)}</p>
+              <p class="text-[11px] text-slate-500">${cnt}セット収録</p>
             </div>
-          `;
-        }).join('');
-      }
-    } catch (e) {
-      homeFoldersEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">フォルダを読み込めませんでした。</p>';
+            <span class="text-xs font-bold text-amber-600 shrink-0">開く →</span>
+          </div>
+        `;
+      }).join('');
     }
   }
 
-  // 4. クラス（既存の getUserClasses() を使って確実に取得＆最近使った順・最大4個）
+  // 4. クラス（直接取得して最近使った順・最大4個）
   const homeClassesEl = document.getElementById('home-classes-list');
   if (homeClassesEl) {
-    try {
-      const classes = await getUserClasses();
+    const { data: memberships, error: classErr } = await supabaseClient
+      .from('class_members')
+      .select('class_id, classes(id, name, description, created_at)')
+      .eq('user_id', state.currentUser.id);
+
+    const classes = (memberships || []).map(m => m.classes).filter(Boolean);
+    if (classErr || classes.length === 0) {
+      homeClassesEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。</p>';
+    } else {
       const recentClasses = sortByRecentUsage(classes, 'classes').slice(0, 4);
-      if (recentClasses.length === 0) {
-        homeClassesEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。</p>';
-      } else {
-        homeClassesEl.innerHTML = recentClasses.map(cls => `
-          <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-indigo-400 cursor-pointer transition flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-sm font-bold text-slate-800 truncate">🏫 ${escapeHtml(cls.name)}</p>
-              <p class="text-[11px] text-slate-500 truncate">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
-            </div>
-            <span class="text-xs font-bold text-indigo-600 shrink-0">入る →</span>
+      homeClassesEl.innerHTML = recentClasses.map(cls => `
+        <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-indigo-400 cursor-pointer transition flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-slate-800 truncate">🏫 ${escapeHtml(cls.name)}</p>
+            <p class="text-[11px] text-slate-500 truncate">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
           </div>
-        `).join('');
-      }
-    } catch (e) {
-      homeClassesEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">クラスを読み込めませんでした。</p>';
+          <span class="text-xs font-bold text-indigo-600 shrink-0">入る →</span>
+        </div>
+      `).join('');
     }
   }
 
-  // 5. 最近使ったセット（学習ログ・閲覧履歴・所有セットを統合して新しい順・最大6個）
+  // 5. 最近使ったセット（閲覧履歴・学習ログ・所有セットを統合して新しい順・最大6個）
   const homeRecentEl = document.getElementById('home-recent-decks-list');
   if (homeRecentEl) {
     const recentIds = [];
     const seen = new Set();
 
-    // (a) 直近開いた単語帳（localStorage）
     getRecentDeckIdsFromStorage().forEach(id => {
       if (!seen.has(id) && recentIds.length < 6) {
         seen.add(id);
@@ -289,7 +290,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       }
     });
 
-    // (b) 直近問題を解いた単語帳（learning_logs）
     (safeLogs || []).forEach(log => {
       const dId = log.cards?.deck_id;
       if (dId && !seen.has(dId) && recentIds.length < 6) {
@@ -298,7 +298,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       }
     });
 
-    // (c) それでも6個に満たなければマイ単語帳・保存済みセットから補完
     [...cachedMyDecks, ...cachedSavedDecks].forEach(d => {
       if (!seen.has(d.id) && recentIds.length < 6) {
         seen.add(d.id);
