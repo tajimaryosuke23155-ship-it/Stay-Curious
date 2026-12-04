@@ -23,6 +23,10 @@ import {
   renderCardImageHtml
 } from './imageUpload.js';
 import { trackRecentAccess } from './recentTracker.js';
+import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
+
+let latestStatsByCard = {};
+let activeCardFilterMode = 'all'; // 'all' | 'weak' | 'starred'
 
 export async function openDeck(deckId, autoStudyMode = null, skipPushState = false) {
   const { data: deck, error } = await supabaseClient.from('decks').select('*').eq('id', deckId).single();
@@ -50,6 +54,14 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   state.currentDeck = deck;
   trackRecentAccess('decks', deck.id);
   state.isDeckOwner = state.currentUser && deck.user_id === state.currentUser.id;
+
+  // カード検索フィルター状態をリセット
+  activeCardFilterMode = 'all';
+  const searchInput = document.getElementById('deck-card-search-input');
+  const searchClear = document.getElementById('deck-card-search-clear');
+  if (searchInput) searchInput.value = '';
+  if (searchClear) searchClear.classList.add('hidden');
+  updateFilterChipUI();
 
   if (!skipPushState) {
     const params = deck.share_id && !state.isDeckOwner ? { share: deck.share_id } : { deck: deck.id };
@@ -101,6 +113,15 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   } else {
     showView('detail');
   }
+}
+
+function updateFilterChipUI() {
+  document.querySelectorAll('.card-filter-chip').forEach(btn => {
+    const isActive = btn.dataset.cardFilter === activeCardFilterMode;
+    btn.className = isActive
+      ? 'card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition'
+      : 'card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+  });
 }
 
 function updateShareLinkBox(deck) {
@@ -274,6 +295,7 @@ export async function loadCardsAndStats(deckId) {
 
   if (state.currentCards.length === 0) {
     state.weakCards = [];
+    latestStatsByCard = {};
     updateStatsUI(0, 0, 0);
     cardsListEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">まだカードがありません。</p>';
     return;
@@ -299,6 +321,8 @@ export async function loadCardsAndStats(deckId) {
     if (log.is_correct) statsByCard[log.card_id].correct++;
   });
 
+  latestStatsByCard = statsByCard;
+
   state.weakCards = state.currentCards.filter(card => {
     const st = statsByCard[card.id];
     if (!st || st.attempts === 0) return false;
@@ -306,6 +330,34 @@ export async function loadCardsAndStats(deckId) {
   });
 
   updateStatsUI(totalAttempts, totalCorrect, state.weakCards.length);
+  renderFilteredCardsList();
+}
+
+export function renderFilteredCardsList() {
+  const cardsListEl = document.getElementById('cards-list');
+  if (!cardsListEl) return;
+
+  const rawQuery = document.getElementById('deck-card-search-input')?.value.trim().toLowerCase() || '';
+
+  const filteredCards = state.currentCards.filter(card => {
+    const isWeak = state.weakCards.some(w => w.id === card.id);
+    const isStarred = state.starredCardIds.has(card.id);
+
+    if (activeCardFilterMode === 'weak' && !isWeak) return false;
+    if (activeCardFilterMode === 'starred' && !isStarred) return false;
+
+    if (rawQuery) {
+      const plain = extractCardPlainText(card).toLowerCase();
+      const meta = `${card.page_number !== null ? `p.${card.page_number} ${card.page_number}` : ''} ${card.question_number || ''}`.toLowerCase();
+      if (!plain.includes(rawQuery) && !meta.includes(rawQuery)) return false;
+    }
+    return true;
+  });
+
+  if (filteredCards.length === 0) {
+    cardsListEl.innerHTML = '<p class="text-slate-500 text-xs bg-white p-4 rounded-xl border border-slate-200/80 text-center">条件に一致するカードがありません。</p>';
+    return;
+  }
 
   const typeBadgeMap = {
     basic: { label: '一問一答', color: 'bg-blue-100 text-blue-700' },
@@ -314,9 +366,9 @@ export async function loadCardsAndStats(deckId) {
     cloze: { label: '穴埋め', color: 'bg-emerald-100 text-emerald-700' }
   };
 
-  cardsListEl.innerHTML = state.currentCards.map(card => {
+  cardsListEl.innerHTML = filteredCards.map(card => {
     const badge = typeBadgeMap[card.card_type] || { label: card.card_type, color: 'bg-slate-100 text-slate-700' };
-    const st = statsByCard[card.id];
+    const st = latestStatsByCard[card.id];
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
     const fontClass = getFontClass(card.content?.font);
@@ -396,6 +448,31 @@ function updateStatsUI(totalAttempts, totalCorrect, weakCount) {
 }
 
 export function initDeckDetailEvents() {
+  // 単語帳内カード絞り込みイベント
+  const cardSearchInput = document.getElementById('deck-card-search-input');
+  const cardSearchClear = document.getElementById('deck-card-search-clear');
+  if (cardSearchInput) {
+    cardSearchInput.addEventListener('input', () => {
+      if (cardSearchClear) cardSearchClear.classList.toggle('hidden', cardSearchInput.value.length === 0);
+      renderFilteredCardsList();
+    });
+  }
+  if (cardSearchClear) {
+    cardSearchClear.addEventListener('click', () => {
+      cardSearchInput.value = '';
+      cardSearchClear.classList.add('hidden');
+      renderFilteredCardsList();
+      cardSearchInput.focus();
+    });
+  }
+  document.querySelectorAll('.card-filter-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeCardFilterMode = btn.dataset.cardFilter || 'all';
+      updateFilterChipUI();
+      renderFilteredCardsList();
+    });
+  });
+
   document.getElementById('edit-deck-meta-btn').addEventListener('click', () => {
     if (!state.currentDeck || !state.isDeckOwner) return;
     const titleInput = document.getElementById('edit-deck-title-input');
@@ -426,6 +503,7 @@ export function initDeckDetailEvents() {
     if (error) alert(`更新エラー: ${error.message}`);
     else if (updated) {
       state.currentDeck = updated;
+      invalidateGlobalSearchCache();
       document.getElementById('detail-deck-title').textContent = updated.title;
       document.getElementById('detail-deck-textbook').textContent = updated.textbook_name ? `教科書: ${updated.textbook_name}` : '教科書未指定';
       document.getElementById('deck-title-edit-area').classList.add('hidden');
@@ -442,6 +520,7 @@ export function initDeckDetailEvents() {
       await supabaseClient.from('saved_decks').insert([{ user_id: state.currentUser.id, deck_id: state.currentDeck.id }]);
       state.isCurrentDeckSaved = true;
     }
+    invalidateGlobalSearchCache();
     updateSaveButtonUI();
   });
 
@@ -537,6 +616,7 @@ export function initDeckDetailEvents() {
       alert(`カード追加エラー: ${error.message}`);
     } else {
       trackRecentAccess('decks', state.currentDeck.id);
+      invalidateGlobalSearchCache();
       renderCardFormFields(type);
       const fontSelect = document.getElementById('input-card-font');
       if (fontSelect) fontSelect.value = font;
@@ -575,7 +655,10 @@ export function initDeckDetailEvents() {
     if (!state.isDeckOwner || !confirm('このカードを削除しますか？')) return;
     const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
     if (error) alert(`削除エラー: ${error.message}`);
-    else if (state.currentDeck) await loadCardsAndStats(state.currentDeck.id);
+    else if (state.currentDeck) {
+      invalidateGlobalSearchCache();
+      await loadCardsAndStats(state.currentDeck.id);
+    }
   };
 
   window.openEditCard = function(cardId) {
@@ -697,6 +780,7 @@ export function initDeckDetailEvents() {
     if (error) alert(`カード更新エラー: ${error.message}`);
     else {
       trackRecentAccess('decks', state.currentDeck.id);
+      invalidateGlobalSearchCache();
       await loadCardsAndStats(state.currentDeck.id);
     }
   };
