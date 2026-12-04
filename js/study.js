@@ -7,6 +7,7 @@ import { loadFolderDecksAndSelector } from './folders.js';
 import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
 import { mountInteractiveFlashcard, cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
+import { renderCardImageHtml } from './imageUpload.js';
 
 function shuffleArray(array) {
   const arr = [...array];
@@ -200,11 +201,13 @@ export function renderCurrentQuestion() {
 
     const gestureCtrl = mountInteractiveFlashcard(mountEl, {
       frontHtml: `
-        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3">QUESTION</span>
+        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-2">QUESTION</span>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-36')}
         <div class="text-2xl md:text-3xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
       `,
       backHtml: `
-        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3">ANSWER</span>
+        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-2">ANSWER</span>
+        ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
         <div class="text-xl md:text-2xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug ${fontClass}">${sanitizeRichHtml(card.content.back)}</div>
       `,
       onKnow: handleKnow,
@@ -233,8 +236,9 @@ export function renderCurrentQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替え問題（正しい順番にタップ）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        <div class="mb-4">
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-44')}
+        <div class="mb-4 mt-3">
           <p class="text-xs text-slate-500 mb-1.5">あなたの解答順:</p>
           <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center">
             <span class="text-xs text-slate-400">下の選択肢をタップしてください</span>
@@ -313,8 +317,9 @@ export function renderCurrentQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素問題（${count}つすべて完答で正解・順不同）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        <div class="space-y-2.5">${inputsHtml}</div>
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-44')}
+        <div class="space-y-2.5 mt-3">${inputsHtml}</div>
         <div id="multi-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
       <div class="mt-6">
@@ -368,7 +373,8 @@ export function renderCurrentQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋め問題（空欄に入る語句を入力）</p>
-        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 ${fontClass}">${questionHtml}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-44')}
+        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
         <div id="cloze-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
       <div class="mt-6">
