@@ -1,3 +1,4 @@
+// js/deckDetail.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
@@ -7,6 +8,14 @@ import { startQuizSession } from './study.js';
 import { getUserFolders } from './folders.js';
 import { loadUserStarredCards, updateDeckStarCountUI } from './studyOptions.js';
 import { initImportExportEvents } from './importExport.js';
+import {
+  renderRichEditorHtml,
+  bindRichEditors,
+  getRichEditorValue,
+  sanitizeRichHtml,
+  getFontClass,
+  FONT_OPTIONS
+} from './richText.js';
 
 export async function openDeck(deckId, autoStudyMode = null, skipPushState = false) {
   const { data: deck, error } = await supabaseClient.from('decks').select('*').eq('id', deckId).single();
@@ -42,7 +51,6 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
 
   document.getElementById('detail-deck-title').textContent = deck.title;
   document.getElementById('detail-deck-textbook').textContent = deck.textbook_name ? `教科書: ${deck.textbook_name}` : '教科書未指定';
-
   await fetchDisplayNames([deck.user_id]);
   document.getElementById('detail-creator-name').textContent = state.profileCache[deck.user_id] || '作成者';
   document.getElementById('detail-creator-btn').onclick = () => window.openCreatorPage(deck.user_id);
@@ -126,20 +134,17 @@ async function renderDeckClassShareToggles(deckId) {
   const box = document.getElementById('deck-class-share-box');
   const toggles = document.getElementById('deck-class-toggles');
   const userClasses = await getUserClasses();
-
   if (userClasses.length === 0) {
     box.classList.add('hidden');
     return;
   }
   box.classList.remove('hidden');
-
   const { data: sharedRows } = await supabaseClient.from('class_decks').select('class_id').eq('deck_id', deckId);
   const sharedSet = new Set((sharedRows || []).map(r => r.class_id));
-
   toggles.innerHTML = userClasses.map(cls => {
     const isShared = sharedSet.has(cls.id);
     return `
-      <button type="button" onclick="window.toggleDeckClassShare('${deckId}', '${cls.id}', ${isShared})"
+      <button type="button" onclick="window.toggleDeckClassShare('${deckId}','${cls.id}', ${isShared})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${isShared ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'}">
         ${isShared ? '✓ ' : '+ '}${escapeHtml(cls.name)}
       </button>
@@ -151,18 +156,16 @@ async function renderDeckFolderToggles(deckId) {
   const box = document.getElementById('deck-folder-share-box');
   const toggles = document.getElementById('deck-folder-toggles');
   if (!box || !toggles || !state.currentUser) return;
-
   const folders = await getUserFolders();
   if (folders.length === 0) {
     box.classList.add('hidden');
     return;
   }
   box.classList.remove('hidden');
-
   toggles.innerHTML = folders.map(folder => {
     const inFolder = (folder.folder_decks || []).some(fd => fd.deck_id === deckId);
     return `
-      <button type="button" onclick="window.toggleDeckFolder('${deckId}', '${folder.id}', ${inFolder})"
+      <button type="button" onclick="window.toggleDeckFolder('${deckId}','${folder.id}', ${inFolder})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${inFolder ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-300 hover:border-amber-400'}">
         ${inFolder ? '✓ 📁 ' : '+ 📁 '}${escapeHtml(folder.title)}
       </button>
@@ -172,56 +175,81 @@ async function renderDeckFolderToggles(deckId) {
 
 export function renderCardFormFields(type) {
   const container = document.getElementById('dynamic-card-fields');
+  const fontSelectorHtml = `
+    <div class="flex items-center justify-end gap-2">
+      <label class="text-xs font-semibold text-slate-500">フォント:</label>
+      <select id="input-card-font" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white font-medium">
+        ${FONT_OPTIONS.map(f => `<option value="${f.id}">${f.label}</option>`).join('')}
+      </select>
+    </div>
+  `;
+
   if (type === 'basic') {
     container.innerHTML = `
+      ${fontSelectorHtml}
       <div>
         <label class="block text-sm font-medium mb-1">表面（問題・英単語など）</label>
-        <textarea id="input-basic-front" rows="2" class="w-full border rounded p-2" placeholder="例: achieve"></textarea>
+        ${renderRichEditorHtml({ id: 'input-basic-front', placeholder: '例: achieve（文字を選択して太字・斜体・下線・色変更できます）' })}
       </div>
       <div>
         <label class="block text-sm font-medium mb-1">裏面（答え・意味）</label>
-        <textarea id="input-basic-back" rows="2" class="w-full border rounded p-2" placeholder="例: 〜を達成する"></textarea>
+        ${renderRichEditorHtml({ id: 'input-basic-back', placeholder: '例: 〜を達成する' })}
       </div>
     `;
+    bindRichEditors(container);
   } else if (type === 'order') {
     container.innerHTML = `
+      ${fontSelectorHtml}
       <div>
         <label class="block text-sm font-medium mb-1">問題文（何を並べ替えるか）</label>
-        <input type="text" id="input-order-prompt" class="w-full border rounded p-2" placeholder="例: 以下の出来事を古い順に並べ替えよ">
+        ${renderRichEditorHtml({ id: 'input-order-prompt', placeholder: '例: 以下の出来事を古い順に並べ替えよ', minHeightClass: 'min-h-[48px]' })}
       </div>
       <div>
         <label class="block text-sm font-medium mb-1">正しい順番の要素（1行に1つずつ、上から正解順に入力）</label>
-        <textarea id="input-order-items" rows="4" class="w-full border rounded p-2" placeholder="大化の改新&#10;平城京遷都&#10;平安京遷都"></textarea>
+        <textarea id="input-order-items" rows="4" class="w-full border rounded p-2" placeholder="大化の改新
+平城京遷都
+平安京遷都"></textarea>
       </div>
     `;
+    bindRichEditors(container);
   } else if (type === 'multi_element') {
     container.innerHTML = `
+      ${fontSelectorHtml}
       <div>
         <label class="block text-sm font-medium mb-1">問題文</label>
-        <input type="text" id="input-multi-prompt" class="w-full border rounded p-2" placeholder="例: 日本国憲法の三原則をすべて挙げよ">
+        ${renderRichEditorHtml({ id: 'input-multi-prompt', placeholder: '例: 日本国憲法の三原則をすべて挙げよ', minHeightClass: 'min-h-[48px]' })}
       </div>
       <div>
         <label class="block text-sm font-medium mb-1">正解となる要素（1行に1つずつ入力・順不同で完答判定）</label>
-        <textarea id="input-multi-answers" rows="4" class="w-full border rounded p-2" placeholder="国民主権&#10;基本的人権の尊重&#10;平和主義"></textarea>
+        <textarea id="input-multi-answers" rows="4" class="w-full border rounded p-2" placeholder="国民主権
+基本的人権の尊重
+平和主義"></textarea>
       </div>
     `;
+    bindRichEditors(container);
   } else if (type === 'cloze') {
     container.innerHTML = `
+      ${fontSelectorHtml}
       <div>
         <label class="block text-sm font-medium mb-1">穴埋め文章（空欄にしたい語句を <code class="bg-slate-100 px-1 rounded text-indigo-600">{{語句}}</code> で囲む）</label>
-        <textarea id="input-cloze-text" rows="3" class="w-full border rounded p-2" placeholder="例: 光合成は植物の{{葉緑体}}で行われ、二酸化炭素と水から{{デンプン}}と酸素をつくる。"></textarea>
+        ${renderRichEditorHtml({ id: 'input-cloze-text', placeholder: '例: 光合成は植物の{{葉緑体}}で行われ、二酸化炭素と水から{{デンプン}}と酸素をつくる。', minHeightClass: 'min-h-[84px]' })}
       </div>
     `;
+    bindRichEditors(container);
   }
 }
 
 export async function loadCardsAndStats(deckId) {
   const cardsListEl = document.getElementById('cards-list');
   cardsListEl.innerHTML = '<p class="text-slate-500 text-sm">カードと学習履歴を読み込み中...</p>';
-
   await loadUserStarredCards();
 
-  const { data: cards, error } = await supabaseClient.from('cards').select('*').eq('deck_id', deckId).order('created_at', { ascending: true });
+  const { data: cards, error } = await supabaseClient
+    .from('cards')
+    .select('*')
+    .eq('deck_id', deckId)
+    .order('created_at', { ascending: true });
+
   if (error) {
     cardsListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
     return;
@@ -279,24 +307,34 @@ export async function loadCardsAndStats(deckId) {
     const st = statsByCard[card.id];
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
+    const fontClass = getFontClass(card.content?.font);
 
     let accuracyHtml = '<span class="text-xs text-slate-400">未学習</span>';
     if (st && st.attempts > 0) {
       const pct = Math.round((st.correct / st.attempts) * 100);
       const rateColor = pct >= 80 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600';
-      accuracyHtml = `<span class="text-xs font-semibold ${rateColor}">正答率 ${pct}% (${st.correct}/${st.attempts})</span>`;
+      accuracyHtml = `<span class="text-xs font-semibold ${rateColor}">正答率 ${pct}%(${st.correct}/${st.attempts})</span>`;
     }
 
     let summaryHtml = '';
     if (card.card_type === 'basic') {
-      summaryHtml = `<p class="font-bold text-slate-800">${escapeHtml(card.content.front)}</p><p class="text-sm text-slate-600 mt-1">答: ${escapeHtml(card.content.back)}</p>`;
+      summaryHtml = `
+        <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <div class="text-sm text-slate-600 mt-1 ${fontClass}">答: ${sanitizeRichHtml(card.content.back)}</div>
+      `;
     } else if (card.card_type === 'order') {
-      summaryHtml = `<p class="font-bold text-slate-800">${escapeHtml(card.content.prompt)}</p><p class="text-xs text-slate-600 mt-1">正解順: ${card.content.items.map(escapeHtml).join(' → ')}</p>`;
+      summaryHtml = `
+        <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        <p class="text-xs text-slate-600 mt-1">正解順: ${card.content.items.map(escapeHtml).join(' → ')}</p>
+      `;
     } else if (card.card_type === 'multi_element') {
-      summaryHtml = `<p class="font-bold text-slate-800">${escapeHtml(card.content.prompt)}</p><p class="text-xs text-slate-600 mt-1">要素 (${card.content.answers.length}個): ${card.content.answers.map(escapeHtml).join(' / ')}</p>`;
+      summaryHtml = `
+        <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        <p class="text-xs text-slate-600 mt-1">要素(${card.content.answers.length}個): ${card.content.answers.map(escapeHtml).join(' / ')}</p>
+      `;
     } else if (card.card_type === 'cloze') {
-      const formatted = escapeHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, '<span class="font-bold text-emerald-700 underline">[$1]</span>');
-      summaryHtml = `<p class="text-slate-800">${formatted}</p>`;
+      const formatted = sanitizeRichHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, '<span class="font-bold text-emerald-700 underline">[$1]</span>');
+      summaryHtml = `<div class="text-slate-800 ${fontClass}">${formatted}</div>`;
     }
 
     const metaText = [card.page_number !== null ? `P.${card.page_number}` : '', card.question_number || ''].filter(Boolean).join(' / ');
@@ -361,14 +399,12 @@ export function initDeckDetailEvents() {
     const newTitle = document.getElementById('edit-deck-title-input').value.trim();
     const newTextbook = document.getElementById('edit-deck-textbook-input').value.trim();
     if (!newTitle) return alert('タイトルを入力してください');
-
     const { data: updated, error } = await supabaseClient
       .from('decks')
       .update({ title: newTitle, textbook_name: newTextbook || null })
       .eq('id', state.currentDeck.id)
       .select()
       .single();
-
     if (error) alert(`更新エラー: ${error.message}`);
     else if (updated) {
       state.currentDeck = updated;
@@ -433,33 +469,34 @@ export function initDeckDetailEvents() {
     });
   });
 
-  // カード新規作成
+  // カード新規作成（リッチテキスト＆フォント対応）
   document.getElementById('create-card-btn').addEventListener('click', async () => {
     if (!state.currentDeck || !state.isDeckOwner) return;
     let content = null;
     const type = state.selectedCardType;
+    const font = document.getElementById('input-card-font')?.value || 'sans';
 
     if (type === 'basic') {
-      const front = document.getElementById('input-basic-front').value.trim();
-      const back = document.getElementById('input-basic-back').value.trim();
-      if (!front || !back) return alert('表面と裏面の両方を入力してください');
-      content = { front, back };
+      const frontObj = getRichEditorValue('input-basic-front');
+      const backObj = getRichEditorValue('input-basic-back');
+      if (!frontObj.text || !backObj.text) return alert('表面と裏面の両方を入力してください');
+      content = { front: frontObj.html, back: backObj.html, font };
     } else if (type === 'order') {
-      const prompt = document.getElementById('input-order-prompt').value.trim();
+      const promptObj = getRichEditorValue('input-order-prompt');
       const items = document.getElementById('input-order-items').value.split('\n').map(s => s.trim()).filter(Boolean);
-      if (!prompt || items.length < 2) return alert('問題文と、2つ以上の並べ替え要素を入力してください');
-      content = { prompt, items };
+      if (!promptObj.text || items.length < 2) return alert('問題文と、2つ以上の並べ替え要素を入力してください');
+      content = { prompt: promptObj.html, items, font };
     } else if (type === 'multi_element') {
-      const prompt = document.getElementById('input-multi-prompt').value.trim();
+      const promptObj = getRichEditorValue('input-multi-prompt');
       const answers = document.getElementById('input-multi-answers').value.split('\n').map(s => s.trim()).filter(Boolean);
-      if (!prompt || answers.length < 2) return alert('問題文と、2つ以上の正解要素を入力してください');
-      content = { prompt, answers };
+      if (!promptObj.text || answers.length < 2) return alert('問題文と、2つ以上の正解要素を入力してください');
+      content = { prompt: promptObj.html, answers, font };
     } else if (type === 'cloze') {
-      const text = document.getElementById('input-cloze-text').value.trim();
-      if (!text || [...text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) {
+      const clozeObj = getRichEditorValue('input-cloze-text');
+      if (!clozeObj.text || [...clozeObj.text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) {
         return alert('空欄にしたい部分を {{答え}} のように二重波括弧で囲んでください');
       }
-      content = { text };
+      content = { text: clozeObj.html, font };
     }
 
     const pageInput = document.getElementById('card-page-number');
@@ -479,10 +516,12 @@ export function initDeckDetailEvents() {
       alert(`カード追加エラー: ${error.message}`);
     } else {
       renderCardFormFields(type);
+      const fontSelect = document.getElementById('input-card-font');
+      if (fontSelect) fontSelect.value = font;
       qNumInput.value = '';
       await loadCardsAndStats(state.currentDeck.id);
-      const nextInput = document.getElementById('dynamic-card-fields').querySelector('input, textarea');
-      if (nextInput) nextInput.focus();
+      const nextEditor = document.getElementById('dynamic-card-fields').querySelector('.rich-editable-area');
+      if (nextEditor) nextEditor.focus();
     }
   });
 
@@ -525,29 +564,40 @@ export function initDeckDetailEvents() {
     const formBox = document.getElementById(`card-edit-form-${cardId}`);
     if (!card || !formBox) return;
 
+    const currentFont = card.content?.font || 'sans';
+    const fontSelectHtml = `
+      <div class="flex items-center justify-end gap-2">
+        <label class="text-[11px] text-slate-500">フォント:</label>
+        <select id="edit-font-${cardId}" class="border rounded px-2 py-1 text-xs bg-white">
+          ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${currentFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+        </select>
+      </div>
+    `;
+
     let fieldsHtml = '';
     if (card.card_type === 'basic') {
       fieldsHtml = `
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">表面</label><textarea id="edit-front-${cardId}" rows="2" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.front)}</textarea></div>
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">裏面</label><textarea id="edit-back-${cardId}" rows="2" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.back)}</textarea></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">表面</label>${renderRichEditorHtml({ id: `edit-front-${cardId}`, initialHtml: card.content.front, minHeightClass: 'min-h-[56px]' })}</div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">裏面</label>${renderRichEditorHtml({ id: `edit-back-${cardId}`, initialHtml: card.content.back, minHeightClass: 'min-h-[56px]' })}</div>
       `;
     } else if (card.card_type === 'order') {
       fieldsHtml = `
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">問題文</label><input type="text" id="edit-prompt-${cardId}" value="${escapeHtml(card.content.prompt)}" class="w-full border rounded p-2 text-sm bg-white"></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, minHeightClass: 'min-h-[44px]' })}</div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1">正解順（1行に1つずつ）</label><textarea id="edit-items-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.items.join('\n'))}</textarea></div>
       `;
     } else if (card.card_type === 'multi_element') {
       fieldsHtml = `
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">問題文</label><input type="text" id="edit-prompt-${cardId}" value="${escapeHtml(card.content.prompt)}" class="w-full border rounded p-2 text-sm bg-white"></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, minHeightClass: 'min-h-[44px]' })}</div>
         <div><label class="block text-xs font-bold text-slate-600 mb-1">正解要素（1行に1つずつ）</label><textarea id="edit-answers-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.answers.join('\n'))}</textarea></div>
       `;
     } else if (card.card_type === 'cloze') {
       fieldsHtml = `
-        <div><label class="block text-xs font-bold text-slate-600 mb-1">穴埋め文章（{{語句}} で空欄指定）</label><textarea id="edit-cloze-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.text)}</textarea></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">穴埋め文章（{{語句}} で空欄指定）</label>${renderRichEditorHtml({ id: `edit-cloze-${cardId}`, initialHtml: card.content.text, minHeightClass: 'min-h-[64px]' })}</div>
       `;
     }
 
     formBox.innerHTML = `
+      ${fontSelectHtml}
       ${fieldsHtml}
       <div class="grid grid-cols-2 gap-2">
         <div><label class="block text-[11px] text-slate-500 mb-0.5">ページ番号</label><input type="number" id="edit-page-${cardId}" value="${card.page_number !== null ? card.page_number : ''}" class="w-full border rounded p-1.5 text-xs bg-white"></div>
@@ -559,6 +609,7 @@ export function initDeckDetailEvents() {
       </div>
     `;
     formBox.classList.remove('hidden');
+    bindRichEditors(formBox);
   };
 
   window.saveEditedCard = async function(cardId) {
@@ -566,26 +617,28 @@ export function initDeckDetailEvents() {
     const card = state.currentCards.find(c => c.id === cardId);
     if (!card) return;
 
+    const font = document.getElementById(`edit-font-${cardId}`)?.value || 'sans';
     let newContent = null;
+
     if (card.card_type === 'basic') {
-      const front = document.getElementById(`edit-front-${cardId}`).value.trim();
-      const back = document.getElementById(`edit-back-${cardId}`).value.trim();
-      if (!front || !back) return alert('表面と裏面の両方を入力してください');
-      newContent = { front, back };
+      const frontObj = getRichEditorValue(`edit-front-${cardId}`);
+      const backObj = getRichEditorValue(`edit-back-${cardId}`);
+      if (!frontObj.text || !backObj.text) return alert('表面と裏面の両方を入力してください');
+      newContent = { front: frontObj.html, back: backObj.html, font };
     } else if (card.card_type === 'order') {
-      const prompt = document.getElementById(`edit-prompt-${cardId}`).value.trim();
+      const promptObj = getRichEditorValue(`edit-prompt-${cardId}`);
       const items = document.getElementById(`edit-items-${cardId}`).value.split('\n').map(s => s.trim()).filter(Boolean);
-      if (!prompt || items.length < 2) return alert('問題文と2つ以上の要素を入力してください');
-      newContent = { prompt, items };
+      if (!promptObj.text || items.length < 2) return alert('問題文と2つ以上の要素を入力してください');
+      newContent = { prompt: promptObj.html, items, font };
     } else if (card.card_type === 'multi_element') {
-      const prompt = document.getElementById(`edit-prompt-${cardId}`).value.trim();
+      const promptObj = getRichEditorValue(`edit-prompt-${cardId}`);
       const answers = document.getElementById(`edit-answers-${cardId}`).value.split('\n').map(s => s.trim()).filter(Boolean);
-      if (!prompt || answers.length < 2) return alert('問題文と2つ以上の正解要素を入力してください');
-      newContent = { prompt, answers };
+      if (!promptObj.text || answers.length < 2) return alert('問題文と2つ以上の正解要素を入力してください');
+      newContent = { prompt: promptObj.html, answers, font };
     } else if (card.card_type === 'cloze') {
-      const text = document.getElementById(`edit-cloze-${cardId}`).value.trim();
-      if (!text || [...text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) return alert('空欄部分を {{答え}} で囲んでください');
-      newContent = { text };
+      const clozeObj = getRichEditorValue(`edit-cloze-${cardId}`);
+      if (!clozeObj.text || [...clozeObj.text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) return alert('空欄部分を {{答え}} で囲んでください');
+      newContent = { text: clozeObj.html, font };
     }
 
     const pageStr = document.getElementById(`edit-page-${cardId}`).value;
