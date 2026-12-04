@@ -526,6 +526,7 @@ export function initDashboardEvents() {
     titleInput.value = '';
     textbookInput.value = '';
     closeQuickModal();
+    invalidateGlobalSearchCache();
     await openDeck(createdDeck.id);
   });
 
@@ -543,10 +544,13 @@ export function initDashboardEvents() {
     });
   }
 
+  initGlobalSearchEvents();
+
   const initialRoute = getInitialRouteFromUrl();
   switchDashboardSubView(initialRoute.tab || 'home', false);
 
   window.refreshDashboard = async function() {
+    invalidateGlobalSearchCache();
     const safeLogs = await loadLearningStats();
     await Promise.all([
       loadDecks(),
