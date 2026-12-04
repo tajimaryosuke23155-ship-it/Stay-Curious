@@ -1,5 +1,6 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
+import { initGoogleSheetsDirectEvents } from './googleSheetsSync.js';
 
 /**
  * RFC4180準拠のCSV/TSVパーサー（セル内の改行・カンマ・ダブルクォーテーションに完全対応）
@@ -52,7 +53,6 @@ export function parseImportedCards(rawText) {
   const trimmed = (rawText || '').trim();
   if (!trimmed) return { cards: [], errors: [] };
 
-  // タブが含まれていればスプレッドシート/Excelのコピペ(TSV)として優先解析
   const hasTabs = trimmed.includes('\t');
   const rows = hasTabs ? parseDelimitedText(trimmed, '\t') : parseDelimitedText(trimmed, ',');
 
@@ -63,7 +63,6 @@ export function parseImportedCards(rawText) {
     const lineNum = idx + 1;
     let cells = [...rawCells];
 
-    // タブもカンマもない1列行の場合、ドキュメント記法（:: / -> / ＝ / ：）で分割を試みる
     if (!hasTabs && cells.length === 1) {
       const single = cells[0].replace(/^[-*・•]\s+/, '').replace(/^\d+[.)．]\s+/, '');
       const sepMatch = single.match(/^(.+?)\s*(?:::|->|→|＝)\s*(.+)$/);
@@ -74,7 +73,6 @@ export function parseImportedCards(rawText) {
       }
     }
 
-    // ヘッダー行の自動スキップ
     if (
       lineNum === 1 &&
       /^(問題|表面|形式|type|front|question)/i.test(cells[0]) &&
@@ -90,7 +88,6 @@ export function parseImportedCards(rawText) {
 
     if (!col1) return;
 
-    // ページ番号と問題番号の解析
     let pageNumber = null;
     if (col3 !== '') {
       const numMatch = col3.match(/\d+/);
@@ -98,7 +95,6 @@ export function parseImportedCards(rawText) {
     }
     const questionNumber = col4 || null;
 
-    // 先頭タグ（[並べ替え] / [複数] / [穴埋め] / [一問一答] 等）の判定
     let explicitType = null;
     const tagMatch = col1.match(/^[\[【(（](一問一答|basic|並べ替え|並び替え|order|複数要素|複数|multi|multi_element|穴埋め|cloze)[\]】)）]\s*(.*)$/i);
     if (tagMatch) {
@@ -110,7 +106,6 @@ export function parseImportedCards(rawText) {
       else if (tag === '穴埋め' || tag === 'cloze') explicitType = 'cloze';
     }
 
-    // タグ未指定時は {{...}} の有無で穴埋めか一問一答かを自動判定
     const cardType = explicitType || (/\{\{.+?\}\}/.test(col1) ? 'cloze' : 'basic');
 
     if (cardType === 'basic') {
@@ -366,7 +361,14 @@ export function initImportExportEvents(onCardsImported) {
 
   textarea.addEventListener('input', updatePreview);
 
-  // 6. Supabaseへ一括インサート実行
+  // 6. Googleスプレッドシート直接作成＆マイドライブ読み込み連携
+  initGoogleSheetsDirectEvents((tsvText, fileName) => {
+    textarea.value = tsvText;
+    updatePreview();
+    textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  // 7. Supabaseへ一括インサート実行
   executeBtn.addEventListener('click', async () => {
     if (!state.currentDeck || !state.isDeckOwner || parsedPreviewCards.length === 0) return;
 
