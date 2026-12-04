@@ -123,6 +123,7 @@ export function initRouterEvents() {
     state.currentFolder = null;
     switchDashboardSubView('home', true);
     showView('dashboard');
+    if (window.refreshDashboard) await window.refreshDashboard();
   };
 
   document.getElementById('home-logo').addEventListener('click', goHome);
