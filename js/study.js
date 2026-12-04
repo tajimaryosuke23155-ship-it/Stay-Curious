@@ -1,3 +1,4 @@
+// js/study.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { updateUrlParams, showView } from './router.js';
@@ -16,11 +17,6 @@ function shuffleArray(array) {
   return arr;
 }
 
-/**
- * 学習セッションを開始する
- * @param {Array} cardsList 出題対象カード配列
- * @param {Object} config { isWeakMode, modeLabel, context ('deck'|'folder'), skipPushState }
- */
 export function startQuizSession(cardsList, config = {}) {
   const {
     isWeakMode = false,
@@ -34,7 +30,6 @@ export function startQuizSession(cardsList, config = {}) {
   if (!cardsList || cardsList.length === 0) return;
 
   cleanupFlashcardGestures();
-
   state.studyContext = context;
   state.isWeakReviewMode = isWeakMode;
   state.studyModeLabel = modeLabel;
@@ -99,13 +94,12 @@ function undoLastFlashcard() {
   state.currentStudyIndex = Math.max(0, state.currentStudyIndex - 1);
   renderCurrentQuestion();
 }
+
 export function renderCurrentQuestion() {
   cleanupFlashcardGestures();
-
   const container = document.getElementById('study-card-container');
   const total = state.studyQueue.length;
 
-  // 全問終了時は円グラフ付きリザルト画面を表示
   if (state.currentStudyIndex >= total) {
     renderStudyResultScreen(
       container,
@@ -140,6 +134,7 @@ export function renderCurrentQuestion() {
 
   document.getElementById('study-progress').textContent = `${state.currentStudyIndex + 1} / ${total}`;
   const card = state.studyQueue[state.currentStudyIndex];
+  const fontClass = getFontClass(card.content?.font);
 
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
@@ -157,7 +152,6 @@ export function renderCurrentQuestion() {
 
   if (card.card_type === 'basic') {
     const canUndo = state.studyHistory && state.studyHistory.length > 0;
-
     container.innerHTML = `
       <div>
         ${headerBar}
@@ -202,16 +196,16 @@ export function renderCurrentQuestion() {
 
     const undoDir = state.lastUndoDirection || null;
     state.lastUndoDirection = null;
-
     const mountEl = document.getElementById('flashcard-gesture-mount');
+
     const gestureCtrl = mountInteractiveFlashcard(mountEl, {
       frontHtml: `
         <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3">QUESTION</span>
-        <p class="text-2xl md:text-3xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug">${escapeHtml(card.content.front)}</p>
+        <div class="text-2xl md:text-3xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
       `,
       backHtml: `
         <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3">ANSWER</span>
-        <p class="text-xl md:text-2xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug">${escapeHtml(card.content.back)}</p>
+        <div class="text-xl md:text-2xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug ${fontClass}">${sanitizeRichHtml(card.content.back)}</div>
       `,
       onKnow: handleKnow,
       onDontKnow: handleDontKnow,
@@ -219,15 +213,12 @@ export function renderCurrentQuestion() {
       undoFromDirection: undoDir
     });
 
-    // 下部のボタンからもスワイプアニメーション付きで判定できるように連動
     document.getElementById('judge-wrong-btn').addEventListener('click', () => {
       gestureCtrl.swipeLeft();
     });
-
     document.getElementById('judge-correct-btn').addEventListener('click', () => {
       gestureCtrl.swipeRight();
     });
-
     const undoBtn = document.getElementById('flashcard-undo-btn');
     if (undoBtn) {
       undoBtn.addEventListener('click', () => {
@@ -235,16 +226,14 @@ export function renderCurrentQuestion() {
         undoLastFlashcard();
       });
     }
-
   } else if (card.card_type === 'order') {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
-
     container.innerHTML = `
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替え問題（正しい順番にタップ）</p>
-        <p class="text-lg md:text-xl font-bold text-slate-800 mb-4">${escapeHtml(card.content.prompt)}</p>
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
         <div class="mb-4">
           <p class="text-xs text-slate-500 mb-1.5">あなたの解答順:</p>
           <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center">
@@ -271,12 +260,10 @@ export function renderCurrentQuestion() {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
         : selectedOrder.map((idx, pos) => `<span class="bg-indigo-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
-
       poolBox.innerHTML = shuffled.map((text, idx) => {
         const used = selectedOrder.includes(idx);
         return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm font-medium px-3.5 py-2 rounded-lg border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed' : 'bg-white hover:bg-indigo-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
       }).join('');
-
       poolBox.querySelectorAll('.order-choice-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
           selectedOrder.push(parseInt(btn.dataset.idx, 10));
@@ -284,7 +271,6 @@ export function renderCurrentQuestion() {
         });
       });
     }
-
     renderOrderState();
 
     document.getElementById('order-reset-btn').addEventListener('click', () => {
@@ -296,10 +282,8 @@ export function renderCurrentQuestion() {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてから確定してください');
       const userAnswers = selectedOrder.map(idx => shuffled[idx]);
       const isCorrect = userAnswers.every((val, i) => val === card.content.items[i]);
-
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
-
       await recordLearningLog(card.id, isCorrect);
 
       const resultBox = document.getElementById('order-result-box');
@@ -316,7 +300,6 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     });
-
   } else if (card.card_type === 'multi_element') {
     const count = card.content.answers.length;
     const inputsHtml = Array.from({ length: count }, (_, i) => `
@@ -330,7 +313,7 @@ export function renderCurrentQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素問題（${count}つすべて完答で正解・順不同）</p>
-        <p class="text-lg md:text-xl font-bold text-slate-800 mb-4">${escapeHtml(card.content.prompt)}</p>
+        <div class="text-lg md:text-xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
         <div class="space-y-2.5">${inputsHtml}</div>
         <div id="multi-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
@@ -343,21 +326,17 @@ export function renderCurrentQuestion() {
     document.getElementById('multi-submit-btn').addEventListener('click', async () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
-
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const remainingAnswers = card.content.answers.map(normalize);
       let matchedAll = true;
-
       for (const u of userInputs) {
         const idx = remainingAnswers.indexOf(normalize(u));
         if (idx === -1) { matchedAll = false; break; }
         remainingAnswers.splice(idx, 1);
       }
       const isCorrect = matchedAll && remainingAnswers.length === 0;
-
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
-
       await recordLearningLog(card.id, isCorrect);
 
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
@@ -374,14 +353,13 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     });
-
   } else if (card.card_type === 'cloze') {
     const rawText = card.content.text;
     const answers = [];
     let blankIndex = 0;
 
-    const questionHtml = escapeHtml(rawText).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
-      answers.push(ans.trim());
+    const questionHtml = sanitizeRichHtml(rawText).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
+      answers.push(stripHtmlToText(ans));
       blankIndex++;
       return `<input type="text" data-blank-idx="${blankIndex - 1}" class="cloze-blank-input inline-block w-32 md:w-40 mx-1 px-2 py-1 border-b-2 border-emerald-600 bg-emerald-50/50 text-center font-bold text-emerald-900 focus:outline-none focus:bg-emerald-100 rounded-t" placeholder="(${blankIndex})">`;
     });
@@ -390,7 +368,7 @@ export function renderCurrentQuestion() {
       <div>
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋め問題（空欄に入る語句を入力）</p>
-        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200">${questionHtml}</div>
+        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 ${fontClass}">${questionHtml}</div>
         <div id="cloze-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
       <div class="mt-6">
@@ -402,13 +380,10 @@ export function renderCurrentQuestion() {
     document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
-
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
-
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
-
       await recordLearningLog(card.id, isCorrect);
 
       inputs.forEach((el, idx) => {
@@ -435,14 +410,12 @@ export function renderCurrentQuestion() {
 
 export async function exitStudyToOrigin() {
   cleanupFlashcardGestures();
-
   if (state.studyContext === 'folder' && state.currentFolder) {
     updateUrlParams({ folder: state.currentFolder.id });
     showView('folder');
     await loadFolderDecksAndSelector(state.currentFolder.id);
     return;
   }
-
   if (state.currentDeck) {
     const base = state.currentDeck.share_id && !state.isDeckOwner
       ? { share: state.currentDeck.share_id }
@@ -457,7 +430,6 @@ export async function exitStudyToOrigin() {
 }
 
 export function initStudyEvents() {
-  // 単語帳詳細画面からの学習開始
   document.getElementById('start-study-btn').addEventListener('click', () => {
     startQuizSession(state.currentCards, {
       isWeakMode: false,
@@ -483,7 +455,6 @@ export function initStudyEvents() {
     });
   });
 
-  // 学習設定トグル（単語帳画面）
   const deckShuffleChk = document.getElementById('deck-opt-shuffle');
   const deckReverseChk = document.getElementById('deck-opt-reverse');
   if (deckShuffleChk) {
@@ -501,6 +472,5 @@ export function initStudyEvents() {
     });
   }
 
-  // 学習終了ボタン
   document.getElementById('exit-study-btn').addEventListener('click', exitStudyToOrigin);
 }
