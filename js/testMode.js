@@ -26,8 +26,14 @@ function shuffleArray(arr) {
 /**
  * 同じ単語帳の他カードからダミー選択肢を3つ生成する
  */
-function generateChoices(targetCard, allCards, isReversed) {
-  const correctAnswer = isReversed ? targetCard.content.front : targetCard.content.back;
+/**
+ * 同じ単語帳の他カードからダミー選択肢を3つ生成する
+ */
+function generateChoices(targetCard, allCards) {
+  const isReversed = Boolean(targetCard._isReversed);
+  // targetCard はすでに prepareCardsForStudy で反転済みなので content.back が常に正解
+  const correctAnswer = targetCard.content.back;
+  // allCards は未反転の元データなので、反転モード時は content.front（表面）からダミーを作る
   const pool = allCards
     .filter(c => c.id !== targetCard.id && c.card_type === 'basic')
     .map(c => (isReversed ? c.content.front : c.content.back).trim())
@@ -251,9 +257,9 @@ function renderTestQuestion() {
     </div>
   `;
 
-  // 1. 一問一答：4択テストモード
+ // 1. 一問一答：4択テストモード
   if (card.card_type === 'basic' && qMode === 'choice') {
-    const { correctAnswer, choices } = generateChoices(card, state.currentCards, false);
+    const { correctAnswer, choices } = generateChoices(card, state.currentCards);
 
     container.innerHTML = `
       <div>
