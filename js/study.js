@@ -5,6 +5,7 @@ import { loadCardsAndStats } from './deckDetail.js';
 import { loadFolderDecksAndSelector } from './folders.js';
 import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
 import { mountInteractiveFlashcard, cleanupFlashcardGestures } from './flashcardGesture.js';
+import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 
 function shuffleArray(array) {
   const arr = [...array];
