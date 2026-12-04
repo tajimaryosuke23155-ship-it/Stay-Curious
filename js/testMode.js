@@ -5,6 +5,7 @@ import { showView } from './router.js';
 import { recordLearningLog, exitStudyToOrigin } from './study.js';
 import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
 import { cleanupFlashcardGestures } from './flashcardGesture.js';
+import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 
 let testState = {
   questions: [],
