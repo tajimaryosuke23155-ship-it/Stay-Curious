@@ -9,7 +9,7 @@ import { loadMyClasses, openClassPage, joinClassByCode } from './classes.js';
 import { loadMyFolders, openFolderPage } from './folders.js';
 import { AVATAR_EMOJIS, AVATAR_COLORS, getAvatarStyle } from './achievements.js';
 
-const INACTIVE_DAYS_LIMIT = 45; // 45日（約1.5か月）ぶりのログインでOTPを要求
+const INACTIVE_DAYS_LIMIT = 45;
 const PENDING_ROUTE_KEY = 'stay_curious_pending_route';
 const PENDING_SIGNUP_NAME_KEY = 'stay_curious_pending_signup_name';
 
@@ -18,6 +18,7 @@ let otpFlowState = {
   email: '',
   pendingUsername: ''
 };
+let pendingNewEmailForChange = '';
 let isGateChecking = false;
 
 let currentUserProfileData = {
@@ -37,10 +38,12 @@ function translateAuthError(msg = '') {
   const m = msg.toLowerCase();
   if (m.includes('invalid login credentials')) return 'メールアドレスまたはパスワードが正しくありません。';
   if (m.includes('email not confirmed')) return 'メールアドレスの認証が完了していません。届いた8桁コードで認証してください。';
-  if (m.includes('user already registered')) return 'このメールアドレスはすでに登録されています。ログイン画面からログインしてください。';
+  if (m.includes('user already registered') || m.includes('already been registered')) return 'このメールアドレスはすでに別のアカウントで使用されています。';
   if (m.includes('token has expired') || m.includes('invalid token') || m.includes('otp')) return '認証コードが正しくないか、有効期限が切れています。再送信をお試しください。';
-  if (m.includes('rate limit') || m.includes('too many requests')) return '短時間にリクエストが集中しています。少し時間をおいて再度お試しください。';
+  if (m.includes('rate limit') || m.includes('too many requests') || m.includes('security purposes')) return '短時間にリクエストが集中しています。1分ほど待ってから再度お試しください。';
   if (m.includes('password should be at least')) return 'パスワードは6文字以上で入力してください。';
+  if (m.includes('manual linking')) return 'Supabase側で手動アカウントリンク（Allow manual linking）を有効にする必要があります。';
+  if (m.includes('single identity')) return '最後のログイン手段のため解除できません。先にパスワードまたは別の連携を設定してください。';
   return msg;
 }
 
@@ -55,6 +58,20 @@ function showAuthFeedback(message, type = 'error') {
   el.className = type === 'success'
     ? 'text-xs p-3 rounded-xl mb-4 font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200'
     : 'text-xs p-3 rounded-xl mb-4 font-semibold bg-rose-50 text-rose-800 border border-rose-200';
+  el.classList.remove('hidden');
+}
+
+function showAccountFeedback(message, type = 'error') {
+  const el = document.getElementById('account-feedback-banner');
+  if (!el) return;
+  if (!message) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.textContent = message;
+  el.className = type === 'success'
+    ? 'text-xs p-3 rounded-xl font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200'
+    : 'text-xs p-3 rounded-xl font-semibold bg-rose-50 text-rose-800 border border-rose-200';
   el.classList.remove('hidden');
 }
 
@@ -237,6 +254,53 @@ export async function handleInitialRouting() {
   }
 }
 
+async function refreshAccountSecurityUI() {
+  if (!state.currentUser) return;
+  showAccountFeedback('');
+  const emailEl = document.getElementById('account-current-email');
+  if (emailEl) emailEl.textContent = state.currentUser.email || '未設定';
+
+  document.getElementById('account-new-email').value = '';
+  document.getElementById('email-change-otp-box')?.classList.add('hidden');
+  document.getElementById('account-new-pw1').value = '';
+  document.getElementById('account-new-pw2').value = '';
+  document.getElementById('delete-account-confirm-input').value = '';
+  pendingNewEmailForChange = '';
+
+  const statusText = document.getElementById('google-link-status-text');
+  const toggleBtn = document.getElementById('toggle-google-link-btn');
+  if (!statusText || !toggleBtn) return;
+
+  const { data } = await supabaseClient.auth.getUserIdentities();
+  const identities = data?.identities || state.currentUser.identities || [];
+  const googleIdentity = identities.find(id => id.provider === 'google');
+
+  if (googleIdentity) {
+    const gEmail = googleIdentity.identity_data?.email || '';
+    statusText.textContent = `✓ 連携済み${gEmail ? `（${gEmail}）` : ''}`;
+    statusText.className = 'text-[11px] font-bold text-emerald-700 mt-0.5';
+    if (identities.length > 1) {
+      toggleBtn.textContent = '連携を解除する';
+      toggleBtn.disabled = false;
+      toggleBtn.dataset.action = 'unlink';
+      toggleBtn.dataset.identityId = googleIdentity.id;
+      toggleBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition shrink-0';
+    } else {
+      toggleBtn.textContent = '連携済み';
+      toggleBtn.disabled = true;
+      toggleBtn.dataset.action = 'none';
+      toggleBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed shrink-0';
+    }
+  } else {
+    statusText.textContent = '未連携（連携するとGoogleでもワンクリックログインできます）';
+    statusText.className = 'text-[11px] text-slate-500 mt-0.5';
+    toggleBtn.textContent = 'Googleと連携する';
+    toggleBtn.disabled = false;
+    toggleBtn.dataset.action = 'link';
+    toggleBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shrink-0';
+  }
+}
+
 export function initAuthEvents() {
   // パスワード表示/非表示トグル
   document.querySelectorAll('.pw-toggle-btn').forEach(btn => {
@@ -377,7 +441,7 @@ export function initAuthEvents() {
     showAuthFeedback('再設定用の8桁コードを送信しました！', 'success');
   });
 
-  // 5. 8桁ワンタイムパスコード（OTP）の検証（6〜8桁柔軟対応）
+  // 5. 8桁ワンタイムパスコード（OTP）の検証
   document.getElementById('auth-otp-form')?.addEventListener('submit', async () => {
     const token = document.getElementById('otp-code-input').value.trim().replace(/\s+/g, '');
     if (token.length < 6 || token.length > 8) return showAuthFeedback('メールに届いた8桁の数字を入力してください。');
@@ -488,10 +552,32 @@ export function initAuthEvents() {
     goMyProfile();
   });
 
-  // リッチ・プロフィール編集モーダル制御
+  // リッチ・プロフィール＆アカウント管理モーダル制御
   const profModal = document.getElementById('profile-edit-modal');
   let draftEmoji = '🦉';
   let draftColor = 'indigo';
+
+  const switchProfileModalTab = (tabName) => {
+    const isProfile = tabName === 'profile';
+    document.getElementById('prof-panel-profile')?.classList.toggle('hidden', !isProfile);
+    document.getElementById('prof-panel-account')?.classList.toggle('hidden', isProfile);
+    document.getElementById('prof-modal-footer')?.classList.toggle('hidden', !isProfile);
+
+    const tabProf = document.getElementById('prof-tab-profile');
+    const tabAcc = document.getElementById('prof-tab-account');
+    if (tabProf && tabAcc) {
+      tabProf.className = isProfile
+        ? 'px-4 py-2 text-xs font-extrabold rounded-t-xl border-b-2 border-indigo-600 text-indigo-700 bg-white'
+        : 'px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+      tabAcc.className = !isProfile
+        ? 'px-4 py-2 text-xs font-extrabold rounded-t-xl border-b-2 border-indigo-600 text-indigo-700 bg-white'
+        : 'px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+    }
+    if (!isProfile) refreshAccountSecurityUI();
+  };
+
+  document.getElementById('prof-tab-profile')?.addEventListener('click', () => switchProfileModalTab('profile'));
+  document.getElementById('prof-tab-account')?.addEventListener('click', () => switchProfileModalTab('account'));
 
   const updateProfilePreview = () => {
     const nameVal = document.getElementById('prof-input-name').value.trim() || 'ユーザー名';
@@ -569,6 +655,7 @@ export function initAuthEvents() {
     document.getElementById('prof-input-bio').value = currentUserProfileData.bio || '';
     document.getElementById('prof-input-goal').value = currentUserProfileData.daily_goal || 20;
     updateProfilePreview();
+    switchProfileModalTab('profile');
     profModal.classList.remove('hidden');
   };
 
@@ -612,6 +699,137 @@ export function initAuthEvents() {
       await openCreatorPage(state.currentUser.id, true);
     }
   });
+
+  // --- アカウント・セキュリティタブのイベント ---
+
+  // A. Googleアカウント連携・解除
+  document.getElementById('toggle-google-link-btn')?.addEventListener('click', async (e) => {
+    const action = e.currentTarget.dataset.action;
+    if (action === 'link') {
+      const { error } = await supabaseClient.auth.linkIdentity({
+        provider: 'google',
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) showAccountFeedback(`Google連携エラー: ${translateAuthError(error.message)}`);
+    } else if (action === 'unlink') {
+      if (!confirm('Googleアカウントとの連携を解除しますか？')) return;
+      const { data } = await supabaseClient.auth.getUserIdentities();
+      const googleIdentity = data?.identities?.find(id => id.provider === 'google');
+      if (!googleIdentity) return;
+      const { error } = await supabaseClient.auth.unlinkIdentity(googleIdentity);
+      if (error) {
+        showAccountFeedback(`連携解除エラー: ${translateAuthError(error.message)}`);
+      } else {
+        await refreshAccountSecurityUI();
+        showAccountFeedback('Googleアカウントの連携を解除しました。', 'success');
+      }
+    }
+  });
+
+  // B. メールアドレス変更（コード送信 → 8桁コード検証）
+  document.getElementById('send-email-change-btn')?.addEventListener('click', async () => {
+    const newEmail = document.getElementById('account-new-email').value.trim();
+    if (!newEmail) return showAccountFeedback('新しいメールアドレスを入力してください。');
+    if (newEmail === state.currentUser?.email) return showAccountFeedback('現在と同じメールアドレスです。');
+
+    const btn = document.getElementById('send-email-change-btn');
+    btn.disabled = true;
+    btn.textContent = '送信中...';
+
+    const { error } = await supabaseClient.auth.updateUser({ email: newEmail });
+    btn.disabled = false;
+    btn.textContent = '確認コード送信';
+
+    if (error) {
+      showAccountFeedback(translateAuthError(error.message));
+      return;
+    }
+
+    pendingNewEmailForChange = newEmail;
+    document.getElementById('email-change-otp-input').value = '';
+    document.getElementById('email-change-otp-box')?.classList.remove('hidden');
+    showAccountFeedback(`${newEmail} 宛に確認コードを送信しました。届いた8桁コードを入力してください。`, 'success');
+  });
+
+  document.getElementById('verify-email-change-btn')?.addEventListener('click', async () => {
+    const token = document.getElementById('email-change-otp-input').value.trim().replace(/\s+/g, '');
+    if (!pendingNewEmailForChange || token.length < 6 || token.length > 8) {
+      return showAccountFeedback('新しいメールアドレスに届いた8桁コードを入力してください。');
+    }
+
+    const btn = document.getElementById('verify-email-change-btn');
+    btn.disabled = true;
+    btn.textContent = '確認中...';
+
+    const { data, error } = await supabaseClient.auth.verifyOtp({
+      email: pendingNewEmailForChange,
+      token,
+      type: 'email_change'
+    });
+
+    btn.disabled = false;
+    btn.textContent = '変更確定';
+
+    if (error) {
+      showAccountFeedback(translateAuthError(error.message));
+      return;
+    }
+
+    if (data?.user) state.currentUser = data.user;
+    await refreshAccountSecurityUI();
+    showAccountFeedback('メールアドレスの変更が完了しました！', 'success');
+  });
+
+  // C. パスワード変更
+  document.getElementById('update-account-pw-btn')?.addEventListener('click', async () => {
+    const pw1 = document.getElementById('account-new-pw1').value;
+    const pw2 = document.getElementById('account-new-pw2').value;
+    if (pw1.length < 6) return showAccountFeedback('新しいパスワードは6文字以上で入力してください。');
+    if (pw1 !== pw2) return showAccountFeedback('確認用パスワードが一致していません。');
+
+    const btn = document.getElementById('update-account-pw-btn');
+    btn.disabled = true;
+    btn.textContent = '更新中...';
+
+    const { error } = await supabaseClient.auth.updateUser({ password: pw1 });
+    btn.disabled = false;
+    btn.textContent = 'パスワードを更新する';
+
+    if (error) {
+      showAccountFeedback(translateAuthError(error.message));
+      return;
+    }
+
+    document.getElementById('account-new-pw1').value = '';
+    document.getElementById('account-new-pw2').value = '';
+    showAccountFeedback('パスワードを更新しました！', 'success');
+  });
+
+  // D. アカウントの完全削除（退会）
+  document.getElementById('delete-account-btn')?.addEventListener('click', async () => {
+    const confirmText = document.getElementById('delete-account-confirm-input').value.trim();
+    if (confirmText !== '削除する') {
+      return showAccountFeedback('確認のため、入力欄に「削除する」と正確に入力してください。');
+    }
+    if (!confirm('本当にアカウントとすべての学習データを完全に削除しますか？この操作は取り消せません。')) return;
+
+    const btn = document.getElementById('delete-account-btn');
+    btn.disabled = true;
+    btn.textContent = '削除処理中...';
+
+    const { error } = await supabaseClient.rpc('delete_own_account');
+    if (error) {
+      btn.disabled = false;
+      btn.textContent = '完全に削除';
+      showAccountFeedback(`削除エラー: ${error.message}`);
+      return;
+    }
+
+    await supabaseClient.auth.signOut();
+    profModal.classList.add('hidden');
+    updateUrlParams({}, true);
+    alert('アカウントとすべてのデータを完全に削除しました。ご利用ありがとうございました。');
+  });
 }
 
 export function initAuthSession() {
@@ -633,7 +851,7 @@ export function initAuthSession() {
       try {
         const prof = await loadCurrentUserProfile();
 
-        // 45日（約1.5か月）以上ログインがなかった場合は追加で8桁OTP本人確認を要求
+        // 45日以上ログインがなかった場合は追加で8桁OTP本人確認を要求
         if (event === 'SIGNED_IN' && prof?.last_verified_login_at && otpFlowState.mode !== 'signup') {
           const lastMs = new Date(prof.last_verified_login_at).getTime();
           const diffDays = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
