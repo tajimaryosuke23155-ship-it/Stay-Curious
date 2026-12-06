@@ -4,10 +4,11 @@ import { state } from './state.js';
 import { updateUrlParams, showView } from './router.js';
 import { loadCardsAndStats } from './deckDetail.js';
 import { loadFolderDecksAndSelector } from './folders.js';
-import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
+import { prepareCardsForStudy, renderStudyResultScreen, openStudySetupModal } from './studyOptions.js';
 import { mountInteractiveFlashcard, cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 import { renderCardImageHtml } from './imageUpload.js';
+import { applyLiveTestSettings } from './testMode.js';
 
 function shuffleArray(array) {
   const arr = [...array];
@@ -18,10 +19,59 @@ function shuffleArray(array) {
   return arr;
 }
 
+function getContextPoolCards() {
+  if (state.studyContext === 'folder') {
+    return {
+      all: state.folderAllCards || [],
+      weak: state.folderWeakCards || []
+    };
+  }
+  return {
+    all: state.currentCards || [],
+    weak: state.weakCards || []
+  };
+}
+
+function getScopeLabel(scope, context) {
+  const prefix = context === 'folder' && state.currentFolder ? `📁 ${state.currentFolder.title}・` : '';
+  if (scope === 'starred') return `${prefix}⭐ 星付き`;
+  if (scope === 'weak') return `${prefix}🔥 苦手`;
+  return `${prefix}全問学習`;
+}
+
+export function syncLiveStudySettingsUI() {
+  const shuffleChk = document.getElementById('live-opt-shuffle');
+  const reverseChk = document.getElementById('live-opt-reverse');
+  if (shuffleChk) shuffleChk.checked = Boolean(state.studyOptions.shuffle);
+  if (reverseChk) reverseChk.checked = Boolean(state.studyOptions.reverse);
+
+  const pools = getContextPoolCards();
+  const starredCount = pools.all.filter(c => state.starredCardIds.has(c.id)).length;
+  const weakCount = pools.weak.length;
+
+  document.querySelectorAll('.live-scope-btn').forEach(btn => {
+    const scope = btn.dataset.liveScope;
+    const isActive = state.studyScope === scope;
+    let isDisabled = false;
+    if (scope === 'starred' && starredCount === 0) isDisabled = true;
+    if (scope === 'weak' && weakCount === 0) isDisabled = true;
+
+    btn.disabled = isDisabled;
+    if (isDisabled) {
+      btn.className = 'live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed text-center';
+    } else if (isActive) {
+      btn.className = 'live-scope-btn py-2 px-2 rounded-xl text-xs font-extrabold border-2 border-indigo-600 bg-indigo-50 text-indigo-700 text-center transition';
+    } else {
+      btn.className = 'live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-center transition';
+    }
+  });
+}
+
 export function startQuizSession(cardsList, config = {}) {
   const {
     isWeakMode = false,
-    modeLabel = isWeakMode ? '苦手復習' : '全問学習',
+    scope = isWeakMode ? 'weak' : 'all',
+    modeLabel = getScopeLabel(scope, config.context || 'deck'),
     context = 'deck',
     skipPushState = false
   } = typeof config === 'boolean'
@@ -29,11 +79,14 @@ export function startQuizSession(cardsList, config = {}) {
     : config;
 
   if (!cardsList || cardsList.length === 0) return;
-
   cleanupFlashcardGestures();
+
   state.studyContext = context;
-  state.isWeakReviewMode = isWeakMode;
+  state.studyActivityType = 'study';
+  state.studyScope = scope;
+  state.isWeakReviewMode = scope === 'weak' || isWeakMode;
   state.studyModeLabel = modeLabel;
+  state.studySourceCards = [...cardsList];
   state.studyQueue = prepareCardsForStudy(cardsList, state.studyOptions);
   state.currentStudyIndex = 0;
   state.studyHistory = [];
@@ -44,21 +97,25 @@ export function startQuizSession(cardsList, config = {}) {
 
   if (!skipPushState) {
     if (context === 'folder' && state.currentFolder) {
-      updateUrlParams({ folder: state.currentFolder.id, mode: isWeakMode ? 'weak' : 'study' });
+      updateUrlParams({ folder: state.currentFolder.id, mode: state.isWeakReviewMode ? 'weak' : 'study' });
     } else if (state.currentDeck) {
       const base = state.currentDeck.share_id && !state.isDeckOwner
         ? { share: state.currentDeck.share_id }
         : { deck: state.currentDeck.id };
-      updateUrlParams({ ...base, mode: isWeakMode ? 'weak' : 'study' });
+      updateUrlParams({ ...base, mode: state.isWeakReviewMode ? 'weak' : 'study' });
     }
   }
 
   const modeBadge = document.getElementById('study-mode-badge');
   modeBadge.textContent = modeLabel;
-  modeBadge.className = isWeakMode
-    ? 'text-xs font-bold px-2.5 py-0.5 rounded bg-rose-100 text-rose-700'
-    : 'text-xs font-bold px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-700';
+  modeBadge.className = scope === 'weak'
+    ? 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700'
+    : scope === 'starred'
+      ? 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800'
+      : 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700';
 
+  document.body.classList.add('is-studying-mode');
+  syncLiveStudySettingsUI();
   showView('study');
   renderCurrentQuestion();
 }
@@ -100,7 +157,6 @@ export function renderCurrentQuestion() {
   cleanupFlashcardGestures();
   const container = document.getElementById('study-card-container');
   const total = state.studyQueue.length;
-
   if (state.currentStudyIndex >= total) {
     renderStudyResultScreen(
       container,
@@ -114,14 +170,16 @@ export function renderCurrentQuestion() {
         onRetryWrong: () => {
           startQuizSession(state.studySessionStats.wrongCards, {
             isWeakMode: true,
+            scope: 'weak',
             modeLabel: '間違えた問題の復習',
             context: state.studyContext,
             skipPushState: true
           });
         },
         onRetryAll: () => {
-          startQuizSession(state.studyQueue, {
+          startQuizSession(state.studySourceCards, {
             isWeakMode: state.isWeakReviewMode,
+            scope: state.studyScope,
             modeLabel: state.studyModeLabel,
             context: state.studyContext,
             skipPushState: true
@@ -136,11 +194,9 @@ export function renderCurrentQuestion() {
   document.getElementById('study-progress').textContent = `${state.currentStudyIndex + 1} / ${total}`;
   const card = state.studyQueue[state.currentStudyIndex];
   const fontClass = getFontClass(card.content?.font);
-
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
-
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
       <div class="flex items-center gap-2">
@@ -154,17 +210,17 @@ export function renderCurrentQuestion() {
   if (card.card_type === 'basic') {
     const canUndo = state.studyHistory && state.studyHistory.length > 0;
     container.innerHTML = `
-      <div>
+      <div class="flex-1 flex flex-col justify-center">
         ${headerBar}
-        <div id="flashcard-gesture-mount"></div>
+        <div id="flashcard-gesture-mount" class="w-full"></div>
       </div>
-      <div class="mt-6 max-w-xl mx-auto">
-        <div class="grid grid-cols-2 gap-3">
-          <button id="judge-wrong-btn" type="button" class="bg-rose-500 hover:bg-rose-600 active:scale-[0.98] text-white font-bold py-3.5 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+      <div class="mt-6 max-w-2xl w-full mx-auto">
+        <div class="grid grid-cols-2 gap-3.5">
+          <button id="judge-wrong-btn" type="button" class="bg-rose-500 hover:bg-rose-600 active:scale-[0.98] text-white font-bold py-4 rounded-2xl shadow-sm transition flex items-center justify-center gap-1.5 text-base">
             <span>× もう一度</span>
             <span class="text-xs opacity-75 font-mono">(←)</span>
           </button>
-          <button id="judge-correct-btn" type="button" class="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold py-3.5 rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+          <button id="judge-correct-btn" type="button" class="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold py-4 rounded-2xl shadow-sm transition flex items-center justify-center gap-1.5 text-base">
             <span>○ 覚えた</span>
             <span class="text-xs opacity-75 font-mono">(→)</span>
           </button>
@@ -178,7 +234,6 @@ export function renderCurrentQuestion() {
         ` : ''}
       </div>
     `;
-
     const handleKnow = async () => {
       state.studySessionStats.correctCount++;
       state.studyHistory.push({ card, wasCorrect: true });
@@ -186,7 +241,6 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     };
-
     const handleDontKnow = async () => {
       state.studySessionStats.wrongCards.push(card);
       state.studyHistory.push({ card, wasCorrect: false });
@@ -194,28 +248,25 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     };
-
     const undoDir = state.lastUndoDirection || null;
     state.lastUndoDirection = null;
     const mountEl = document.getElementById('flashcard-gesture-mount');
-
     const gestureCtrl = mountInteractiveFlashcard(mountEl, {
       frontHtml: `
-        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-2">QUESTION</span>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-36')}
-        <div class="text-2xl md:text-3xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3">QUESTION</span>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-56')}
+        <div class="text-3xl md:text-5xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug max-w-4xl ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
       `,
       backHtml: `
-        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-2">ANSWER</span>
-        ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
-        <div class="text-xl md:text-2xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug ${fontClass}">${sanitizeRichHtml(card.content.back)}</div>
+        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3">ANSWER</span>
+        ${renderCardImageHtml(card.content.backImage, 'max-h-56')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug max-w-4xl ${fontClass}">${sanitizeRichHtml(card.content.back)}</div>
       `,
       onKnow: handleKnow,
       onDontKnow: handleDontKnow,
       onUndo: canUndo ? undoLastFlashcard : null,
       undoFromDirection: undoDir
     });
-
     document.getElementById('judge-wrong-btn').addEventListener('click', () => {
       gestureCtrl.swipeLeft();
     });
@@ -233,40 +284,38 @@ export function renderCurrentQuestion() {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替え問題（正しい順番にタップ）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-44')}
-        <div class="mb-4 mt-3">
+        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-56')}
+        <div class="mb-5 mt-4">
           <p class="text-xs text-slate-500 mb-1.5">あなたの解答順:</p>
-          <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center">
+          <div id="order-selected-box" class="min-h-[56px] p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center">
             <span class="text-xs text-slate-400">下の選択肢をタップしてください</span>
           </div>
         </div>
         <div>
           <p class="text-xs text-slate-500 mb-1.5">選択肢:</p>
-          <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
+          <div id="order-pool-box" class="flex flex-wrap gap-2.5"></div>
         </div>
         <div id="order-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6 flex gap-3">
-        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-xl transition">リセット</button>
-        <button id="order-submit-btn" type="button" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">解答を確定する</button>
-        <button id="order-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto flex gap-3">
+        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3.5 rounded-xl transition">リセット</button>
+        <button id="order-submit-btn" type="button" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">解答を確定する</button>
+        <button id="order-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     const selectedBox = document.getElementById('order-selected-box');
     const poolBox = document.getElementById('order-pool-box');
-
     function renderOrderState() {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
-        : selectedOrder.map((idx, pos) => `<span class="bg-indigo-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
+        : selectedOrder.map((idx, pos) => `<span class="bg-indigo-600 text-white text-sm md:text-base font-semibold px-3.5 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
       poolBox.innerHTML = shuffled.map((text, idx) => {
         const used = selectedOrder.includes(idx);
-        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm font-medium px-3.5 py-2 rounded-lg border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed' : 'bg-white hover:bg-indigo-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
+        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm md:text-base font-medium px-4 py-2.5 rounded-xl border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed' : 'bg-white hover:bg-indigo-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
       }).join('');
       poolBox.querySelectorAll('.order-choice-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -276,12 +325,10 @@ export function renderCurrentQuestion() {
       });
     }
     renderOrderState();
-
     document.getElementById('order-reset-btn').addEventListener('click', () => {
       selectedOrder = [];
       renderOrderState();
     });
-
     document.getElementById('order-submit-btn').addEventListener('click', async () => {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてから確定してください');
       const userAnswers = selectedOrder.map(idx => shuffled[idx]);
@@ -289,17 +336,14 @@ export function renderCurrentQuestion() {
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
-
       const resultBox = document.getElementById('order-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       resultBox.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解…'}</p><p class="text-sm mt-1">正しい順番: ${card.content.items.map(escapeHtml).join(' → ')}</p>`;
-
       document.getElementById('order-reset-btn').classList.add('hidden');
       document.getElementById('order-submit-btn').classList.add('hidden');
       document.getElementById('order-next-btn').classList.remove('hidden');
     });
-
     document.getElementById('order-next-btn').addEventListener('click', () => {
       state.currentStudyIndex++;
       renderCurrentQuestion();
@@ -307,27 +351,25 @@ export function renderCurrentQuestion() {
   } else if (card.card_type === 'multi_element') {
     const count = card.content.answers.length;
     const inputsHtml = Array.from({ length: count }, (_, i) => `
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2.5">
         <span class="text-xs font-bold text-slate-400 w-6">${i + 1}.</span>
-        <input type="text" class="multi-answer-input w-full border rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" placeholder="要素 ${i + 1} を入力">
+        <input type="text" class="multi-answer-input w-full border rounded-xl p-3 text-base focus:outline-none focus:ring-2 focus:ring-purple-500" placeholder="要素 ${i + 1} を入力">
       </div>
     `).join('');
-
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素問題（${count}つすべて完答で正解・順不同）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-44')}
-        <div class="space-y-2.5 mt-3">${inputsHtml}</div>
+        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-56')}
+        <div class="space-y-3 mt-4">${inputsHtml}</div>
         <div id="multi-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6">
-        <button id="multi-submit-btn" type="button" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
-        <button id="multi-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto">
+        <button id="multi-submit-btn" type="button" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-xl transition">採点する</button>
+        <button id="multi-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     document.getElementById('multi-submit-btn').addEventListener('click', async () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
@@ -343,17 +385,14 @@ export function renderCurrentQuestion() {
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
-
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const resultBox = document.getElementById('multi-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       resultBox.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 完答・正解！' : '❌ 不正解（すべて一致で正解）'}</p><p class="text-sm mt-1">正解の要素: ${card.content.answers.map(escapeHtml).join(' / ')}</p>`;
-
       document.getElementById('multi-submit-btn').classList.add('hidden');
       document.getElementById('multi-next-btn').classList.remove('hidden');
     });
-
     document.getElementById('multi-next-btn').addEventListener('click', () => {
       state.currentStudyIndex++;
       renderCurrentQuestion();
@@ -362,27 +401,24 @@ export function renderCurrentQuestion() {
     const rawText = card.content.text;
     const answers = [];
     let blankIndex = 0;
-
     const questionHtml = sanitizeRichHtml(rawText).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
       answers.push(stripHtmlToText(ans));
       blankIndex++;
-      return `<input type="text" data-blank-idx="${blankIndex - 1}" class="cloze-blank-input inline-block w-32 md:w-40 mx-1 px-2 py-1 border-b-2 border-emerald-600 bg-emerald-50/50 text-center font-bold text-emerald-900 focus:outline-none focus:bg-emerald-100 rounded-t" placeholder="(${blankIndex})">`;
+      return `<input type="text" data-blank-idx="${blankIndex - 1}" class="cloze-blank-input inline-block w-36 md:w-44 mx-1 px-2 py-1 border-b-2 border-emerald-600 bg-emerald-50/50 text-center font-bold text-emerald-900 focus:outline-none focus:bg-emerald-100 rounded-t" placeholder="(${blankIndex})">`;
     });
-
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋め問題（空欄に入る語句を入力）</p>
-        ${renderCardImageHtml(card.content.image, 'max-h-44')}
-        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-56')}
+        <div class="text-xl md:text-3xl leading-relaxed text-slate-800 bg-slate-50 p-6 md:p-8 rounded-2xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
         <div id="cloze-result-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6">
-        <button id="cloze-submit-btn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition">答え合わせをする</button>
-        <button id="cloze-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto">
+        <button id="cloze-submit-btn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl transition">答え合わせをする</button>
+        <button id="cloze-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
@@ -391,22 +427,18 @@ export function renderCurrentQuestion() {
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
-
       inputs.forEach((el, idx) => {
         el.disabled = true;
         const ok = normalize(el.value) === normalize(answers[idx]);
         el.classList.add(ok ? 'bg-emerald-200' : 'bg-rose-200');
       });
-
       const resultBox = document.getElementById('cloze-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       resultBox.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 全空欄正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${answers.map((a, i) => `(${i + 1}) ${escapeHtml(a)}`).join(' / ')}</p>`;
-
       document.getElementById('cloze-submit-btn').classList.add('hidden');
       document.getElementById('cloze-next-btn').classList.remove('hidden');
     });
-
     document.getElementById('cloze-next-btn').addEventListener('click', () => {
       state.currentStudyIndex++;
       renderCurrentQuestion();
@@ -414,8 +446,45 @@ export function renderCurrentQuestion() {
   }
 }
 
+/**
+ * 学習中に右上の「⚙️ 設定」から対象（すべて / 星付き / 苦手）やシャッフル・表裏反転を変更したときの再構築処理
+ */
+function handleLiveStudyOptionChange(newScope = state.studyScope) {
+  if (state.studyActivityType === 'test') {
+    applyLiveTestSettings(newScope);
+    syncLiveStudySettingsUI();
+    return;
+  }
+
+  const pools = getContextPoolCards();
+  let targetCards = pools.all;
+  if (newScope === 'starred') {
+    targetCards = pools.all.filter(c => state.starredCardIds.has(c.id));
+  } else if (newScope === 'weak') {
+    targetCards = pools.weak;
+  }
+
+  if (!targetCards || targetCards.length === 0) {
+    alert('選択した条件に該当するカードがありません。');
+    syncLiveStudySettingsUI();
+    return;
+  }
+
+  startQuizSession(targetCards, {
+    isWeakMode: newScope === 'weak',
+    scope: newScope,
+    modeLabel: getScopeLabel(newScope, state.studyContext),
+    context: state.studyContext,
+    skipPushState: true
+  });
+}
+
 export async function exitStudyToOrigin() {
   cleanupFlashcardGestures();
+  document.body.classList.remove('is-studying-mode');
+  const popover = document.getElementById('study-settings-popover');
+  if (popover) popover.classList.add('hidden');
+
   if (state.studyContext === 'folder' && state.currentFolder) {
     updateUrlParams({ folder: state.currentFolder.id });
     showView('folder');
@@ -436,47 +505,75 @@ export async function exitStudyToOrigin() {
 }
 
 export function initStudyEvents() {
-  document.getElementById('start-study-btn').addEventListener('click', () => {
-    startQuizSession(state.currentCards, {
-      isWeakMode: false,
-      modeLabel: '全問学習',
-      context: 'deck'
+  // 単語帳詳細「▶ 全問学習」ボタン → 開始前オプションモーダルを開く
+  document.getElementById('start-study-btn')?.addEventListener('click', () => {
+    openStudySetupModal({
+      allCards: state.currentCards,
+      weakCards: state.weakCards,
+      title: '学習設定',
+      onStart: ({ scope, selectedCards }) => {
+        startQuizSession(selectedCards, {
+          isWeakMode: scope === 'weak',
+          scope,
+          modeLabel: getScopeLabel(scope, 'deck'),
+          context: 'deck'
+        });
+      }
     });
   });
 
-  document.getElementById('start-weak-study-btn').addEventListener('click', () => {
-    startQuizSession(state.weakCards, {
-      isWeakMode: true,
-      modeLabel: '🔥 苦手だけ復習',
-      context: 'deck'
-    });
-  });
+  // 学習画面右上「⚙️ 設定」ポップオーバー開閉
+  const settingsBtn = document.getElementById('study-settings-toggle-btn');
+  const popover = document.getElementById('study-settings-popover');
+  const closePopoverBtn = document.getElementById('close-study-settings-btn');
 
-  document.getElementById('start-starred-study-btn').addEventListener('click', () => {
-    const starredCards = state.currentCards.filter(c => state.starredCardIds.has(c.id));
-    startQuizSession(starredCards, {
-      isWeakMode: false,
-      modeLabel: '⭐ 星つきだけ復習',
-      context: 'deck'
+  if (settingsBtn && popover) {
+    settingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = popover.classList.contains('hidden');
+      if (willOpen) {
+        syncLiveStudySettingsUI();
+        popover.classList.remove('hidden');
+        settingsBtn.setAttribute('aria-expanded', 'true');
+      } else {
+        popover.classList.add('hidden');
+        settingsBtn.setAttribute('aria-expanded', 'false');
+      }
     });
-  });
 
-  const deckShuffleChk = document.getElementById('deck-opt-shuffle');
-  const deckReverseChk = document.getElementById('deck-opt-reverse');
-  if (deckShuffleChk) {
-    deckShuffleChk.addEventListener('change', (e) => {
-      state.studyOptions.shuffle = e.target.checked;
-      const folderShuffle = document.getElementById('folder-opt-shuffle');
-      if (folderShuffle) folderShuffle.checked = e.target.checked;
+    closePopoverBtn?.addEventListener('click', () => {
+      popover.classList.add('hidden');
+      settingsBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!popover.classList.contains('hidden') && !popover.contains(e.target) && !settingsBtn.contains(e.target)) {
+        popover.classList.add('hidden');
+        settingsBtn.setAttribute('aria-expanded', 'false');
+      }
     });
   }
-  if (deckReverseChk) {
-    deckReverseChk.addEventListener('change', (e) => {
-      state.studyOptions.reverse = e.target.checked;
-      const folderReverse = document.getElementById('folder-opt-reverse');
-      if (folderReverse) folderReverse.checked = e.target.checked;
+
+  // 学習中の「すべて / ⭐ 星付き / 🔥 苦手」切替
+  document.querySelectorAll('.live-scope-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextScope = btn.dataset.liveScope;
+      if (!nextScope) return;
+      handleLiveStudyOptionChange(nextScope);
     });
-  }
+  });
+
+  // 学習中の「🔀 シャッフル」切替
+  document.getElementById('live-opt-shuffle')?.addEventListener('change', (e) => {
+    state.studyOptions.shuffle = e.target.checked;
+    handleLiveStudyOptionChange(state.studyScope);
+  });
+
+  // 学習中の「⇄ 表裏反転」切替
+  document.getElementById('live-opt-reverse')?.addEventListener('change', (e) => {
+    state.studyOptions.reverse = e.target.checked;
+    handleLiveStudyOptionChange(state.studyScope);
+  });
 
   document.getElementById('exit-study-btn').addEventListener('click', exitStudyToOrigin);
 }
