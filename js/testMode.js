@@ -3,7 +3,7 @@ import { escapeHtml } from './config.js';
 import { state } from './state.js';
 import { showView } from './router.js';
 import { recordLearningLog, exitStudyToOrigin, syncLiveStudySettingsUI } from './study.js';
-import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
+import { prepareCardsForStudy, renderStudyResultScreen, getThreeWayLabels, resolveThreeWayCard } from './studyOptions.js';
 import { cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 import { renderCardImageHtml } from './imageUpload.js';
@@ -38,12 +38,30 @@ function getAnswerPayload(card) {
 
 function generateChoices(targetCard, allCards) {
   const isReversed = Boolean(targetCard._isReversed);
+  const threeWayPair = state.studyOptions.threeWayPair || 'ab';
   const correct = getAnswerPayload(targetCard);
   const poolMap = new Map();
-  allCards.forEach(c => {
-    if (c.id === targetCard.id || c.card_type !== 'basic') return;
-    const text = stripHtmlToText(isReversed ? c.content?.front : c.content?.back).trim();
-    const image = (isReversed ? c.content?.frontImage : c.content?.backImage) || null;
+
+  allCards.forEach(rawCard => {
+    if (rawCard.id === targetCard.id) return;
+    let resolved = rawCard;
+    if (rawCard.card_type === 'three_way') {
+      resolved = resolveThreeWayCard(rawCard, { reverse: isReversed, threeWayPair });
+    } else if (rawCard.card_type === 'basic' && isReversed) {
+      resolved = {
+        ...rawCard,
+        content: {
+          ...rawCard.content,
+          back: rawCard.content.front,
+          backImage: rawCard.content.frontImage || null
+        }
+      };
+    } else if (rawCard.card_type !== 'basic') {
+      return;
+    }
+
+    const text = stripHtmlToText(resolved.content?.back).trim();
+    const image = resolved.content?.backImage || null;
     if (!text && !image) return;
     const key = `${text}__${image || ''}`;
     if (key === correct.key) return;
@@ -51,6 +69,7 @@ function generateChoices(targetCard, allCards) {
       poolMap.set(key, { text, image, key, isCorrect: false });
     }
   });
+
   const uniqueDistractors = shuffleArray([...poolMap.values()]).slice(0, 3);
   const correctChoice = { ...correct, isCorrect: true };
   return {
@@ -79,9 +98,38 @@ export function openTestSetupModal(context = 'deck') {
   const totalCount = allCards.length;
   const weakCount = weakCards.length;
   const starredCount = allCards.filter(c => state.starredCardIds.has(c.id)).length;
+  const hasThreeWay = allCards.some(c => c.card_type === 'three_way');
+  const labels = getThreeWayLabels(allCards);
+  const currentPair = state.studyOptions.threeWayPair || 'ab';
+
+  const threeWayHtml = hasThreeWay ? `
+    <div>
+      <label class="block text-xs font-bold text-teal-700 mb-1.5">🔄 3面カードの出題組み合わせ</label>
+      <div class="grid grid-cols-3 gap-2">
+        <label class="cursor-pointer">
+          <input type="radio" name="test-three-way-pair" value="ab" ${currentPair === 'ab' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800 font-bold text-xs transition truncate" title="${escapeHtml(labels.a)} → ${escapeHtml(labels.b)}">
+            ${escapeHtml(labels.a)} → ${escapeHtml(labels.b)}
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="test-three-way-pair" value="ac" ${currentPair === 'ac' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800 font-bold text-xs transition truncate" title="${escapeHtml(labels.a)} → ${escapeHtml(labels.c)}">
+            ${escapeHtml(labels.a)} → ${escapeHtml(labels.c)}
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="test-three-way-pair" value="bc" ${currentPair === 'bc' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800 font-bold text-xs transition truncate" title="${escapeHtml(labels.b)} → ${escapeHtml(labels.c)}">
+            ${escapeHtml(labels.b)} → ${escapeHtml(labels.c)}
+          </div>
+        </label>
+      </div>
+    </div>
+  ` : '';
 
   modal.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5 border border-slate-100">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-100 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
         <h3 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
           <span>📝 テスト設定</span>
@@ -115,6 +163,8 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
+
+        ${threeWayHtml}
 
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題形式</label>
@@ -190,9 +240,12 @@ export function openTestSetupModal(context = 'deck') {
     const limitVal = modal.querySelector('input[name="test-limit"]:checked').value;
     const shuffle = document.getElementById('test-shuffle-chk').checked;
     const reverse = document.getElementById('test-reverse-chk').checked;
+    const pairRadio = modal.querySelector('input[name="test-three-way-pair"]:checked');
+    const threeWayPair = pairRadio ? pairRadio.value : (state.studyOptions.threeWayPair || 'ab');
 
     state.studyOptions.shuffle = shuffle;
     state.studyOptions.reverse = reverse;
+    state.studyOptions.threeWayPair = threeWayPair;
     state.studyScope = scope;
 
     let targetPool = [...allCards];
@@ -201,7 +254,7 @@ export function openTestSetupModal(context = 'deck') {
 
     if (targetPool.length === 0) return alert('対象カードがありません。');
 
-    const prepared = prepareCardsForStudy(targetPool, { shuffle, reverse });
+    const prepared = prepareCardsForStudy(targetPool, { shuffle, reverse, threeWayPair });
     const limit = limitVal === 'all' ? prepared.length : Math.min(parseInt(limitVal, 10), prepared.length);
     const selectedCards = prepared.slice(0, limit);
 
@@ -227,7 +280,8 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
   state.studyScope = newScope;
   const prepared = prepareCardsForStudy(targetPool, {
     shuffle: state.studyOptions.shuffle,
-    reverse: state.studyOptions.reverse
+    reverse: state.studyOptions.reverse,
+    threeWayPair: state.studyOptions.threeWayPair || 'ab'
   });
   const limit = testState.limitVal === 'all' ? prepared.length : Math.min(parseInt(testState.limitVal, 10), prepared.length);
   startTestSession(prepared.slice(0, limit), testState.format, {
@@ -247,12 +301,12 @@ function startTestSession(cards, format, meta = {}) {
   state.studyActivityType = 'test';
   if (meta.scope) state.studyScope = meta.scope;
 
-  const basicCards = allPoolCards.filter(c => c.card_type === 'basic');
+  const basicLikeCards = allPoolCards.filter(c => c.card_type === 'basic' || c.card_type === 'three_way');
   const questions = cards.map(card => {
     let qMode = 'written';
     if (card.card_type === 'basic') {
       const ans = getAnswerPayload(card);
-      const canChoice = basicCards.length >= 2 && ans.hasAnswer;
+      const canChoice = basicLikeCards.length >= 2 && ans.hasAnswer;
       if (format === 'choice' && canChoice) {
         qMode = 'choice';
       } else if (format === 'mixed' && canChoice) {
@@ -289,6 +343,18 @@ function startTestSession(cards, format, meta = {}) {
   syncLiveStudySettingsUI();
   showView('study');
   renderTestQuestion();
+}
+
+function renderThreeWayExtraFeedback(card, fontClass) {
+  const tw = card._threeWayMeta;
+  if (!tw || (!tw.extraHtml && !tw.extraImage)) return '';
+  return `
+    <div class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-slate-600">
+      <span class="font-bold">📌 ${escapeHtml(tw.extraLabel)}:</span>
+      <span class="${fontClass}">${sanitizeRichHtml(tw.extraHtml)}</span>
+      ${renderCardImageHtml(tw.extraImage, 'max-h-24')}
+    </div>
+  `;
 }
 
 function renderTestQuestion() {
@@ -329,11 +395,15 @@ function renderTestQuestion() {
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
+  const threeWayBadge = card._threeWayMeta
+    ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
+    : '';
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         ${metaBadge}
-        ${card._isReversed ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-violet-50 text-violet-600">⇄ 表裏反転</span>' : ''}
+        ${threeWayBadge}
+        ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-violet-50 text-violet-600">⇄ 表裏反転</span>' : ''}
       </div>
       <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
         class="text-2xl leading-none p-1.5 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
@@ -396,6 +466,7 @@ function renderTestQuestion() {
       fb.innerHTML = `
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解…${correct.text ? ` 正解は「${escapeHtml(correct.text)}」` : ' 緑枠が正解です'}`}</p>
         ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
+        ${renderThreeWayExtraFeedback(card, fontClass)}
       `;
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
@@ -419,6 +490,7 @@ function renderTestQuestion() {
         <div id="image-self-answer-area" class="hidden p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-center">
           <p class="text-xs font-bold text-emerald-700">ANSWER（正解画像）</p>
           ${renderCardImageHtml(card.content.backImage, 'max-h-60')}
+          ${renderThreeWayExtraFeedback(card, fontClass)}
         </div>
       </div>
       <div class="mt-6 max-w-4xl w-full mx-auto">
@@ -484,6 +556,7 @@ function renderTestQuestion() {
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
         ${plainAnswer ? `<p class="text-sm mt-1">正解: <strong>${escapeHtml(plainAnswer)}</strong></p>` : ''}
         ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
+        ${renderThreeWayExtraFeedback(card, fontClass)}
       `;
       document.getElementById('test-written-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
