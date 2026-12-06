@@ -12,7 +12,12 @@ export const state = {
     reverse: false
   },
   studyContext: 'deck', // 'deck' または 'folder'
+  studyActivityType: 'study', // 'study' または 'test'
+  studyScope: 'all', // 'all' | 'starred' | 'weak'
+  studySourceCards: [], // 現在の学習セッションの母集団（全カード）
   studyQueue: [],
+  studyHistory: [],
+  lastUndoDirection: null,
   currentStudyIndex: 0,
   isWeakReviewMode: false,
   studyModeLabel: '全問学習',
