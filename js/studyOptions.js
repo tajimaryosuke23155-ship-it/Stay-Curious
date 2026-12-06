@@ -63,9 +63,78 @@ export function updateDeckStarCountUI() {
   btnEl.disabled = starredInDeck.length === 0;
 }
 
+/**
+ * カード配列の中から代表的な3面カードのラベル名（例: 白文 / 書き下し文 / 現代語訳）を取得する
+ */
+export function getThreeWayLabels(cards) {
+  const sample = (cards || []).find(c => c.card_type === 'three_way');
+  const labels = sample?.content?.labels || {};
+  return {
+    a: (labels.a || '').trim() || '要素A',
+    b: (labels.b || '').trim() || '要素B',
+    c: (labels.c || '').trim() || '要素C'
+  };
+}
+
+/**
+ * 3面カード（three_way）を指定されたペア（ab / ac / bc）と表裏反転設定に応じて、
+ * 一問一答と同じ構造（front / back ＋ 残り1要素の補足）に変換する
+ */
+export function resolveThreeWayCard(card, options = {}) {
+  const { reverse = false, threeWayPair = 'ab' } = options;
+  const c = card.content || {};
+  const labels = {
+    a: (c.labels?.a || '').trim() || '要素A',
+    b: (c.labels?.b || '').trim() || '要素B',
+    c: (c.labels?.c || '').trim() || '要素C'
+  };
+
+  let qKey = 'a';
+  let aKey = 'b';
+  let extraKey = 'c';
+
+  if (threeWayPair === 'ac') {
+    qKey = 'a';
+    aKey = 'c';
+    extraKey = 'b';
+  } else if (threeWayPair === 'bc') {
+    qKey = 'b';
+    aKey = 'c';
+    extraKey = 'a';
+  }
+
+  if (reverse) {
+    [qKey, aKey] = [aKey, qKey];
+  }
+
+  return {
+    ...card,
+    card_type: 'basic',
+    _originalCardType: 'three_way',
+    _isReversed: reverse,
+    _threeWayMeta: {
+      questionLabel: labels[qKey],
+      answerLabel: labels[aKey],
+      extraLabel: labels[extraKey],
+      extraHtml: c[extraKey] || '',
+      extraImage: c[`${extraKey}Image`] || null
+    },
+    content: {
+      ...c,
+      front: c[qKey] || '',
+      back: c[aKey] || '',
+      frontImage: c[`${qKey}Image`] || null,
+      backImage: c[`${aKey}Image`] || null
+    }
+  };
+}
+
 export function prepareCardsForStudy(cards, options = {}) {
-  const { shuffle = false, reverse = false } = options;
+  const { shuffle = false, reverse = false, threeWayPair = 'ab' } = options;
   let result = cards.map(card => {
+    if (card.card_type === 'three_way') {
+      return resolveThreeWayCard(card, { reverse, threeWayPair });
+    }
     if (reverse && card.card_type === 'basic') {
       return {
         ...card,
@@ -91,7 +160,7 @@ export function prepareCardsForStudy(cards, options = {}) {
 }
 
 /**
- * 学習開始前セットアップモーダル（すべて / ⭐ 星付き / 🔥 苦手 ＋ シャッフル / 表裏反転）
+ * 学習開始前セットアップモーダル（すべて / ⭐ 星付き / 🔥 苦手 ＋ 3面カード選択 ＋ シャッフル / 表裏反転）
  */
 export function openStudySetupModal({ allCards, weakCards = [], title = '学習オプション', onStart }) {
   if (!allCards || allCards.length === 0) {
@@ -109,6 +178,35 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
   const starredCards = allCards.filter(c => state.starredCardIds.has(c.id));
   const starredCount = starredCards.length;
   const weakCount = weakCards.length;
+  const hasThreeWay = allCards.some(c => c.card_type === 'three_way');
+  const labels = getThreeWayLabels(allCards);
+  const currentPair = state.studyOptions.threeWayPair || 'ab';
+
+  const threeWaySectionHtml = hasThreeWay ? `
+    <div class="pt-2 border-t border-slate-100">
+      <label class="block text-xs font-bold text-teal-700 mb-2">🔄 3面カードの出題組み合わせ（反転と組み合わせて全6通り）</label>
+      <div class="grid grid-cols-3 gap-2">
+        <label class="cursor-pointer">
+          <input type="radio" name="setup-three-way-pair" value="ab" ${currentPair === 'ab' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800 font-bold text-xs transition truncate" title="${escapeHtml(labels.a)} → ${escapeHtml(labels.b)}">
+            ${escapeHtml(labels.a)} → ${escapeHtml(labels.b)}
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="setup-three-way-pair" value="ac" ${currentPair === 'ac' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800 font-bold text-xs transition truncate" title="${escapeHtml(labels.a)} → ${escapeHtml(labels.c)}">
+            ${escapeHtml(labels.a)} → ${escapeHtml(labels.c)}
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="setup-three-way-pair" value="bc" ${currentPair === 'bc' ? 'checked' : ''} class="peer hidden">
+          <div class="text-center py-2 px-1.5 rounded-xl border-2 border-slate-200 peer-checked:border-teal-600 peer-checked:bg-teal-50 peer-checked:text-teal-800 font-bold text-xs transition truncate" title="${escapeHtml(labels.b)} → ${escapeHtml(labels.c)}">
+            ${escapeHtml(labels.b)} → ${escapeHtml(labels.c)}
+          </div>
+        </label>
+      </div>
+    </div>
+  ` : '';
 
   modal.innerHTML = `
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5 border border-slate-100">
@@ -149,8 +247,10 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
           </div>
         </div>
 
+        ${threeWaySectionHtml}
+
         <div class="pt-2 border-t border-slate-100">
-          <label class="block text-xs font-bold text-slate-600 mb-2">2. 出題オプション（学習中も右上の⚙️から変更できます）</label>
+          <label class="block text-xs font-bold text-slate-600 mb-2">出題オプション（学習中も右上の⚙️から変更できます）</label>
           <div class="grid grid-cols-2 gap-2.5">
             <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
               <input type="checkbox" id="setup-opt-shuffle" ${state.studyOptions.shuffle ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500">
@@ -182,9 +282,12 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     const scope = modal.querySelector('input[name="study-setup-scope"]:checked').value;
     const shuffle = document.getElementById('setup-opt-shuffle').checked;
     const reverse = document.getElementById('setup-opt-reverse').checked;
+    const pairRadio = modal.querySelector('input[name="setup-three-way-pair"]:checked');
+    const threeWayPair = pairRadio ? pairRadio.value : (state.studyOptions.threeWayPair || 'ab');
 
     state.studyOptions.shuffle = shuffle;
     state.studyOptions.reverse = reverse;
+    state.studyOptions.threeWayPair = threeWayPair;
 
     let selectedCards = allCards;
     if (scope === 'starred') selectedCards = starredCards;
@@ -195,7 +298,7 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     }
 
     closeModal();
-    onStart({ scope, selectedCards, shuffle, reverse });
+    onStart({ scope, selectedCards, shuffle, reverse, threeWayPair });
   };
 }
 
@@ -351,6 +454,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
 
 function getCardPreviewFront(card) {
   if (card.card_type === 'basic') return stripHtmlToText(card.content.front) || '（画像問題）';
+  if (card.card_type === 'three_way') return stripHtmlToText(card.content.a) || '（3面カード）';
   if (card.card_type === 'order') return stripHtmlToText(card.content.prompt);
   if (card.card_type === 'multi_element') return stripHtmlToText(card.content.prompt);
   if (card.card_type === 'cloze') return stripHtmlToText(card.content.text).replace(/\{\{(.+?)\}\}/g, '（ $1 ）');
@@ -359,6 +463,9 @@ function getCardPreviewFront(card) {
 
 function getCardPreviewBack(card) {
   if (card.card_type === 'basic') return stripHtmlToText(card.content.back) || '（画像解答）';
+  if (card.card_type === 'three_way') {
+    return [stripHtmlToText(card.content.b), stripHtmlToText(card.content.c)].filter(Boolean).join(' / ');
+  }
   if (card.card_type === 'order') return card.content.items.join(' → ');
   if (card.card_type === 'multi_element') return card.content.answers.join(' / ');
   if (card.card_type === 'cloze') {
