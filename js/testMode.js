@@ -26,21 +26,41 @@ function shuffleArray(arr) {
 }
 
 /**
- * 同じ単語帳の他カードからダミー選択肢を3つ生成する（表裏反転・装飾テキスト対応）
+ * カードの答え側（表裏反転済みなら反転後のback/backImage）からテキストと画像を取得
+ */
+function getAnswerPayload(card) {
+  const text = stripHtmlToText(card.content?.back || '').trim();
+  const image = card.content?.backImage || null;
+  const key = `${text}__${image || ''}`;
+  return { text, image, key, hasAnswer: Boolean(text || image) };
+}
+
+/**
+ * 同じ単語帳の他カードから選択肢を生成（画像のみ・テキストのみ・画像＋テキストすべて対応）
  */
 function generateChoices(targetCard, allCards) {
   const isReversed = Boolean(targetCard._isReversed);
-  const correctAnswer = stripHtmlToText(targetCard.content.back);
+  const correct = getAnswerPayload(targetCard);
 
-  const pool = allCards
-    .filter(c => c.id !== targetCard.id && c.card_type === 'basic')
-    .map(c => stripHtmlToText(isReversed ? c.content.front : c.content.back))
-    .filter(ans => ans && ans !== correctAnswer);
+  const poolMap = new Map();
+  allCards.forEach(c => {
+    if (c.id === targetCard.id || c.card_type !== 'basic') return;
+    const text = stripHtmlToText(isReversed ? c.content?.front : c.content?.back).trim();
+    const image = (isReversed ? c.content?.frontImage : c.content?.backImage) || null;
+    if (!text && !image) return;
+    const key = `${text}__${image || ''}`;
+    if (key === correct.key) return;
+    if (!poolMap.has(key)) {
+      poolMap.set(key, { text, image, key, isCorrect: false });
+    }
+  });
 
-  const uniqueDistractors = shuffleArray([...new Set(pool)]).slice(0, 3);
+  const uniqueDistractors = shuffleArray([...poolMap.values()]).slice(0, 3);
+  const correctChoice = { ...correct, isCorrect: true };
+
   return {
-    correctAnswer,
-    choices: shuffleArray([correctAnswer, ...uniqueDistractors])
+    correct,
+    choices: shuffleArray([correctChoice, ...uniqueDistractors])
   };
 }
 
@@ -77,7 +97,7 @@ export function openTestSetupModal() {
             <label class="cursor-pointer">
               <input type="radio" name="test-format" value="choice" checked class="peer hidden">
               <div class="text-center py-2.5 px-2 rounded-xl border-2 border-slate-200 peer-checked:border-violet-600 peer-checked:bg-violet-50 peer-checked:text-violet-800 font-bold text-xs transition">
-                🔘 4択中心
+                🔘 選択式
               </div>
             </label>
             <label class="cursor-pointer">
@@ -93,7 +113,7 @@ export function openTestSetupModal() {
               </div>
             </label>
           </div>
-          <p class="text-[11px] text-slate-400 mt-1">※並べ替え・複数要素・穴埋めはそれぞれの専用形式で出題されます</p>
+          <p class="text-[11px] text-slate-400 mt-1">※画像のみの答えは選択式（画像択一）または自己採点で出題されます</p>
         </div>
 
         <div>
@@ -170,13 +190,26 @@ function startTestSession(cards, format) {
   cleanupFlashcardGestures();
   state.studyContext = 'deck';
 
+  const basicCards = state.currentCards.filter(c => c.card_type === 'basic');
+
   const questions = cards.map(card => {
     let qMode = 'written';
     if (card.card_type === 'basic') {
-      const basicCount = state.currentCards.filter(c => c.card_type === 'basic').length;
-      if (format === 'choice' && basicCount >= 2 && stripHtmlToText(card.content.back)) qMode = 'choice';
-      else if (format === 'mixed' && basicCount >= 2 && stripHtmlToText(card.content.back)) qMode = Math.random() < 0.6 ? 'choice' : 'written';
-      else qMode = 'written';
+      const ans = getAnswerPayload(card);
+      const canChoice = basicCards.length >= 2 && ans.hasAnswer;
+
+      if (format === 'choice' && canChoice) {
+        qMode = 'choice';
+      } else if (format === 'mixed' && canChoice) {
+        qMode = Math.random() < 0.6 ? 'choice' : 'written';
+      } else {
+        qMode = 'written';
+      }
+
+      // 記述モードが選ばれたが答えに文字がなく画像のみの場合は「自己採点モード」へ自動切替
+      if (qMode === 'written' && !ans.text && ans.image) {
+        qMode = 'image_self';
+      }
     } else {
       qMode = card.card_type;
     }
@@ -247,20 +280,25 @@ function renderTestQuestion() {
     </div>
   `;
 
+  // 1. 選択式（2〜4択・画像付き選択肢対応）
   if (card.card_type === 'basic' && qMode === 'choice') {
-    const { correctAnswer, choices } = generateChoices(card, state.currentCards);
+    const { correct, choices } = generateChoices(card, state.currentCards);
+    const hasImageChoices = choices.some(c => c.image);
 
     container.innerHTML = `
       <div>
         ${headerBar}
-        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">4択問題</span>
+        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">${choices.length}択問題</span>
         ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
         <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        <div id="test-choices-box" class="grid grid-cols-1 gap-2.5">
+        <div id="test-choices-box" class="grid ${hasImageChoices ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2.5">
           ${choices.map((choice, idx) => `
             <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3">
               <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
-              <span class="whitespace-pre-wrap ${fontClass}">${escapeHtml(choice)}</span>
+              <div class="flex-1 min-w-0 space-y-1.5">
+                ${choice.image ? `<img src="${escapeHtml(choice.image)}" alt="選択肢画像" class="max-h-28 rounded-lg object-contain border border-slate-200 bg-white">` : ''}
+                ${choice.text ? `<span class="block whitespace-pre-wrap ${fontClass}">${escapeHtml(choice.text)}</span>` : ''}
+              </div>
             </button>
           `).join('')}
         </div>
@@ -277,8 +315,8 @@ function renderTestQuestion() {
     const submitChoice = async (selectedIdx) => {
       if (answered) return;
       answered = true;
-      const selectedText = choices[selectedIdx];
-      const isCorrect = selectedText.trim() === correctAnswer.trim();
+      const picked = choices[selectedIdx];
+      const isCorrect = Boolean(picked && picked.isCorrect);
 
       if (isCorrect) testState.correctCount++;
       else testState.wrongCards.push(card);
@@ -286,8 +324,7 @@ function renderTestQuestion() {
 
       buttons.forEach((btn, idx) => {
         btn.disabled = true;
-        const isRightChoice = choices[idx].trim() === correctAnswer.trim();
-        if (isRightChoice) {
+        if (choices[idx].isCorrect) {
           btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3';
         } else if (idx === selectedIdx && !isCorrect) {
           btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3';
@@ -300,7 +337,7 @@ function renderTestQuestion() {
       fb.classList.remove('hidden');
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
-        <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解… 正解は「${escapeHtml(correctAnswer)}」`}</p>
+        <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解…${correct.text ? ` 正解は「${escapeHtml(correct.text)}」` : ' 緑枠が正解です'}`}</p>
         ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
       `;
 
@@ -315,6 +352,52 @@ function renderTestQuestion() {
     return;
   }
 
+  // 2. 記述テストで答えが「画像のみ」の場合 → 答えを見て自己採点モード
+  if (card.card_type === 'basic' && qMode === 'image_self') {
+    container.innerHTML = `
+      <div>
+        ${headerBar}
+        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 mb-3">画像解答（自己採点）</span>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
+        <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+
+        <div id="image-self-answer-area" class="hidden p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-center">
+          <p class="text-xs font-bold text-emerald-700">ANSWER（正解画像）</p>
+          ${renderCardImageHtml(card.content.backImage, 'max-h-52')}
+        </div>
+      </div>
+
+      <div class="mt-6">
+        <button id="reveal-image-answer-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">
+          👀 答えの画像を表示する
+        </button>
+        <div id="image-self-judge-btns" class="hidden grid grid-cols-2 gap-3">
+          <button id="image-self-wrong-btn" type="button" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-3.5 rounded-xl transition">× 間違えた</button>
+          <button id="image-self-correct-btn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl transition">○ 正解した</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('reveal-image-answer-btn').addEventListener('click', () => {
+      document.getElementById('image-self-answer-area').classList.remove('hidden');
+      document.getElementById('reveal-image-answer-btn').classList.add('hidden');
+      document.getElementById('image-self-judge-btns').classList.remove('hidden');
+    });
+
+    const finishSelfJudge = async (isCorrect) => {
+      if (isCorrect) testState.correctCount++;
+      else testState.wrongCards.push(card);
+      await recordLearningLog(card.id, isCorrect);
+      testState.currentIndex++;
+      renderTestQuestion();
+    };
+
+    document.getElementById('image-self-wrong-btn').addEventListener('click', () => finishSelfJudge(false));
+    document.getElementById('image-self-correct-btn').addEventListener('click', () => finishSelfJudge(true));
+    return;
+  }
+
+  // 3. 通常の記述問題（テキストあり）
   if (card.card_type === 'basic' && qMode === 'written') {
     const plainAnswer = stripHtmlToText(card.content.back);
     container.innerHTML = `
