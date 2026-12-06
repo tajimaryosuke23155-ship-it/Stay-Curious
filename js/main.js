@@ -8,6 +8,8 @@ import { openClassPage, joinClassByCode, initClassEvents } from './classes.js';
 import { openFolderPage, initFolderEvents } from './folders.js';
 import { initStudyOptionEvents } from './studyOptions.js';
 import { initTestModeEvents } from './testMode.js';
+import { initCalendarEvents, refreshCalendar } from './calendar.js';
+import { initNotificationEvents, startNotificationService } from './notifications.js';
 
 registerRouteHandlers({
   openDeck,
@@ -17,7 +19,6 @@ registerRouteHandlers({
   joinClassByCode,
   openFolderPage
 });
-
 initRouterEvents();
 initAuthEvents();
 initDashboardEvents();
@@ -28,4 +29,10 @@ initClassEvents();
 initFolderEvents();
 initStudyOptionEvents();
 initTestModeEvents();
+initCalendarEvents({ openDeck });
+initNotificationEvents({ openDeck, refreshCalendar });
+
+window.refreshCalendar = refreshCalendar;
+window.startNotificationService = startNotificationService;
+
 initAuthSession();
