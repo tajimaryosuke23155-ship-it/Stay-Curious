@@ -17,6 +17,112 @@ export const COLOR_OPTIONS = [
 ];
 
 /**
+ * RGB / HEX 色文字列を比較用の小文字HEX（例: "#e11d48"）へ正規化
+ */
+function normalizeCssColor(colorStr) {
+  if (!colorStr) return '';
+  const s = String(colorStr).trim().toLowerCase();
+  if (s.startsWith('#')) {
+    if (s.length === 4) {
+      return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+    }
+    return s.slice(0, 7);
+  }
+  const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  if (!m) return s;
+  const toHex = (n) => Number(n).toString(16).padStart(2, '0');
+  return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`;
+}
+
+/**
+ * 指定エディタのツールバーボタンのアクティブ表示を現在のカーソル状態に同期する
+ */
+export function updateRichToolbarState(editorId) {
+  const editor = document.getElementById(editorId);
+  if (!editor) return;
+  const wrapper = editor.closest('.rich-editor-wrapper');
+  if (!wrapper) return;
+
+  const sel = window.getSelection();
+  const isFocused =
+    document.activeElement === editor ||
+    (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode));
+
+  // 1. 太字・斜体・下線
+  ['bold', 'italic', 'underline'].forEach((cmd) => {
+    const btn = wrapper.querySelector(`.rich-tool-btn[data-cmd="${cmd}"]`);
+    if (!btn) return;
+    let active = false;
+    if (isFocused) {
+      try {
+        active = document.queryCommandState(cmd);
+      } catch {}
+    }
+    btn.classList.toggle('bg-indigo-100', active);
+    btn.classList.toggle('text-indigo-700', active);
+    btn.classList.toggle('ring-1', active);
+    btn.classList.toggle('ring-indigo-300', active);
+    btn.classList.toggle('text-slate-700', !active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  // 2. 文字色（6色パレット）
+  let currentForeHex = '';
+  if (isFocused) {
+    try {
+      currentForeHex = normalizeCssColor(document.queryCommandValue('foreColor'));
+    } catch {}
+  }
+
+  const foreBtns = [...wrapper.querySelectorAll('.rich-tool-btn[data-cmd="foreColor"]')];
+  const matchedColoredBtn = isFocused
+    ? foreBtns.find((b) => b.dataset.val && normalizeCssColor(b.dataset.val) === currentForeHex)
+    : null;
+
+  foreBtns.forEach((btn) => {
+    const val = btn.dataset.val || '';
+    const isActive = isFocused && (matchedColoredBtn ? btn === matchedColoredBtn : val === '');
+    btn.classList.toggle('ring-2', isActive);
+    btn.classList.toggle('ring-indigo-500', isActive);
+    btn.classList.toggle('ring-offset-1', isActive);
+    btn.classList.toggle('scale-110', isActive);
+    btn.classList.toggle('bg-indigo-50', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
+  });
+
+  // 3. 黄色マーカー
+  const hiliteBtn = wrapper.querySelector('.rich-tool-btn[data-cmd="hiliteColor"]');
+  if (hiliteBtn) {
+    let isHiliteActive = false;
+    if (isFocused) {
+      try {
+        const rawBg = document.queryCommandValue('hiliteColor') || document.queryCommandValue('backColor');
+        if (rawBg && !rawBg.includes('0, 0, 0, 0') && rawBg !== 'transparent') {
+          isHiliteActive = normalizeCssColor(rawBg) === '#fef08a';
+        }
+      } catch {}
+    }
+    hiliteBtn.classList.toggle('bg-yellow-300', isHiliteActive);
+    hiliteBtn.classList.toggle('ring-2', isHiliteActive);
+    hiliteBtn.classList.toggle('ring-amber-500', isHiliteActive);
+    hiliteBtn.classList.toggle('bg-yellow-200', !isHiliteActive);
+    hiliteBtn.setAttribute('aria-pressed', String(isHiliteActive));
+  }
+}
+
+let isGlobalSelectionListenerBound = false;
+function ensureGlobalSelectionListener() {
+  if (isGlobalSelectionListenerBound) return;
+  isGlobalSelectionListenerBound = true;
+  document.addEventListener('selectionchange', () => {
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.classList.contains('rich-editable-area') && activeEl.id) {
+      updateRichToolbarState(activeEl.id);
+    }
+  });
+}
+
+/**
  * 許可された安全な装飾タグ（b, strong, i, em, u, span[style]）だけを残し、スクリプト等は完全除去する
  */
 export function sanitizeRichHtml(rawHtml) {
@@ -132,6 +238,8 @@ export function renderRichEditorHtml({ id, initialHtml = '', placeholder = '', m
  * 描画されたリッチテキストエディタにツールバー操作イベントを紐づける
  */
 export function bindRichEditors(rootEl = document) {
+  ensureGlobalSelectionListener();
+
   rootEl.querySelectorAll('.rich-tool-btn').forEach(btn => {
     if (btn.dataset.bound) return;
     btn.dataset.bound = '1';
@@ -151,18 +259,36 @@ export function bindRichEditors(rootEl = document) {
       } else {
         document.execCommand(cmd, false, val);
       }
+
+      requestAnimationFrame(() => updateRichToolbarState(targetId));
     });
   });
 
-  // 外部からリッチテキストをペーストしたとき、危険なスタイルを除去してクリーンに貼り付ける
   rootEl.querySelectorAll('.rich-editable-area').forEach(area => {
-    if (area.dataset.pasteBound) return;
-    area.dataset.pasteBound = '1';
-    area.addEventListener('paste', (e) => {
-      e.preventDefault();
-      const plain = (e.clipboardData || window.clipboardData).getData('text/plain');
-      document.execCommand('insertText', false, plain);
-    });
+    if (!area.dataset.stateBound) {
+      area.dataset.stateBound = '1';
+      ['focus', 'keyup', 'mouseup', 'input'].forEach(evt => {
+        area.addEventListener(evt, () => {
+          if (area.id) updateRichToolbarState(area.id);
+        });
+      });
+      area.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (area.id) updateRichToolbarState(area.id);
+        }, 80);
+      });
+    }
+
+    // 外部からリッチテキストをペーストしたとき、危険なスタイルを除去してクリーンに貼り付ける
+    if (!area.dataset.pasteBound) {
+      area.dataset.pasteBound = '1';
+      area.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const plain = (e.clipboardData || window.clipboardData).getData('text/plain');
+        document.execCommand('insertText', false, plain);
+        if (area.id) requestAnimationFrame(() => updateRichToolbarState(area.id));
+      });
+    }
   });
 }
 
