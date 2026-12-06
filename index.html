@@ -540,7 +540,7 @@
           <!-- 12週間（84日間）学習ヒートマップ -->
           <div class="pt-3 border-t border-slate-100 space-y-2.5">
             <div class="flex flex-wrap justify-between items-center gap-2">
-              <p class="text-xs font-extrabold text-slate-700">🟩 過去12週間（84日間）の学習ヒートマップ</p>
+              <p class="text-xs font-extrabold text-slate-700">🟩 過去12週間の学習カレンダー</p>
               <div class="flex items-center gap-1 text-[10px] text-slate-400 font-semibold">
                 <span>少</span>
                 <span class="w-3 h-3 rounded-xs bg-slate-100 border border-slate-200"></span>
@@ -550,9 +550,19 @@
                 <span>多</span>
               </div>
             </div>
-            <div id="activity-heatmap-grid" class="grid grid-cols-12 gap-1.5"></div>
+            <div class="max-w-md space-y-1">
+              <div id="activity-heatmap-months" class="grid grid-cols-12 gap-1 pl-6 text-[10px] font-bold text-slate-400"></div>
+              <div class="flex items-stretch gap-1.5">
+                <div class="grid grid-rows-7 gap-1 text-[10px] font-bold text-slate-400 text-right pr-1 select-none">
+                  <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+                </div>
+                <div id="activity-heatmap-grid" class="flex-1 grid grid-cols-12 gap-1"></div>
+              </div>
+            </div>
+            <p id="activity-heatmap-detail" class="text-[11px] font-bold text-slate-500">
+              💡 マスをクリック（またはカーソルを合わせる）すると日付と解答数が表示されます
+            </p>
           </div>
-        </div>
 
         <!-- 2. 🏅 段階式・実績バッジ（5カテゴリー × 4段階） -->
         <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
