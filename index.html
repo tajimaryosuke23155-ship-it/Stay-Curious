@@ -202,8 +202,8 @@
         </button>
       </div>
 
-      <!-- [タブ1] 単語帳を作成（既存のIDをそのまま維持） -->
-      <form id="create-deck-form" class="quick-create-pane space-y-3" onsubmit="return false;">
+      <!-- [タブ1] 単語帳を作成 -->
+      <form id="create-deck-form" data-quick-create-pane="deck" class="quick-create-pane space-y-3" onsubmit="return false;">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">単語帳タイトル *</label>
           <input type="text" id="deck-title" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: ターゲット1900 / 日本史一問一答">
@@ -219,7 +219,7 @@
       </form>
 
       <!-- [タブ2] フォルダを作成 -->
-      <form id="quick-create-folder-form" class="quick-create-pane hidden space-y-3" onsubmit="return false;">
+      <form id="quick-create-folder-form" data-quick-create-pane="folder" class="quick-create-pane hidden space-y-3" onsubmit="return false;">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">フォルダ名 *</label>
           <input type="text" id="quick-folder-title" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="例: 2学期中間テスト範囲">
@@ -235,7 +235,7 @@
       </form>
 
       <!-- [タブ3] クラスを作成 -->
-      <form id="quick-create-class-form" class="quick-create-pane hidden space-y-3" onsubmit="return false;">
+      <form id="quick-create-class-form" data-quick-create-pane="class" class="quick-create-pane hidden space-y-3" onsubmit="return false;">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">クラス名 *</label>
           <input type="text" id="quick-class-name" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: 2年A組 英語演習">
@@ -251,6 +251,7 @@
       </form>
     </div>
   </div>
+  
   <!-- リッチ・プロフィール＆アカウント管理モーダル -->
 <div id="profile-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
