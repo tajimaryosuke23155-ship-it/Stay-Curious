@@ -233,31 +233,28 @@ export function initFolderEvents() {
     else await loadFolderDecksAndSelector(state.currentFolder.id);
   });
 
-  // フォルダ横断学習ボタン（全問 / 苦手 / 星つき）
-  document.getElementById('folder-start-all-btn').addEventListener('click', () => {
-    startQuizSession(state.folderAllCards, {
-      isWeakMode: false,
-      modeLabel: `📁 ${state.currentFolder.title}（全問）`,
-      context: 'folder'
+  // フォルダ横断学習ボタン（開始時にオプションモーダルを表示）
+  document.getElementById('folder-start-all-btn')?.addEventListener('click', () => {
+    openStudySetupModal({
+      allCards: state.folderAllCards,
+      weakCards: state.folderWeakCards,
+      title: `📁 ${state.currentFolder.title}`,
+      onStart: ({ scope, selectedCards }) => {
+        const label = scope === 'starred'
+          ? `📁 ${state.currentFolder.title}・⭐ 星付き`
+          : scope === 'weak'
+            ? `📁 ${state.currentFolder.title}・🔥 苦手`
+            : `📁 ${state.currentFolder.title}・全問学習`;
+        startQuizSession(selectedCards, {
+          isWeakMode: scope === 'weak',
+          scope,
+          modeLabel: label,
+          context: 'folder'
+        });
+      }
     });
   });
-
-  document.getElementById('folder-start-weak-btn').addEventListener('click', () => {
-    startQuizSession(state.folderWeakCards, {
-      isWeakMode: true,
-      modeLabel: `📁 ${state.currentFolder.title}（🔥 苦手）`,
-      context: 'folder'
-    });
-  });
-
-  document.getElementById('folder-start-starred-btn').addEventListener('click', () => {
-    const starred = state.folderAllCards.filter(c => state.starredCardIds.has(c.id));
-    startQuizSession(starred, {
-      isWeakMode: false,
-      modeLabel: `📁 ${state.currentFolder.title}（⭐ 星つき）`,
-      context: 'folder'
-    });
-  });
+  
 
   // フォルダの学習設定トグル（シャッフル / 表裏反転）
   const folderShuffleChk = document.getElementById('folder-opt-shuffle');
