@@ -26,9 +26,47 @@ import { trackRecentAccess } from './recentTracker.js';
 import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
 
 let latestStatsByCard = {};
-let activeCardFilterMode = 'all'; // 'all' | 'weak' | 'starred'
+let activeCardFilterMode = 'all';
 
-export async function openDeck(deckId, autoStudyMode = null, skipPushState = false) {
+function setDeckToolsDrawerState(isOpen, targetTab = null) {
+  const drawer = document.getElementById('deck-tools-drawer');
+  const toggleBtn = document.getElementById('toggle-deck-tools-btn');
+  const chevron = document.getElementById('deck-tools-chevron');
+  if (!drawer) return;
+
+  if (isOpen) {
+    drawer.classList.remove('hidden');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+    if (chevron) chevron.textContent = '▲';
+    if (targetTab) switchDeckToolTab(targetTab);
+  } else {
+    drawer.classList.add('hidden');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+    if (chevron) chevron.textContent = '▼';
+  }
+}
+
+function switchDeckToolTab(tabId) {
+  document.querySelectorAll('.deck-tool-tab').forEach(btn => {
+    const active = btn.dataset.toolTab === tabId;
+    btn.className = active
+      ? 'deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition'
+      : 'deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition';
+  });
+
+  document.querySelectorAll('.deck-tool-pane').forEach(pane => {
+    pane.classList.toggle('hidden', pane.id !== `tool-pane-${tabId}`);
+  });
+
+  if (tabId === 'add') {
+    setTimeout(() => {
+      const firstEditor = document.getElementById('dynamic-card-fields')?.querySelector('.rich-editable-area');
+      if (firstEditor) firstEditor.focus();
+    }, 30);
+  }
+}
+
+export async function openDeck(deckId, autoStudyMode = null, skipPushState = false, initialToolTab = null) {
   const { data: deck, error } = await supabaseClient.from('decks').select('*').eq('id', deckId).single();
   if (error || !deck) {
     alert('単語帳が見つからないか、アクセス権限がありません');
@@ -36,7 +74,7 @@ export async function openDeck(deckId, autoStudyMode = null, skipPushState = fal
     showView('dashboard');
     return;
   }
-  await setupAndRenderDeck(deck, autoStudyMode, skipPushState);
+  await setupAndRenderDeck(deck, autoStudyMode, skipPushState, initialToolTab);
 }
 
 export async function openDeckByShareId(shareId, autoStudyMode = null) {
@@ -47,15 +85,14 @@ export async function openDeckByShareId(shareId, autoStudyMode = null) {
     showView('dashboard');
     return;
   }
-  await setupAndRenderDeck(deck, autoStudyMode, true);
+  await setupAndRenderDeck(deck, autoStudyMode, true, null);
 }
 
-export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushState = false) {
+export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushState = false, initialToolTab = null) {
   state.currentDeck = deck;
   trackRecentAccess('decks', deck.id);
   state.isDeckOwner = state.currentUser && deck.user_id === state.currentUser.id;
 
-  // カード検索フィルター状態をリセット
   activeCardFilterMode = 'all';
   const searchInput = document.getElementById('deck-card-search-input');
   const searchClear = document.getElementById('deck-card-search-clear');
@@ -75,35 +112,48 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   document.getElementById('detail-creator-name').textContent = state.profileCache[deck.user_id] || '作成者';
   document.getElementById('detail-creator-btn').onclick = () => window.openCreatorPage(deck.user_id);
 
-  document.getElementById('deck-title-display-area').classList.remove('hidden');
-  document.getElementById('deck-title-edit-area').classList.add('hidden');
+  // 編集入力欄に現在値をセット
+  document.getElementById('edit-deck-title-input').value = deck.title || '';
+  document.getElementById('edit-deck-textbook-input').value = deck.textbook_name || '';
 
-  const editDeckMetaBtn = document.getElementById('edit-deck-meta-btn');
   const sharedDeckBadge = document.getElementById('shared-deck-badge');
   const shareSettingsPanel = document.getElementById('share-settings-panel');
   const createCardContainer = document.getElementById('create-card-container');
   const bulkImportOwnerBox = document.getElementById('bulk-import-owner-box');
+  const addTabBtn = document.getElementById('tool-tab-btn-add');
+  const editTabBtn = document.getElementById('tool-tab-btn-edit');
 
   if (state.isDeckOwner) {
-    editDeckMetaBtn.classList.remove('hidden');
     sharedDeckBadge.classList.add('hidden');
     shareSettingsPanel.classList.remove('hidden');
     createCardContainer.classList.remove('hidden');
     if (bulkImportOwnerBox) bulkImportOwnerBox.classList.remove('hidden');
+    if (addTabBtn) addTabBtn.classList.remove('hidden');
+    if (editTabBtn) editTabBtn.classList.remove('hidden');
+
     document.getElementById('deck-visibility-select').value = deck.visibility || 'private';
     updateShareLinkBox(deck);
     await renderDeckClassShareToggles(deck.id);
   } else {
-    editDeckMetaBtn.classList.add('hidden');
     sharedDeckBadge.classList.remove('hidden');
     shareSettingsPanel.classList.add('hidden');
     createCardContainer.classList.add('hidden');
     if (bulkImportOwnerBox) bulkImportOwnerBox.classList.add('hidden');
+    if (addTabBtn) addTabBtn.classList.add('hidden');
+    if (editTabBtn) editTabBtn.classList.add('hidden');
   }
 
   await checkAndRenderSaveButton(deck.id);
   await renderDeckFolderToggles(deck.id);
   renderCardFormFields(state.selectedCardType);
+
+  // ツールパネルの初期開閉状態（新規作成直後は 'add' を開く、通常閲覧時は閉じてカード一覧を最優先表示）
+  if (initialToolTab && state.isDeckOwner) {
+    setDeckToolsDrawerState(true, initialToolTab);
+  } else {
+    setDeckToolsDrawerState(false, state.isDeckOwner ? 'add' : 'share');
+  }
+
   await loadCardsAndStats(deck.id);
 
   if (autoStudyMode === 'study' && state.currentCards.length > 0) {
@@ -152,10 +202,10 @@ function updateSaveButtonUI() {
   const btn = document.getElementById('toggle-save-deck-btn');
   if (state.isCurrentDeckSaved) {
     btn.textContent = '⭐ ライブラリ保存済み';
-    btn.className = 'border-2 border-amber-500 bg-amber-400 hover:bg-amber-500 text-slate-900 px-4 py-3 rounded-xl font-bold shadow-sm transition';
+    btn.className = 'border-2 border-amber-500 bg-amber-400 hover:bg-amber-500 text-slate-900 px-3.5 py-2 rounded-xl font-bold text-xs shadow-2xs transition';
   } else {
     btn.textContent = '☆ ライブラリに保存';
-    btn.className = 'border-2 border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-800 px-4 py-3 rounded-xl font-bold shadow-sm transition';
+    btn.className = 'border-2 border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3.5 py-2 rounded-xl font-bold text-xs shadow-2xs transition';
   }
 }
 
@@ -212,7 +262,6 @@ export function renderCardFormFields(type) {
       </select>
     </div>
   `;
-
   if (type === 'basic') {
     container.innerHTML = `
       ${fontSelectorHtml}
@@ -237,9 +286,7 @@ export function renderCardFormFields(type) {
       </div>
       <div>
         <label class="block text-sm font-medium mb-1">正しい順番の要素（1行に1つずつ、上から正解順に入力）</label>
-        <textarea id="input-order-items" rows="4" class="w-full border rounded p-2" placeholder="大化の改新
-平城京遷都
-平安京遷都"></textarea>
+        <textarea id="input-order-items" rows="4" class="w-full border rounded p-2" placeholder="大化の改新\n平城京遷都\n平安京遷都"></textarea>
       </div>
     `;
   } else if (type === 'multi_element') {
@@ -252,9 +299,7 @@ export function renderCardFormFields(type) {
       </div>
       <div>
         <label class="block text-sm font-medium mb-1">正解となる要素（1行に1つずつ入力・順不同で完答判定）</label>
-        <textarea id="input-multi-answers" rows="4" class="w-full border rounded p-2" placeholder="国民主権
-基本的人権の尊重
-平和主義"></textarea>
+        <textarea id="input-multi-answers" rows="4" class="w-full border rounded p-2" placeholder="国民主権\n基本的人権の尊重\n平和主義"></textarea>
       </div>
     `;
   } else if (type === 'cloze') {
@@ -267,7 +312,6 @@ export function renderCardFormFields(type) {
       </div>
     `;
   }
-
   bindRichEditors(container);
   bindImagePickers(container);
 }
@@ -297,7 +341,12 @@ export async function loadCardsAndStats(deckId) {
     state.weakCards = [];
     latestStatsByCard = {};
     updateStatsUI(0, 0, 0);
-    cardsListEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">まだカードがありません。</p>';
+    cardsListEl.innerHTML = `
+      <div class="bg-white p-6 rounded-2xl border border-dashed border-slate-300 text-center space-y-2">
+        <p class="text-sm font-bold text-slate-600">まだカードがありません</p>
+        ${state.isDeckOwner ? `<button type="button" onclick="window.openDeckTool('add')" class="text-xs bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">＋ カードを追加する</button>` : ''}
+      </div>
+    `;
     return;
   }
 
@@ -312,7 +361,6 @@ export async function loadCardsAndStats(deckId) {
   const statsByCard = {};
   let totalAttempts = 0;
   let totalCorrect = 0;
-
   (logs || []).forEach(log => {
     totalAttempts++;
     if (log.is_correct) totalCorrect++;
@@ -322,7 +370,6 @@ export async function loadCardsAndStats(deckId) {
   });
 
   latestStatsByCard = statsByCard;
-
   state.weakCards = state.currentCards.filter(card => {
     const st = statsByCard[card.id];
     if (!st || st.attempts === 0) return false;
@@ -336,16 +383,13 @@ export async function loadCardsAndStats(deckId) {
 export function renderFilteredCardsList() {
   const cardsListEl = document.getElementById('cards-list');
   if (!cardsListEl) return;
-
   const rawQuery = document.getElementById('deck-card-search-input')?.value.trim().toLowerCase() || '';
 
   const filteredCards = state.currentCards.filter(card => {
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
-
     if (activeCardFilterMode === 'weak' && !isWeak) return false;
     if (activeCardFilterMode === 'starred' && !isStarred) return false;
-
     if (rawQuery) {
       const plain = extractCardPlainText(card).toLowerCase();
       const meta = `${card.page_number !== null ? `p.${card.page_number} ${card.page_number}` : ''} ${card.question_number || ''}`.toLowerCase();
@@ -409,9 +453,8 @@ export function renderFilteredCardsList() {
     }
 
     const metaText = [card.page_number !== null ? `P.${card.page_number}` : '', card.question_number || ''].filter(Boolean).join(' / ');
-
     return `
-      <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-sm border ${isWeak ? 'border-rose-200' : 'border-slate-100'} space-y-3">
+      <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-2xs border ${isWeak ? 'border-rose-200' : 'border-slate-200/80'} space-y-3">
         <div class="flex justify-between items-start gap-3">
           <div class="space-y-1 flex-1">
             <div class="flex flex-wrap items-center gap-2">
@@ -448,6 +491,20 @@ function updateStatsUI(totalAttempts, totalCorrect, weakCount) {
 }
 
 export function initDeckDetailEvents() {
+  // 🛠️ ツールパネル開閉＆タブ切替
+  const drawer = document.getElementById('deck-tools-drawer');
+  document.getElementById('toggle-deck-tools-btn')?.addEventListener('click', () => {
+    const isCurrentlyOpen = drawer && !drawer.classList.contains('hidden');
+    setDeckToolsDrawerState(!isCurrentlyOpen);
+  });
+  document.getElementById('close-deck-tools-btn')?.addEventListener('click', () => {
+    setDeckToolsDrawerState(false);
+  });
+  document.querySelectorAll('.deck-tool-tab').forEach(btn => {
+    btn.addEventListener('click', () => switchDeckToolTab(btn.dataset.toolTab));
+  });
+  window.openDeckTool = (tabId) => setDeckToolsDrawerState(true, tabId);
+
   // 単語帳内カード絞り込みイベント
   const cardSearchInput = document.getElementById('deck-card-search-input');
   const cardSearchClear = document.getElementById('deck-card-search-clear');
@@ -465,6 +522,7 @@ export function initDeckDetailEvents() {
       cardSearchInput.focus();
     });
   }
+
   document.querySelectorAll('.card-filter-chip').forEach(btn => {
     btn.addEventListener('click', () => {
       activeCardFilterMode = btn.dataset.cardFilter || 'all';
@@ -473,41 +531,30 @@ export function initDeckDetailEvents() {
     });
   });
 
-  document.getElementById('edit-deck-meta-btn').addEventListener('click', () => {
-    if (!state.currentDeck || !state.isDeckOwner) return;
-    const titleInput = document.getElementById('edit-deck-title-input');
-    titleInput.value = state.currentDeck.title || '';
-    document.getElementById('edit-deck-textbook-input').value = state.currentDeck.textbook_name || '';
-    document.getElementById('deck-title-display-area').classList.add('hidden');
-    document.getElementById('deck-title-edit-area').classList.remove('hidden');
-    titleInput.focus();
-    titleInput.select();
-  });
-
-  document.getElementById('cancel-deck-meta-btn').addEventListener('click', () => {
-    document.getElementById('deck-title-edit-area').classList.add('hidden');
-    document.getElementById('deck-title-display-area').classList.remove('hidden');
-  });
-
+  // タイトル・教科書名の保存
   document.getElementById('save-deck-meta-btn').addEventListener('click', async () => {
     if (!state.currentDeck || !state.isDeckOwner) return;
     const newTitle = document.getElementById('edit-deck-title-input').value.trim();
     const newTextbook = document.getElementById('edit-deck-textbook-input').value.trim();
     if (!newTitle) return alert('タイトルを入力してください');
+
     const { data: updated, error } = await supabaseClient
       .from('decks')
       .update({ title: newTitle, textbook_name: newTextbook || null })
       .eq('id', state.currentDeck.id)
       .select()
       .single();
+
     if (error) alert(`更新エラー: ${error.message}`);
     else if (updated) {
       state.currentDeck = updated;
       invalidateGlobalSearchCache();
       document.getElementById('detail-deck-title').textContent = updated.title;
       document.getElementById('detail-deck-textbook').textContent = updated.textbook_name ? `教科書: ${updated.textbook_name}` : '教科書未指定';
-      document.getElementById('deck-title-edit-area').classList.add('hidden');
-      document.getElementById('deck-title-display-area').classList.remove('hidden');
+      const btn = document.getElementById('save-deck-meta-btn');
+      const orig = btn.textContent;
+      btn.textContent = '✓ 保存しました！';
+      setTimeout(() => { btn.textContent = orig; }, 1800);
     }
   });
 
@@ -628,7 +675,6 @@ export function initDeckDetailEvents() {
   });
 
   initImportExportEvents(loadCardsAndStats);
-
   window.openDeck = openDeck;
 
   window.toggleDeckClassShare = async function(deckId, classId, currentlyShared) {
@@ -740,10 +786,9 @@ export function initDeckDetailEvents() {
     if (!state.isDeckOwner || !state.currentDeck) return;
     const card = state.currentCards.find(c => c.id === cardId);
     if (!card) return;
-
     const font = document.getElementById(`edit-font-${cardId}`)?.value || 'sans';
-    let newContent = null;
 
+    let newContent = null;
     if (card.card_type === 'basic') {
       const frontObj = getRichEditorValue(`edit-front-${cardId}`);
       const backObj = getRichEditorValue(`edit-back-${cardId}`);
