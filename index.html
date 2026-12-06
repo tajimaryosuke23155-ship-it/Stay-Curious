@@ -367,10 +367,10 @@
         </div>
       </div>
 
-      <!-- [画面C] 6桁ワンタイムパスコード（OTP）入力画面（新規登録・久しぶりログイン・PW再設定共通） -->
+      <!-- [画面C] 8桁ワンタイムパスコード（OTP）入力画面（新規登録・久しぶりログイン・PW再設定共通） -->
       <div id="auth-view-otp" class="hidden space-y-4">
         <div class="bg-indigo-50/80 border border-indigo-100 rounded-xl p-3.5 text-xs text-slate-700 space-y-1">
-          <p id="otp-purpose-text" class="font-bold text-indigo-900">本人確認のため6桁のコードを入力してください</p>
+          <p id="otp-purpose-text" class="font-bold text-indigo-900">本人確認のため8桁のコードを入力してください</p>
           <p>送信先: <strong id="otp-target-email" class="text-slate-900"></strong></p>
         </div>
 
@@ -396,7 +396,7 @@
       <div id="auth-view-forgot" class="hidden space-y-4">
         <form id="auth-forgot-form" class="space-y-3.5" onsubmit="return false;">
           <p class="text-xs text-slate-600 leading-relaxed">
-            登録済みのメールアドレスを入力してください。パスワード再設定用の<strong>6桁の認証コード</strong>を送信します。
+            登録済みのメールアドレスを入力してください。パスワード再設定用の<strong>8桁の認証コード</strong>を送信します。
           </p>
           <div>
             <label for="forgot-email" class="block text-xs font-bold text-slate-600 mb-1">メールアドレス</label>
@@ -433,7 +433,6 @@
         </form>
       </div>
     </section>
-
     
     <!-- 2. ダッシュボード（ホーム / ライブラリ / クラス / みんなの単語帳 / 学習レポート 統合ビュー） -->
     <section id="dashboard-section" class="hidden space-y-8">
