@@ -401,6 +401,16 @@
           </button>
         </form>
 
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+  <input type="checkbox" id="signup-agree-terms" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+  <span class="text-xs text-slate-600 leading-relaxed">
+    <a href="./legal.html?tab=terms" target="_blank" class="text-indigo-600 font-bold underline hover:text-indigo-800">利用規約</a>
+    および
+    <a href="./legal.html?tab=privacy" target="_blank" class="text-indigo-600 font-bold underline hover:text-indigo-800">プライバシーポリシー</a>
+    の内容を確認し、同意します。
+  </span>
+</label>
+
         <div class="pt-3 border-t border-slate-100 text-center">
           <p class="text-xs text-slate-500 mb-2">アカウントをお持ちでない方</p>
           <button id="goto-signup-btn" type="button" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-2.5 rounded-xl text-xs font-extrabold transition">
@@ -511,6 +521,11 @@
           </button>
         </form>
       </div>
+      <div class="mt-5 pt-4 border-t border-slate-100 flex justify-center gap-4 text-[11px] text-slate-400">
+  <a href="./legal.html?tab=terms" target="_blank" class="hover:text-slate-600 underline">利用規約</a>
+  <span>・</span>
+  <a href="./legal.html?tab=privacy" target="_blank" class="hover:text-slate-600 underline">プライバシーポリシー</a>
+</div>
     </section>
     
     <!-- 2. ダッシュボード（ホーム / ライブラリ / クラス / みんなの単語帳 / 学習レポート 統合ビュー） -->
