@@ -957,8 +957,9 @@
                 <h3 class="text-sm font-extrabold text-slate-800">＋ 新しい問題カードを追加</h3>
                 <span class="text-[11px] text-slate-400">追加後は連続で次のカードを入力できます</span>
               </div>
-              <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                 <button type="button" data-card-type="basic" class="card-type-tab bg-indigo-600 text-white py-2 px-3 rounded-xl text-xs font-bold transition">一問一答</button>
+                <button type="button" data-card-type="three_way" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">3面カード</button>
                 <button type="button" data-card-type="order" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">並べ替え</button>
                 <button type="button" data-card-type="multi_element" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">複数要素（完答）</button>
                 <button type="button" data-card-type="cloze" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">穴埋め</button>
@@ -1162,6 +1163,15 @@
                     class="live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border transition text-center">
                     🔥 苦手
                   </button>
+                </div>
+              </div>
+              <!-- 3面カードの出題組み合わせ（セット内に3面カードがある場合のみ表示） -->
+              <div id="live-three-way-group" class="hidden space-y-1.5 pt-2 border-t border-slate-100">
+                <p class="text-[11px] font-bold text-teal-700">🔄 3面カードの出題組み合わせ</p>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" data-live-pair="ab" class="live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition text-center truncate">A → B</button>
+                  <button type="button" data-live-pair="ac" class="live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition text-center truncate">A → C</button>
+                  <button type="button" data-live-pair="bc" class="live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition text-center truncate">B → C</button>
                 </div>
               </div>
               <!-- シャッフル & 表裏反転 -->
