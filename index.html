@@ -178,14 +178,32 @@
     </div>
   </aside>
 
-  <!-- クイック新規単語帳作成モーダル -->
+  <!-- クイック新規作成モーダル（単語帳 / フォルダ / クラス） -->
   <div id="quick-create-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-100">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-extrabold text-slate-800">✨ 新しい単語帳を作成</h3>
+        <h3 class="text-lg font-extrabold text-slate-800">✨ 新規作成</h3>
         <button type="button" id="close-quick-create-btn" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
       </div>
-      <form id="create-deck-form" class="space-y-3" onsubmit="return false;">
+
+      <!-- 3種切り替えタブ -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+        <button type="button" data-quick-create-tab="deck"
+          class="quick-create-tab py-2 px-2 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-2xs transition">
+          📚 単語帳
+        </button>
+        <button type="button" data-quick-create-tab="folder"
+          class="quick-create-tab py-2 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+          📁 フォルダ
+        </button>
+        <button type="button" data-quick-create-tab="class"
+          class="quick-create-tab py-2 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+          🏫 クラス
+        </button>
+      </div>
+
+      <!-- [タブ1] 単語帳を作成（既存のIDをそのまま維持） -->
+      <form id="create-deck-form" class="quick-create-pane space-y-3" onsubmit="return false;">
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">単語帳タイトル *</label>
           <input type="text" id="deck-title" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: ターゲット1900 / 日本史一問一答">
@@ -195,13 +213,44 @@
           <input type="text" id="textbook-name" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: 英語表現II">
         </div>
         <div class="flex gap-2 pt-2">
-          <button type="button" id="cancel-quick-create-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
+          <button type="button" class="cancel-quick-create-btn w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
           <button id="create-deck-btn" type="button" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl shadow transition">作成してカードを追加 →</button>
+        </div>
+      </form>
+
+      <!-- [タブ2] フォルダを作成 -->
+      <form id="quick-create-folder-form" class="quick-create-pane hidden space-y-3" onsubmit="return false;">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">フォルダ名 *</label>
+          <input type="text" id="quick-folder-title" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="例: 2学期中間テスト範囲">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">メモ・説明（任意）</label>
+          <input type="text" id="quick-folder-desc" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="例: 英語と古典のセットまとめ">
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" class="cancel-quick-create-btn w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
+          <button id="quick-create-folder-btn" type="button" class="w-2/3 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2.5 rounded-xl shadow transition">フォルダを作成 →</button>
+        </div>
+      </form>
+
+      <!-- [タブ3] クラスを作成 -->
+      <form id="quick-create-class-form" class="quick-create-pane hidden space-y-3" onsubmit="return false;">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">クラス名 *</label>
+          <input type="text" id="quick-class-name" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: 2年A組 英語演習">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">説明・メモ（任意）</label>
+          <input type="text" id="quick-class-desc" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: 小テスト対策用の共有クラス">
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" class="cancel-quick-create-btn w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
+          <button id="quick-create-class-btn" type="button" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl shadow transition">クラスを作成 →</button>
         </div>
       </form>
     </div>
   </div>
-
   <!-- リッチ・プロフィール＆アカウント管理モーダル -->
 <div id="profile-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
