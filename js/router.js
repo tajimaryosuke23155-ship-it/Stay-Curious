@@ -49,9 +49,10 @@ export function switchDashboardSubView(subView = 'home', syncUrl = false, replac
   });
   document.querySelectorAll('.nav-drawer-item').forEach(btn => {
     const isActive = btn.dataset.navTarget === target;
+    const alignClass = btn.dataset.navTarget === 'calendar' ? 'justify-between' : 'gap-3';
     btn.className = isActive
-      ? 'nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition bg-indigo-50 text-indigo-700 font-extrabold'
-      : 'nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+      ? `nav-drawer-item w-full flex items-center ${alignClass} px-3.5 py-2.5 rounded-xl text-left transition bg-indigo-50 text-indigo-700 font-extrabold`
+      : `nav-drawer-item w-full flex items-center ${alignClass} px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900`;
   });
   if (target === 'calendar' && window.refreshCalendar) {
     window.refreshCalendar();
