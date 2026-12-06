@@ -9,6 +9,8 @@ import { showView, switchDashboardSubView, getInitialRouteFromUrl } from './rout
 import { sortByRecentUsage, getRecentDeckIdsFromStorage } from './recentTracker.js';
 import { initGlobalSearchEvents, invalidateGlobalSearchCache } from './globalSearch.js';
 import { evaluateAchievements, renderAchievementCardsHtml } from './achievements.js';
+import { loadMyClasses, openClassPage } from './classes.js';
+import { loadMyFolders, openFolderPage } from './folders.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
@@ -678,18 +680,115 @@ export function initDashboardEvents() {
   });
 
   const quickModal = document.getElementById('quick-create-modal');
-  const openQuickModal = () => {
+
+  const switchQuickCreateTab = (targetTab = 'deck') => {
+    document.querySelectorAll('.quick-create-tab').forEach(btn => {
+      const active = btn.dataset.quickCreateTab === targetTab;
+      btn.className = active
+        ? 'quick-create-tab py-2 px-2 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-2xs transition'
+        : 'quick-create-tab py-2 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+    });
+    document.querySelectorAll('.quick-create-pane').forEach(pane => {
+      pane.classList.toggle('hidden', pane.dataset.quickCreatePane !== targetTab);
+    });
+    setTimeout(() => {
+      if (targetTab === 'deck') document.getElementById('deck-title')?.focus();
+      else if (targetTab === 'folder') document.getElementById('quick-folder-title')?.focus();
+      else if (targetTab === 'class') document.getElementById('quick-class-name')?.focus();
+    }, 20);
+  };
+
+  document.querySelectorAll('.quick-create-tab').forEach(btn => {
+    btn.addEventListener('click', () => switchQuickCreateTab(btn.dataset.quickCreateTab));
+  });
+
+  const openQuickModal = (initialTab = 'deck') => {
     closeDrawer();
     quickModal.classList.remove('hidden');
-    document.getElementById('deck-title').focus();
+    switchQuickCreateTab(initialTab);
   };
   const closeQuickModal = () => quickModal.classList.add('hidden');
 
-  document.getElementById('open-quick-create-btn').addEventListener('click', openQuickModal);
-  document.getElementById('drawer-quick-create-btn').addEventListener('click', openQuickModal);
+  document.getElementById('open-quick-create-btn').addEventListener('click', () => openQuickModal('deck'));
+  document.getElementById('drawer-quick-create-btn').addEventListener('click', () => openQuickModal('deck'));
   document.getElementById('close-quick-create-btn').addEventListener('click', closeQuickModal);
-  document.getElementById('cancel-quick-create-btn').addEventListener('click', closeQuickModal);
+  document.querySelectorAll('.cancel-quick-create-btn').forEach(btn => {
+    btn.addEventListener('click', closeQuickModal);
+  });
 
+  // 1. 単語帳作成
+  document.getElementById('create-deck-btn').addEventListener('click', async () => {
+    const titleInput = document.getElementById('deck-title');
+    const textbookInput = document.getElementById('textbook-name');
+    const title = titleInput.value.trim();
+    const textbookName = textbookInput.value.trim();
+    if (!title) return alert('単語帳タイトルを入力してください');
+    if (!state.currentUser) return;
+    const { data: createdDeck, error } = await supabaseClient
+      .from('decks')
+      .insert([{ user_id: state.currentUser.id, title, textbook_name: textbookName || null }])
+      .select()
+      .single();
+    if (error || !createdDeck) {
+      alert(`作成エラー: ${error ? error.message : 'データの取得に失敗しました'}`);
+      return;
+    }
+    titleInput.value = '';
+    textbookInput.value = '';
+    closeQuickModal();
+    invalidateGlobalSearchCache();
+    await openDeck(createdDeck.id, null, false, 'add');
+  });
+
+  // 2. フォルダ作成（ライブラリ画面の既存フォームは維持しつつモーダルからも作成可能に）
+  document.getElementById('quick-create-folder-btn')?.addEventListener('click', async () => {
+    const titleEl = document.getElementById('quick-folder-title');
+    const descEl = document.getElementById('quick-folder-desc');
+    const title = titleEl.value.trim();
+    const desc = descEl.value.trim();
+    if (!title) return alert('フォルダ名を入力してください');
+    if (!state.currentUser) return;
+    const { data: created, error } = await supabaseClient
+      .from('folders')
+      .insert([{ user_id: state.currentUser.id, title, description: desc || null }])
+      .select()
+      .single();
+    if (error || !created) {
+      alert(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`);
+      return;
+    }
+    titleEl.value = '';
+    descEl.value = '';
+    closeQuickModal();
+    invalidateGlobalSearchCache();
+    await openFolderPage(created.id);
+  });
+
+  // 3. クラス作成（クラス画面の既存フォームは維持しつつモーダルからも作成可能に）
+  document.getElementById('quick-create-class-btn')?.addEventListener('click', async () => {
+    const nameEl = document.getElementById('quick-class-name');
+    const descEl = document.getElementById('quick-class-desc');
+    const name = nameEl.value.trim();
+    const desc = descEl.value.trim();
+    if (!name) return alert('クラス名を入力してください');
+    if (!state.currentUser) return;
+    const { data: created, error } = await supabaseClient
+      .from('classes')
+      .insert([{ name, description: desc || null, owner_id: state.currentUser.id }])
+      .select()
+      .single();
+    if (error || !created) {
+      alert(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`);
+      return;
+    }
+    await supabaseClient.from('class_members').insert([{ class_id: created.id, user_id: state.currentUser.id, role: 'owner' }]);
+    nameEl.value = '';
+    descEl.value = '';
+    closeQuickModal();
+    invalidateGlobalSearchCache();
+    await openClassPage(created.id);
+  });
+  
   document.getElementById('create-deck-btn').addEventListener('click', async () => {
     const titleInput = document.getElementById('deck-title');
     const textbookInput = document.getElementById('textbook-name');
