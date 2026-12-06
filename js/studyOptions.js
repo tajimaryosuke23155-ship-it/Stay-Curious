@@ -90,11 +90,119 @@ export function prepareCardsForStudy(cards, options = {}) {
   return result;
 }
 
+/**
+ * 学習開始前セットアップモーダル（すべて / ⭐ 星付き / 🔥 苦手 ＋ シャッフル / 表裏反転）
+ */
+export function openStudySetupModal({ allCards, weakCards = [], title = '学習オプション', onStart }) {
+  if (!allCards || allCards.length === 0) {
+    return alert('学習するカードがまだありません。');
+  }
+  let modal = document.getElementById('study-setup-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'study-setup-modal';
+    modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4';
+    document.body.appendChild(modal);
+  }
+
+  const totalCount = allCards.length;
+  const starredCards = allCards.filter(c => state.starredCardIds.has(c.id));
+  const starredCount = starredCards.length;
+  const weakCount = weakCards.length;
+
+  modal.innerHTML = `
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5 border border-slate-100">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+        <h3 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
+          <span>▶ ${escapeHtml(title)}</span>
+        </h3>
+        <button type="button" id="close-study-setup-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-2">1. 学習するカードを選択</label>
+          <div class="space-y-2">
+            <label class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/60 cursor-pointer transition">
+              <div class="flex items-center gap-2.5">
+                <input type="radio" name="study-setup-scope" value="all" checked class="text-indigo-600 focus:ring-indigo-500">
+                <span class="text-sm font-bold text-slate-800">📚 すべてのカード</span>
+              </div>
+              <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">${totalCount}枚</span>
+            </label>
+
+            <label class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/60 ${starredCount === 0 ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} transition">
+              <div class="flex items-center gap-2.5">
+                <input type="radio" name="study-setup-scope" value="starred" ${starredCount === 0 ? 'disabled' : ''} class="text-amber-500 focus:ring-amber-500">
+                <span class="text-sm font-bold text-slate-800">⭐ 星付きだけ</span>
+              </div>
+              <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">${starredCount}枚</span>
+            </label>
+
+            <label class="flex items-center justify-between p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/60 ${weakCount === 0 ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} transition">
+              <div class="flex items-center gap-2.5">
+                <input type="radio" name="study-setup-scope" value="weak" ${weakCount === 0 ? 'disabled' : ''} class="text-rose-500 focus:ring-rose-500">
+                <span class="text-sm font-bold text-slate-800">🔥 苦手だけ</span>
+              </div>
+              <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800">${weakCount}枚</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-100">
+          <label class="block text-xs font-bold text-slate-600 mb-2">2. 出題オプション（学習中も右上の⚙️から変更できます）</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
+              <input type="checkbox" id="setup-opt-shuffle" ${state.studyOptions.shuffle ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500">
+              <span class="text-xs font-bold text-slate-700">🔀 シャッフル</span>
+            </label>
+            <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
+              <input type="checkbox" id="setup-opt-reverse" ${state.studyOptions.reverse ? 'checked' : ''} class="rounded text-indigo-600 focus:ring-indigo-500">
+              <span class="text-xs font-bold text-slate-700">⇄ 表裏反転</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="cancel-study-setup-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
+        <button type="button" id="confirm-study-setup-btn" class="w-2/3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow transition">
+          学習スタート →
+        </button>
+      </div>
+    </div>
+  `;
+
+  modal.classList.remove('hidden');
+  const closeModal = () => modal.classList.add('hidden');
+  document.getElementById('close-study-setup-btn').onclick = closeModal;
+  document.getElementById('cancel-study-setup-btn').onclick = closeModal;
+
+  document.getElementById('confirm-study-setup-btn').onclick = () => {
+    const scope = modal.querySelector('input[name="study-setup-scope"]:checked').value;
+    const shuffle = document.getElementById('setup-opt-shuffle').checked;
+    const reverse = document.getElementById('setup-opt-reverse').checked;
+
+    state.studyOptions.shuffle = shuffle;
+    state.studyOptions.reverse = reverse;
+
+    let selectedCards = allCards;
+    if (scope === 'starred') selectedCards = starredCards;
+    else if (scope === 'weak') selectedCards = weakCards;
+
+    if (selectedCards.length === 0) {
+      return alert('対象のカードがありません。');
+    }
+
+    closeModal();
+    onStart({ scope, selectedCards, shuffle, reverse });
+  };
+}
+
 export function renderStudyResultScreen(containerEl, summary, callbacks) {
   const { totalCount, correctCount, wrongCards, modeLabel } = summary;
   const wrongCount = totalCount - correctCount;
   const accuracyPct = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
-
   let message = 'お疲れさまでした！';
   let badgeColor = 'bg-indigo-100 text-indigo-700';
   if (accuracyPct === 100) {
@@ -110,10 +218,9 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     message = 'まずは間違えた問題に星をつけて繰り返し覚えましょう 🌱';
     badgeColor = 'bg-rose-100 text-rose-700';
   }
-
   const wrongListHtml = wrongCards.length > 0
     ? `
-      <div class="text-left space-y-2.5 pt-4 border-t border-slate-100">
+      <div class="text-left space-y-2.5 pt-4 border-t border-slate-100 max-w-2xl mx-auto">
         <div class="flex flex-wrap justify-between items-center gap-2">
           <h4 class="text-sm font-bold text-slate-700">❌ 間違えた問題 (${wrongCards.length}問)</h4>
           <button type="button" id="result-star-all-wrong-btn" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-3 py-1 rounded-full transition">
@@ -143,18 +250,16 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       </div>
     `
     : `
-      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-800 font-semibold">
+      <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-800 font-semibold max-w-xl mx-auto">
         間違えた問題はありませんでした！この調子で次のセットも進めましょう。
       </div>
     `;
-
   containerEl.innerHTML = `
-    <div class="text-center space-y-6 py-2">
+    <div class="text-center space-y-6 py-4 my-auto">
       <div>
         <span class="text-xs font-bold px-3 py-1 rounded-full ${badgeColor}">${escapeHtml(modeLabel)} 完了</span>
         <h3 class="text-xl md:text-2xl font-extrabold text-slate-800 mt-2">${message}</h3>
       </div>
-
       <div class="flex flex-col md:flex-row items-center justify-center gap-6 md:gap-10 py-2">
         <div class="relative w-44 h-44 flex items-center justify-center">
           <div id="result-donut-chart"
@@ -167,7 +272,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
             <span class="text-xs font-semibold text-slate-500 mt-0.5">${correctCount} / ${totalCount} 問</span>
           </div>
         </div>
-
         <div class="grid grid-cols-2 md:grid-cols-1 gap-3 text-left min-w-[180px]">
           <div class="bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl flex items-center justify-between gap-4">
             <div class="flex items-center gap-2">
@@ -185,9 +289,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
           </div>
         </div>
       </div>
-
       ${wrongListHtml}
-
       <div class="flex flex-wrap justify-center gap-3 pt-2">
         ${wrongCards.length > 0 ? `
           <button type="button" id="result-retry-wrong-btn" class="bg-rose-500 hover:bg-rose-600 text-white font-bold px-5 py-3 rounded-xl shadow transition">
@@ -203,7 +305,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       </div>
     </div>
   `;
-
   requestAnimationFrame(() => {
     setTimeout(() => {
       const chartEl = document.getElementById('result-donut-chart');
@@ -216,7 +317,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       }
     }, 60);
   });
-
   const starAllBtn = document.getElementById('result-star-all-wrong-btn');
   if (starAllBtn && state.currentUser) {
     starAllBtn.addEventListener('click', async () => {
@@ -235,7 +335,6 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       starAllBtn.disabled = true;
     });
   }
-
   const retryWrongBtn = document.getElementById('result-retry-wrong-btn');
   if (retryWrongBtn && callbacks.onRetryWrong) {
     retryWrongBtn.addEventListener('click', callbacks.onRetryWrong);
