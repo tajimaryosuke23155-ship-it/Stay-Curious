@@ -12,6 +12,7 @@ import { AVATAR_EMOJIS, AVATAR_COLORS, getAvatarStyle } from './achievements.js'
 const INACTIVE_DAYS_LIMIT = 45;
 const PENDING_ROUTE_KEY = 'stay_curious_pending_route';
 const PENDING_SIGNUP_NAME_KEY = 'stay_curious_pending_signup_name';
+const PENDING_TERMS_AGREED_KEY = 'stay_curious_pending_terms_agreed';
 
 let otpFlowState = {
   mode: null, // 'signup' | 'recovery' | 'inactive_login'
@@ -27,7 +28,8 @@ let currentUserProfileData = {
   avatar_color: 'indigo',
   status_tag: '',
   bio: '',
-  daily_goal: 20
+  daily_goal: 20,
+  terms_agreed_at: null
 };
 
 export function getCurrentUserProfileData() {
@@ -161,9 +163,12 @@ function applyHeaderProfileUI(prof) {
 export async function loadCurrentUserProfile() {
   if (!state.currentUser) return null;
   let pendingSignupName = '';
+  let pendingTermsAgreed = '';
   try {
     pendingSignupName = sessionStorage.getItem(PENDING_SIGNUP_NAME_KEY) || '';
     if (pendingSignupName) sessionStorage.removeItem(PENDING_SIGNUP_NAME_KEY);
+    pendingTermsAgreed = sessionStorage.getItem(PENDING_TERMS_AGREED_KEY) || '';
+    if (pendingTermsAgreed) sessionStorage.removeItem(PENDING_TERMS_AGREED_KEY);
   } catch {}
 
   const metaName = state.currentUser.user_metadata?.full_name || state.currentUser.user_metadata?.display_name || '';
@@ -171,11 +176,12 @@ export async function loadCurrentUserProfile() {
 
   const { data } = await supabaseClient
     .from('profiles')
-    .select('display_name, avatar_emoji, avatar_color, status_tag, bio, daily_goal, last_verified_login_at')
+    .select('display_name, avatar_emoji, avatar_color, status_tag, bio, daily_goal, last_verified_login_at, terms_agreed_at')
     .eq('id', state.currentUser.id)
     .maybeSingle();
 
   if (data && data.display_name) {
+    const resolvedAgreedAt = pendingTermsAgreed || data.terms_agreed_at || null;
     currentUserProfileData = {
       display_name: pendingSignupName || data.display_name,
       avatar_emoji: data.avatar_emoji || '🦉',
@@ -183,10 +189,14 @@ export async function loadCurrentUserProfile() {
       status_tag: data.status_tag || '',
       bio: data.bio || '',
       daily_goal: Number(data.daily_goal) > 0 ? Number(data.daily_goal) : 20,
-      last_verified_login_at: data.last_verified_login_at || null
+      last_verified_login_at: data.last_verified_login_at || null,
+      terms_agreed_at: resolvedAgreedAt
     };
-    if (pendingSignupName) {
-      await supabaseClient.from('profiles').update({ display_name: pendingSignupName }).eq('id', state.currentUser.id);
+    const updates = {};
+    if (pendingSignupName) updates.display_name = pendingSignupName;
+    if (pendingTermsAgreed && !data.terms_agreed_at) updates.terms_agreed_at = pendingTermsAgreed;
+    if (Object.keys(updates).length > 0) {
+      await supabaseClient.from('profiles').update(updates).eq('id', state.currentUser.id);
     }
   } else {
     const nowIso = new Date().toISOString();
@@ -197,7 +207,8 @@ export async function loadCurrentUserProfile() {
       status_tag: '',
       bio: '',
       daily_goal: 20,
-      last_verified_login_at: nowIso
+      last_verified_login_at: nowIso,
+      terms_agreed_at: pendingTermsAgreed || null
     };
     await supabaseClient.from('profiles').upsert([{
       id: state.currentUser.id,
@@ -365,17 +376,19 @@ export function initAuthEvents() {
     }
   });
 
-  // 3. 新規登録（ユーザー名・メール・パスワード2回 → 8桁OTP画面へ）
+  // 3. 新規登録（ユーザー名・メール・パスワード2回・利用規約同意 → 8桁OTP画面へ）
   document.getElementById('auth-signup-form')?.addEventListener('submit', async () => {
     const username = document.getElementById('signup-username').value.trim();
     const email = document.getElementById('signup-email').value.trim();
     const pw1 = document.getElementById('signup-password').value;
     const pw2 = document.getElementById('signup-password-confirm').value;
+    const agreed = document.getElementById('signup-agree-terms')?.checked;
 
     if (!username) return showAuthFeedback('ユーザー名を入力してください。');
     if (!email) return showAuthFeedback('メールアドレスを入力してください。');
     if (pw1.length < 6) return showAuthFeedback('パスワードは6文字以上で入力してください。');
     if (pw1 !== pw2) return showAuthFeedback('確認用パスワードが一致していません。もう一度ご確認ください。');
+    if (!agreed) return showAuthFeedback('利用規約およびプライバシーポリシーに同意のうえ、チェックを入れてください。');
 
     capturePendingDeepLinkIfNeeded();
     const btn = document.getElementById('signup-submit-btn');
@@ -405,6 +418,7 @@ export function initAuthEvents() {
 
     try {
       sessionStorage.setItem(PENDING_SIGNUP_NAME_KEY, username);
+      sessionStorage.setItem(PENDING_TERMS_AGREED_KEY, new Date().toISOString());
     } catch {}
 
     otpFlowState = { mode: 'signup', email, pendingUsername: username };
@@ -539,6 +553,34 @@ export function initAuthEvents() {
     otpFlowState = { mode: null, email: '', pendingUsername: '' };
     await supabaseClient.auth.signOut();
     updateUrlParams({}, true);
+  });
+
+  // 初回利用規約・プライバシーポリシー同意モーダルの制御
+  const modalAgreeCheckbox = document.getElementById('modal-agree-terms-checkbox');
+  const acceptTermsBtn = document.getElementById('accept-terms-btn');
+  modalAgreeCheckbox?.addEventListener('change', () => {
+    if (acceptTermsBtn) acceptTermsBtn.disabled = !modalAgreeCheckbox.checked;
+  });
+
+  acceptTermsBtn?.addEventListener('click', async () => {
+    if (!state.currentUser || !modalAgreeCheckbox?.checked) return;
+    acceptTermsBtn.disabled = true;
+    acceptTermsBtn.textContent = '保存中...';
+
+    const nowIso = new Date().toISOString();
+    await supabaseClient.from('profiles').update({ terms_agreed_at: nowIso }).eq('id', state.currentUser.id);
+    currentUserProfileData.terms_agreed_at = nowIso;
+
+    document.getElementById('terms-consent-modal')?.classList.add('hidden');
+    acceptTermsBtn.textContent = '同意してはじめる';
+    await touchVerifiedLoginTimestamp();
+    document.getElementById('user-status')?.classList.remove('hidden');
+    await handleInitialRouting();
+  });
+
+  document.getElementById('decline-terms-btn')?.addEventListener('click', async () => {
+    document.getElementById('terms-consent-modal')?.classList.add('hidden');
+    await supabaseClient.auth.signOut();
   });
 
   // ヘッダー＆ドロワーの「マイプロフィール」導線
@@ -850,6 +892,16 @@ export function initAuthSession() {
       isGateChecking = true;
       try {
         const prof = await loadCurrentUserProfile();
+
+        // 利用規約・プライバシーポリシー未同意の場合は同意モーダルを表示
+        if (!prof?.terms_agreed_at) {
+          const cb = document.getElementById('modal-agree-terms-checkbox');
+          const btn = document.getElementById('accept-terms-btn');
+          if (cb) cb.checked = false;
+          if (btn) btn.disabled = true;
+          document.getElementById('terms-consent-modal')?.classList.remove('hidden');
+          return;
+        }
 
         // 45日以上ログインがなかった場合は追加で8桁OTP本人確認を要求
         if (event === 'SIGNED_IN' && prof?.last_verified_login_at && otpFlowState.mode !== 'signup') {
