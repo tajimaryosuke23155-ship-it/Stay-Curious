@@ -537,31 +537,22 @@
             </div>
           </div>
 
-          <!-- 12週間（84日間）学習ヒートマップ -->
-          <div class="pt-3 border-t border-slate-100 space-y-2.5">
+          <!-- 月別学習カレンダー（直近3ヶ月分） -->
+          <div class="pt-4 border-t border-slate-100 space-y-3">
             <div class="flex flex-wrap justify-between items-center gap-2">
-              <p class="text-xs font-extrabold text-slate-700">🟩 過去12週間の学習カレンダー</p>
-              <div class="flex items-center gap-1 text-[10px] text-slate-400 font-semibold">
-                <span>少</span>
-                <span class="w-3 h-3 rounded-xs bg-slate-100 border border-slate-200"></span>
-                <span class="w-3 h-3 rounded-xs bg-emerald-200"></span>
-                <span class="w-3 h-3 rounded-xs bg-emerald-400"></span>
-                <span class="w-3 h-3 rounded-xs bg-emerald-600"></span>
-                <span>多</span>
+              <p class="text-xs font-extrabold text-slate-700">📅 月別学習カレンダー（直近3ヶ月）</p>
+              <div class="flex items-center gap-1.5 text-[10px] text-slate-500 font-semibold">
+                <span>0問</span>
+                <span class="w-3.5 h-3.5 rounded bg-slate-50 border border-slate-200"></span>
+                <span>1〜9</span>
+                <span class="w-3.5 h-3.5 rounded bg-emerald-100 border border-emerald-300"></span>
+                <span>10〜24</span>
+                <span class="w-3.5 h-3.5 rounded bg-emerald-300 border border-emerald-400"></span>
+                <span>25+</span>
+                <span class="w-3.5 h-3.5 rounded bg-emerald-600 border border-emerald-700"></span>
               </div>
             </div>
-            <div class="max-w-md space-y-1">
-              <div id="activity-heatmap-months" class="grid grid-cols-12 gap-1 pl-6 text-[10px] font-bold text-slate-400"></div>
-              <div class="flex items-stretch gap-1.5">
-                <div class="grid grid-rows-7 gap-1 text-[10px] font-bold text-slate-400 text-right pr-1 select-none">
-                  <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
-                </div>
-                <div id="activity-heatmap-grid" class="flex-1 grid grid-cols-12 gap-1"></div>
-              </div>
-            </div>
-            <p id="activity-heatmap-detail" class="text-[11px] font-bold text-slate-500">
-              💡 マスをクリック（またはカーソルを合わせる）すると日付と解答数が表示されます
-            </p>
+            <div id="monthly-activity-calendars" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
           </div>
 
         <!-- 2. 🏅 段階式・実績バッジ（5カテゴリー × 4段階） -->
