@@ -9,7 +9,8 @@ export const state = {
   starredCardIds: new Set(),
   studyOptions: {
     shuffle: false,
-    reverse: false
+    reverse: false,
+    threeWayPair: 'ab' // 'ab' | 'ac' | 'bc'
   },
   studyContext: 'deck', // 'deck' または 'folder'
   studyActivityType: 'study', // 'study' または 'test'
