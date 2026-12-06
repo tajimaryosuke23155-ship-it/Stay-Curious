@@ -22,6 +22,9 @@ export function extractCardPlainText(card) {
   if (card.card_type === 'basic') {
     return `${stripHtml(c.front)} / ${stripHtml(c.back)}`;
   }
+  if (card.card_type === 'three_way') {
+    return `${stripHtml(c.a)} / ${stripHtml(c.b)} / ${stripHtml(c.c)}`;
+  }
   if (card.card_type === 'order') {
     return `${stripHtml(c.prompt)} (${(c.items || []).join(' → ')})`;
   }
