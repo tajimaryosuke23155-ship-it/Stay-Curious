@@ -269,32 +269,172 @@
   </div>
 
   <main class="max-w-5xl mx-auto px-4 py-6">
-    <!-- 1. 認証画面（未ログイン時） -->
-    <section id="auth-section" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-200/80 max-w-md mx-auto mt-12">
+    <!-- 1. 認証画面（未ログイン時・多機能認証フロー） -->
+    <section id="auth-section" class="bg-white p-7 md:p-8 rounded-2xl shadow-sm border border-slate-200/80 max-w-md mx-auto mt-10">
       <div class="text-center mb-6">
         <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-2xl mx-auto mb-3 shadow-sm">🦉</div>
-        <h2 class="text-xl font-extrabold text-slate-900">Stay Curious! にログイン</h2>
-        <p class="text-xs text-slate-500 mt-1">すべての学習機能を完全無料で利用できます</p>
+        <h2 id="auth-heading" class="text-xl font-extrabold text-slate-900">Stay Curious! にログイン</h2>
+        <p id="auth-subheading" class="text-xs text-slate-500 mt-1">すべての学習機能を完全無料で利用できます</p>
       </div>
-      <p id="share-login-notice" class="hidden text-xs bg-indigo-50 text-indigo-700 p-3 rounded-xl mb-4 text-center font-medium">
+
+      <p id="share-login-notice" class="hidden text-xs bg-indigo-50 text-indigo-700 p-3 rounded-xl mb-4 text-center font-medium border border-indigo-100">
         共有リンク・クラス招待を開くには、ログインまたは新規登録を行ってください。
       </p>
-      <form id="auth-form" class="space-y-4" onsubmit="return false;">
-        <div>
-          <label for="auth-email" class="block text-xs font-bold text-slate-600 mb-1">メールアドレス</label>
-          <input type="email" id="auth-email" autocomplete="email" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="example@email.com">
+
+      <div id="auth-feedback-banner" class="hidden text-xs p-3 rounded-xl mb-4 font-semibold"></div>
+
+      <!-- [画面A] ログイン画面 -->
+      <div id="auth-view-login" class="space-y-4">
+        <button id="google-login-btn" type="button"
+          class="w-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 py-2.5 px-4 rounded-xl text-sm font-bold shadow-2xs transition flex items-center justify-center gap-2.5">
+          <svg class="w-4 h-4" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <span>Googleアカウントでログイン</span>
+        </button>
+
+        <div class="relative flex py-1 items-center">
+          <div class="grow border-t border-slate-200"></div>
+          <span class="shrink mx-3 text-[11px] font-bold text-slate-400">またはメールアドレスで</span>
+          <div class="grow border-t border-slate-200"></div>
         </div>
-        <div>
-          <label for="auth-password" class="block text-xs font-bold text-slate-600 mb-1">パスワード</label>
-          <input type="password" id="auth-password" autocomplete="current-password" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="••••••••">
+
+        <form id="auth-login-form" class="space-y-3.5" onsubmit="return false;">
+          <div>
+            <label for="auth-email" class="block text-xs font-bold text-slate-600 mb-1">メールアドレス</label>
+            <input type="email" id="auth-email" autocomplete="email" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="example@email.com">
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label for="auth-password" class="block text-xs font-bold text-slate-600">パスワード</label>
+              <button type="button" id="goto-forgot-btn" class="text-[11px] font-bold text-indigo-600 hover:underline">パスワードをお忘れですか？</button>
+            </div>
+            <div class="relative">
+              <input type="password" id="auth-password" autocomplete="current-password" class="w-full border border-slate-300 rounded-xl p-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="••••••••">
+              <button type="button" data-toggle-pw="auth-password" class="pw-toggle-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1">👁️</button>
+            </div>
+          </div>
+          <button id="login-btn" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold shadow-xs transition">
+            ログイン
+          </button>
+        </form>
+
+        <div class="pt-3 border-t border-slate-100 text-center">
+          <p class="text-xs text-slate-500 mb-2">アカウントをお持ちでない方</p>
+          <button id="goto-signup-btn" type="button" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-2.5 rounded-xl text-xs font-extrabold transition">
+            新規登録の方はこちら →
+          </button>
         </div>
-        <div class="flex gap-2 pt-2">
-          <button id="login-btn" type="button" class="w-1/2 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold transition">ログイン</button>
-          <button id="signup-btn" type="button" class="w-1/2 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl text-sm font-bold transition">新規登録</button>
+      </div>
+
+      <!-- [画面B] 新規登録画面 -->
+      <div id="auth-view-signup" class="hidden space-y-3.5">
+        <form id="auth-signup-form" class="space-y-3.5" onsubmit="return false;">
+          <div>
+            <label for="signup-username" class="block text-xs font-bold text-slate-600 mb-1">ユーザー名（表示名） *</label>
+            <input type="text" id="signup-username" maxlength="30" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="例: たくみ">
+          </div>
+          <div>
+            <label for="signup-email" class="block text-xs font-bold text-slate-600 mb-1">メールアドレス *</label>
+            <input type="email" id="signup-email" autocomplete="email" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="example@email.com">
+          </div>
+          <div>
+            <label for="signup-password" class="block text-xs font-bold text-slate-600 mb-1">パスワード（6文字以上） *</label>
+            <div class="relative">
+              <input type="password" id="signup-password" autocomplete="new-password" class="w-full border border-slate-300 rounded-xl p-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="6文字以上の英数字">
+              <button type="button" data-toggle-pw="signup-password" class="pw-toggle-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1">👁️</button>
+            </div>
+          </div>
+          <div>
+            <label for="signup-password-confirm" class="block text-xs font-bold text-slate-600 mb-1">パスワード（確認のため再入力） *</label>
+            <div class="relative">
+              <input type="password" id="signup-password-confirm" autocomplete="new-password" class="w-full border border-slate-300 rounded-xl p-2.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="もう一度同じパスワードを入力">
+              <button type="button" data-toggle-pw="signup-password-confirm" class="pw-toggle-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold px-1">👁️</button>
+            </div>
+          </div>
+          <button id="signup-submit-btn" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold shadow-xs transition">
+            確認コードを送信して登録する
+          </button>
+        </form>
+
+        <div class="pt-3 border-t border-slate-100 text-center">
+          <button type="button" class="back-to-login-btn text-xs font-bold text-slate-500 hover:text-indigo-600 transition">
+            ← ログイン画面に戻る
+          </button>
         </div>
-      </form>
+      </div>
+
+      <!-- [画面C] 6桁ワンタイムパスコード（OTP）入力画面（新規登録・久しぶりログイン・PW再設定共通） -->
+      <div id="auth-view-otp" class="hidden space-y-4">
+        <div class="bg-indigo-50/80 border border-indigo-100 rounded-xl p-3.5 text-xs text-slate-700 space-y-1">
+          <p id="otp-purpose-text" class="font-bold text-indigo-900">本人確認のため6桁のコードを入力してください</p>
+          <p>送信先: <strong id="otp-target-email" class="text-slate-900"></strong></p>
+        </div>
+
+        <form id="auth-otp-form" class="space-y-4" onsubmit="return false;">
+          <div>
+            <label for="otp-code-input" class="block text-xs font-bold text-slate-600 mb-1.5 text-center">メールに届いた6桁のワンタイムパスコード</label>
+            <input type="text" id="otp-code-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code"
+              class="w-full border-2 border-indigo-300 focus:border-indigo-600 rounded-xl p-3 text-center text-2xl font-mono font-extrabold tracking-[0.5em] focus:outline-none"
+              placeholder="000000">
+          </div>
+          <button id="verify-otp-btn" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold shadow-xs transition">
+            認証して進む
+          </button>
+        </form>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+          <button type="button" id="resend-otp-btn" class="font-bold text-indigo-600 hover:underline">🔄 コードを再送信する</button>
+          <button type="button" id="cancel-otp-btn" class="font-bold text-slate-400 hover:text-slate-600">キャンセルして戻る</button>
+        </div>
+      </div>
+
+      <!-- [画面D] パスワードを忘れた場合（メール送信 → 新パスワード設定） -->
+      <div id="auth-view-forgot" class="hidden space-y-4">
+        <form id="auth-forgot-form" class="space-y-3.5" onsubmit="return false;">
+          <p class="text-xs text-slate-600 leading-relaxed">
+            登録済みのメールアドレスを入力してください。パスワード再設定用の<strong>6桁の認証コード</strong>を送信します。
+          </p>
+          <div>
+            <label for="forgot-email" class="block text-xs font-bold text-slate-600 mb-1">メールアドレス</label>
+            <input type="email" id="forgot-email" autocomplete="email" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="example@email.com">
+          </div>
+          <button id="send-reset-otp-btn" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold shadow-xs transition">
+            再設定コードを送信する
+          </button>
+        </form>
+        <div class="pt-2 border-t border-slate-100 text-center">
+          <button type="button" class="back-to-login-btn text-xs font-bold text-slate-500 hover:text-indigo-600 transition">
+            ← ログイン画面に戻る
+          </button>
+        </div>
+      </div>
+
+      <!-- [画面E] 新しいパスワード設定画面（PW再設定OTP認証後に表示） -->
+      <div id="auth-view-reset-pw" class="hidden space-y-4">
+        <form id="auth-reset-pw-form" class="space-y-3.5" onsubmit="return false;">
+          <p class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl font-bold">
+            ✓ 本人確認が完了しました。新しいパスワードを設定してください。
+          </p>
+          <div>
+            <label for="reset-new-password" class="block text-xs font-bold text-slate-600 mb-1">新しいパスワード（6文字以上）</label>
+            <input type="password" id="reset-new-password" autocomplete="new-password" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="6文字以上の新しいパスワード">
+          </div>
+          <div>
+            <label for="reset-new-password-confirm" class="block text-xs font-bold text-slate-600 mb-1">新しいパスワード（確認用）</label>
+            <input type="password" id="reset-new-password-confirm" autocomplete="new-password" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="もう一度入力">
+          </div>
+          <button id="save-new-password-btn" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-bold shadow-xs transition">
+            新しいパスワードを保存してログイン
+          </button>
+        </form>
+      </div>
     </section>
 
+    
     <!-- 2. ダッシュボード（ホーム / ライブラリ / クラス / みんなの単語帳 / 学習レポート 統合ビュー） -->
     <section id="dashboard-section" class="hidden space-y-8">
       <!-- [サブビュー A] 🏠 ホーム -->
