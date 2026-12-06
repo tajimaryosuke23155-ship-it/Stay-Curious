@@ -198,76 +198,155 @@
     </div>
   </div>
 
-  <!-- 👤 リッチ・プロフィール編集モーダル -->
-  <div id="profile-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-5 border border-slate-100 my-8">
-      <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-extrabold text-slate-800">👤 プロフィール＆目標設定</h3>
-        <button type="button" id="close-profile-modal-btn" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
-      </div>
+  <!-- リッチ・プロフィール＆アカウント管理モーダル -->
+<div id="profile-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
+    <!-- ヘッダー -->
+    <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+      <h3 class="text-base font-extrabold text-slate-900">マイプロフィール・アカウント設定</h3>
+      <button type="button" id="close-profile-modal-btn" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2">✕</button>
+    </div>
 
-      <!-- リアルタイムプレビュー -->
-      <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 flex items-center gap-3.5">
-        <div id="prof-preview-avatar" class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-3xl shrink-0 shadow-2xs">🦉</div>
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <p id="prof-preview-name" class="text-base font-extrabold text-slate-900 truncate">ユーザー名</p>
-            <span id="prof-preview-tag" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700"></span>
-          </div>
-          <p id="prof-preview-bio" class="text-xs text-slate-500 mt-1 line-clamp-2">自己紹介文がここに表示されます</p>
-        </div>
-      </div>
+    <!-- タブ切替 -->
+    <div class="px-6 pt-3 border-b border-slate-100 flex gap-2 bg-slate-50/70 shrink-0">
+      <button type="button" id="prof-tab-profile" class="px-4 py-2 text-xs font-extrabold rounded-t-xl border-b-2 border-indigo-600 text-indigo-700 bg-white">
+        🦉 プロフィール編集
+      </button>
+      <button type="button" id="prof-tab-account" class="px-4 py-2 text-xs font-bold rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+        🔐 アカウント・セキュリティ
+      </button>
+    </div>
 
-      <form id="profile-edit-form" class="space-y-4" onsubmit="return false;">
-        <!-- アバター絵文字選択 -->
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">アイコン絵文字</label>
-          <div id="prof-emoji-picker" class="grid grid-cols-8 gap-1.5"></div>
-        </div>
-
-        <!-- テーマカラー選択 -->
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">アイコン背景カラー</label>
-          <div id="prof-color-picker" class="flex flex-wrap gap-2"></div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">ユーザー名 *</label>
-            <input type="text" id="prof-input-name" maxlength="30" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">肩書き・目標タグ（任意）</label>
-            <input type="text" id="prof-input-tag" maxlength="30" placeholder="例: 高2 / 英検準1級合格" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    <!-- 本体（スクロール領域） -->
+    <div class="p-6 overflow-y-auto space-y-5 flex-1">
+      <!-- [タブ1] プロフィール編集 -->
+      <div id="prof-panel-profile" class="space-y-4">
+        <!-- プレビュー -->
+        <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-center gap-3.5">
+          <div id="prof-preview-avatar" class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-3xl shrink-0">🦉</div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <p id="prof-preview-name" class="text-sm font-extrabold text-slate-900 truncate">ユーザー名</p>
+              <span id="prof-preview-tag" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700"></span>
+            </div>
+            <p id="prof-preview-bio" class="text-xs text-slate-500 mt-1 line-clamp-2">自己紹介文がここに表示されます</p>
           </div>
         </div>
 
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">自己紹介・得意科目（任意）</label>
-          <textarea id="prof-input-bio" rows="2" maxlength="160" placeholder="例: 主に日本史と英単語のセットを作成しています！" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">アバター絵文字</label>
+          <div id="prof-emoji-picker" class="flex flex-wrap gap-1.5"></div>
         </div>
 
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">🎯 1日の目標問題数</label>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">テーマカラー</label>
+          <div id="prof-color-picker" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div>
+          <label for="prof-input-name" class="block text-xs font-bold text-slate-600 mb-1">ユーザー名（表示名） *</label>
+          <input type="text" id="prof-input-name" maxlength="30" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div>
+          <label for="prof-input-tag" class="block text-xs font-bold text-slate-600 mb-1">学習目標・肩書きタグ（任意）</label>
+          <input type="text" id="prof-input-tag" maxlength="20" placeholder="例: 英検準1級挑戦中 / 医学部志望" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+
+        <div>
+          <label for="prof-input-bio" class="block text-xs font-bold text-slate-600 mb-1">自己紹介（任意）</label>
+          <textarea id="prof-input-bio" rows="2" maxlength="160" placeholder="学習中の科目や意気込みなど" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div>
+          <label for="prof-input-goal" class="block text-xs font-bold text-slate-600 mb-1">1日の学習目標カード数</label>
           <div class="flex items-center gap-2">
-            <input type="number" id="prof-input-goal" min="1" max="500" value="20" class="w-28 border border-slate-300 rounded-xl p-2 text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500">
-            <span class="text-xs font-bold text-slate-600">問 / 日</span>
+            <input type="number" id="prof-input-goal" min="1" max="500" value="20" class="w-24 border border-slate-300 rounded-xl p-2 text-sm font-bold text-center">
+            <span class="text-xs text-slate-500 font-bold">枚 / 日</span>
             <div class="flex gap-1 ml-auto">
-              <button type="button" data-goal-preset="10" class="prof-goal-preset text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-600">10問</button>
-              <button type="button" data-goal-preset="20" class="prof-goal-preset text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-600">20問</button>
-              <button type="button" data-goal-preset="50" class="prof-goal-preset text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-600">50問</button>
+              <button type="button" data-goal-preset="10" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">10枚</button>
+              <button type="button" data-goal-preset="20" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">20枚</button>
+              <button type="button" data-goal-preset="50" class="prof-goal-preset px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">50枚</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- [タブ2] アカウント・セキュリティ設定 -->
+      <div id="prof-panel-account" class="hidden space-y-5">
+        <div id="account-feedback-banner" class="hidden text-xs p-3 rounded-xl font-semibold"></div>
+
+        <!-- 1. Googleアカウント連携 -->
+        <div class="border border-slate-200 rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-extrabold text-slate-900">Googleアカウント連携</h4>
+              <p id="google-link-status-text" class="text-[11px] text-slate-500 mt-0.5">連携状況を確認中...</p>
+            </div>
+            <button type="button" id="toggle-google-link-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition shrink-0">
+              Googleと連携する
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. メールアドレス変更 -->
+        <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div>
+            <h4 class="text-xs font-extrabold text-slate-900">メールアドレスの変更</h4>
+            <p class="text-[11px] text-slate-500 mt-0.5">現在: <strong id="account-current-email" class="text-slate-800">-</strong></p>
+          </div>
+          <div class="flex gap-2">
+            <input type="email" id="account-new-email" placeholder="新しいメールアドレス" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <button type="button" id="send-email-change-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 transition">
+              確認コード送信
+            </button>
+          </div>
+          <!-- 8桁OTP確認エリア（送信後に表示） -->
+          <div id="email-change-otp-box" class="hidden bg-indigo-50 border border-indigo-100 rounded-xl p-3 space-y-2">
+            <p class="text-[11px] font-bold text-indigo-900">新しいメールアドレスに届いた8桁コードを入力してください</p>
+            <div class="flex gap-2">
+              <input type="text" id="email-change-otp-input" inputmode="numeric" maxlength="8" placeholder="00000000" class="flex-1 border border-indigo-300 rounded-xl px-3 py-1.5 text-center font-mono text-sm font-extrabold tracking-widest bg-white">
+              <button type="button" id="verify-email-change-btn" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0">
+                変更確定
+              </button>
             </div>
           </div>
         </div>
 
-        <div class="flex gap-2 pt-2 border-t border-slate-100">
-          <button type="button" id="cancel-profile-modal-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
-          <button type="button" id="save-profile-modal-btn" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl shadow transition">変更を保存する</button>
+        <!-- 3. パスワード変更 -->
+        <div class="border border-slate-200 rounded-2xl p-4 space-y-2.5">
+          <h4 class="text-xs font-extrabold text-slate-900">パスワードの変更</h4>
+          <p class="text-[11px] text-slate-500">Googleログインのみの方も、ここからパスワードを設定すればメールでもログインできます。</p>
+          <input type="password" id="account-new-pw1" autocomplete="new-password" placeholder="新しいパスワード（6文字以上）" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <input type="password" id="account-new-pw2" autocomplete="new-password" placeholder="新しいパスワード（確認のため再入力）" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <button type="button" id="update-account-pw-btn" class="w-full py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white transition">
+            パスワードを更新する
+          </button>
         </div>
-      </form>
+
+        <!-- 4. アカウントの完全削除（退会） -->
+        <div class="border border-rose-200 bg-rose-50/50 rounded-2xl p-4 space-y-2.5">
+          <h4 class="text-xs font-extrabold text-rose-800">アカウントの完全削除（退会）</h4>
+          <p class="text-[11px] text-rose-700 leading-relaxed">
+            作成した単語帳・カード・学習履歴・フォルダ・クラス参加情報がすべて完全に削除され、元に戻せません。
+          </p>
+          <div class="flex gap-2 pt-1">
+            <input type="text" id="delete-account-confirm-input" placeholder="確認のため「削除する」と入力" class="flex-1 border border-rose-300 bg-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500">
+            <button type="button" id="delete-account-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shrink-0 transition">
+              完全に削除
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- フッター（プロフィールタブ用保存ボタン） -->
+    <div id="prof-modal-footer" class="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2 shrink-0">
+      <button type="button" id="cancel-profile-modal-btn" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/70 transition">キャンセル</button>
+      <button type="button" id="save-profile-modal-btn" class="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">変更を保存</button>
     </div>
   </div>
-
+</div>
   <main class="max-w-5xl mx-auto px-4 py-6">
     <!-- 1. 認証画面（未ログイン時・多機能認証フロー） -->
     <section id="auth-section" class="bg-white p-7 md:p-8 rounded-2xl shadow-sm border border-slate-200/80 max-w-md mx-auto mt-10">
