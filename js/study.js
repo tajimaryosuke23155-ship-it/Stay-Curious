@@ -4,7 +4,7 @@ import { state } from './state.js';
 import { updateUrlParams, showView } from './router.js';
 import { loadCardsAndStats } from './deckDetail.js';
 import { loadFolderDecksAndSelector } from './folders.js';
-import { prepareCardsForStudy, renderStudyResultScreen, openStudySetupModal } from './studyOptions.js';
+import { prepareCardsForStudy, renderStudyResultScreen, openStudySetupModal, getThreeWayLabels } from './studyOptions.js';
 import { mountInteractiveFlashcard, cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 import { renderCardImageHtml } from './imageUpload.js';
@@ -65,6 +65,31 @@ export function syncLiveStudySettingsUI() {
       btn.className = 'live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-center transition';
     }
   });
+
+  // 3面カードの出題組み合わせボタン同期
+  const threeWayGroup = document.getElementById('live-three-way-group');
+  const hasThreeWay = pools.all.some(c => c.card_type === 'three_way');
+  if (threeWayGroup) {
+    threeWayGroup.classList.toggle('hidden', !hasThreeWay);
+    if (hasThreeWay) {
+      const labels = getThreeWayLabels(pools.all);
+      const currentPair = state.studyOptions.threeWayPair || 'ab';
+      const pairTextMap = {
+        ab: `${labels.a}→${labels.b}`,
+        ac: `${labels.a}→${labels.c}`,
+        bc: `${labels.b}→${labels.c}`
+      };
+      document.querySelectorAll('.live-pair-btn').forEach(btn => {
+        const pair = btn.dataset.livePair;
+        btn.textContent = pairTextMap[pair] || pair;
+        btn.title = pairTextMap[pair] || pair;
+        const active = pair === currentPair;
+        btn.className = active
+          ? 'live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-extrabold border-2 border-teal-600 bg-teal-50 text-teal-800 text-center truncate transition'
+          : 'live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-center truncate transition';
+      });
+    }
+  }
 }
 
 export function startQuizSession(cardsList, config = {}) {
@@ -197,11 +222,15 @@ export function renderCurrentQuestion() {
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
+  const threeWayBadge = card._threeWayMeta
+    ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
+    : '';
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         ${metaBadge}
-        ${card._isReversed ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-600">⇄ 表裏反転</span>' : ''}
+        ${threeWayBadge}
+        ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-600">⇄ 表裏反転</span>' : ''}
       </div>
       ${renderCardStarButton(card.id)}
     </div>
@@ -209,6 +238,19 @@ export function renderCurrentQuestion() {
 
   if (card.card_type === 'basic') {
     const canUndo = state.studyHistory && state.studyHistory.length > 0;
+    const tw = card._threeWayMeta;
+    const frontTag = tw ? escapeHtml(tw.questionLabel) : 'QUESTION';
+    const backTag = tw ? escapeHtml(tw.answerLabel) : 'ANSWER';
+    const extraBackHtml = tw && (tw.extraHtml || tw.extraImage)
+      ? `
+        <div class="mt-5 pt-4 border-t border-slate-200/80 max-w-2xl w-full text-center">
+          <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 mb-1">📌 ${escapeHtml(tw.extraLabel)}</span>
+          ${renderCardImageHtml(tw.extraImage, 'max-h-28')}
+          <div class="text-sm md:text-base text-slate-600 whitespace-pre-wrap ${fontClass}">${sanitizeRichHtml(tw.extraHtml)}</div>
+        </div>
+      `
+      : '';
+
     container.innerHTML = `
       <div class="flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -253,14 +295,15 @@ export function renderCurrentQuestion() {
     const mountEl = document.getElementById('flashcard-gesture-mount');
     const gestureCtrl = mountInteractiveFlashcard(mountEl, {
       frontHtml: `
-        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3">QUESTION</span>
+        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3">${frontTag}</span>
         ${renderCardImageHtml(card.content.frontImage, 'max-h-56')}
         <div class="text-3xl md:text-5xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug max-w-4xl ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
       `,
       backHtml: `
-        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3">ANSWER</span>
+        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3">${backTag}</span>
         ${renderCardImageHtml(card.content.backImage, 'max-h-56')}
         <div class="text-2xl md:text-4xl font-bold text-slate-800 text-center whitespace-pre-wrap leading-snug max-w-4xl ${fontClass}">${sanitizeRichHtml(card.content.back)}</div>
+        ${extraBackHtml}
       `,
       onKnow: handleKnow,
       onDontKnow: handleDontKnow,
@@ -446,9 +489,6 @@ export function renderCurrentQuestion() {
   }
 }
 
-/**
- * 学習中に右上の「⚙️ 設定」から対象（すべて / 星付き / 苦手）やシャッフル・表裏反転を変更したときの再構築処理
- */
 function handleLiveStudyOptionChange(newScope = state.studyScope) {
   if (state.studyActivityType === 'test') {
     applyLiveTestSettings(newScope);
@@ -505,7 +545,6 @@ export async function exitStudyToOrigin() {
 }
 
 export function initStudyEvents() {
-  // 単語帳詳細「▶ 全問学習」ボタン → 開始前オプションモーダルを開く
   document.getElementById('start-study-btn')?.addEventListener('click', () => {
     openStudySetupModal({
       allCards: state.currentCards,
@@ -522,7 +561,6 @@ export function initStudyEvents() {
     });
   });
 
-  // 学習画面右上「⚙️ 設定」ポップオーバー開閉
   const settingsBtn = document.getElementById('study-settings-toggle-btn');
   const popover = document.getElementById('study-settings-popover');
   const closePopoverBtn = document.getElementById('close-study-settings-btn');
@@ -554,7 +592,6 @@ export function initStudyEvents() {
     });
   }
 
-  // 学習中の「すべて / ⭐ 星付き / 🔥 苦手」切替
   document.querySelectorAll('.live-scope-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const nextScope = btn.dataset.liveScope;
@@ -563,13 +600,20 @@ export function initStudyEvents() {
     });
   });
 
-  // 学習中の「🔀 シャッフル」切替
+  document.querySelectorAll('.live-pair-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextPair = btn.dataset.livePair;
+      if (!nextPair) return;
+      state.studyOptions.threeWayPair = nextPair;
+      handleLiveStudyOptionChange(state.studyScope);
+    });
+  });
+
   document.getElementById('live-opt-shuffle')?.addEventListener('change', (e) => {
     state.studyOptions.shuffle = e.target.checked;
     handleLiveStudyOptionChange(state.studyScope);
   });
 
-  // 学習中の「⇄ 表裏反転」切替
   document.getElementById('live-opt-reverse')?.addEventListener('change', (e) => {
     state.studyOptions.reverse = e.target.checked;
     handleLiveStudyOptionChange(state.studyScope);
