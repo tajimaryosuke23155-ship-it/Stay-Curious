@@ -483,70 +483,76 @@ export async function loadLearningStats() {
     homeBadgeEl.className = badgeCls;
   }
 
-  // 🟩 過去12週間（84日間）ヒートマップ描画（曜日揃え＋月ラベル＋クリック詳細）
-  const heatmapEl = document.getElementById('activity-heatmap-grid');
-  const monthsEl = document.getElementById('activity-heatmap-months');
-  const detailEl = document.getElementById('activity-heatmap-detail');
-  if (heatmapEl) {
-    // 今週の日曜日を基準に11週前の日曜日からスタート（常に上から日〜土に揃える）
-    const thisSunday = new Date(today);
-    thisSunday.setDate(thisSunday.getDate() - today.getDay());
-    const startSunday = new Date(thisSunday);
-    startSunday.setDate(startSunday.getDate() - 11 * 7);
+  // 📅 月別学習カレンダー（直近3ヶ月分・マス内に日付＆問題数表示）
+  const monthlyCalEl = document.getElementById('monthly-activity-calendars');
+  if (monthlyCalEl) {
+    const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
+    const monthsHtml = [];
 
-    const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
-    const weeksHtml = [];
-    const monthLabelsHtml = [];
-    let lastMonth = -1;
+    // 2ヶ月前・先月・今月の3ヶ月分を生成
+    for (let mOffset = -2; mOffset <= 0; mOffset++) {
+      const targetDate = new Date(today.getFullYear(), today.getMonth() + mOffset, 1);
+      const year = targetDate.getFullYear();
+      const month = targetDate.getMonth(); // 0-indexed
+      const firstWeekday = targetDate.getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-    for (let w = 0; w < 12; w++) {
-      const weekFirstDay = new Date(startSunday);
-      weekFirstDay.setDate(weekFirstDay.getDate() + w * 7);
-      const m = weekFirstDay.getMonth() + 1;
-      monthLabelsHtml.push(`<span>${m !== lastMonth ? `${m}月` : ''}</span>`);
-      lastMonth = m;
+      let monthTotalLogs = 0;
+      const cells = [];
 
-      const daysHtml = [];
-      for (let d = 0; d < 7; d++) {
-        const cur = new Date(startSunday);
-        cur.setDate(cur.getDate() + w * 7 + d);
-        const dStr = getLocalDateStr(cur);
-        const isFuture = cur > today;
+      // 月初めの空白セル
+      for (let blank = 0; blank < firstWeekday; blank++) {
+        cells.push(`<div class="h-11 rounded-lg bg-transparent"></div>`);
+      }
+
+      // 1日〜末日までのセル
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dObj = new Date(year, month, day);
+        const dStr = getLocalDateStr(dObj);
         const cnt = logsCountByDate[dStr] || 0;
+        monthTotalLogs += cnt;
         const isToday = dStr === todayStr;
-        const labelText = `${cur.getFullYear()}年${cur.getMonth() + 1}月${cur.getDate()}日（${dayLabels[d]}）：${cnt}問解答`;
 
-        if (isFuture) {
-          daysHtml.push(`<div class="aspect-square rounded-xs bg-transparent"></div>`);
-          continue;
+        let cardCls = 'bg-slate-50/80 border-slate-200/70 text-slate-400';
+        let countTextCls = 'text-slate-300';
+        if (cnt >= 25) {
+          cardCls = 'bg-emerald-600 border-emerald-700 text-white';
+          countTextCls = 'text-emerald-100';
+        } else if (cnt >= 10) {
+          cardCls = 'bg-emerald-300 border-emerald-400 text-emerald-950';
+          countTextCls = 'text-emerald-900';
+        } else if (cnt >= 1) {
+          cardCls = 'bg-emerald-100 border-emerald-300 text-emerald-900';
+          countTextCls = 'text-emerald-700';
         }
 
-        let colorCls = 'bg-slate-100 border-slate-200/80 hover:border-slate-400';
-        if (cnt >= 30) colorCls = 'bg-emerald-600 border-emerald-700 hover:border-slate-800';
-        else if (cnt >= 15) colorCls = 'bg-emerald-400 border-emerald-500 hover:border-slate-700';
-        else if (cnt >= 1) colorCls = 'bg-emerald-200 border-emerald-300 hover:border-slate-600';
-
-        daysHtml.push(
-          `<button type="button" data-hm-label="${escapeHtml(labelText)}" title="${escapeHtml(labelText)}" class="hm-cell aspect-square w-full rounded-xs border transition ${colorCls} ${isToday ? 'ring-2 ring-indigo-500' : ''}"></button>`
-        );
+        cells.push(`
+          <div class="h-11 rounded-lg border p-1 flex flex-col justify-between items-center transition ${cardCls} ${isToday ? 'ring-2 ring-indigo-500 ring-offset-1' : ''}">
+            <span class="text-[10px] font-extrabold leading-none">${day}</span>
+            <span class="text-[9px] font-bold leading-none ${countTextCls}">${cnt > 0 ? `${cnt}問` : '-'}</span>
+          </div>
+        `);
       }
-      weeksHtml.push(`<div class="grid grid-rows-7 gap-1">${daysHtml.join('')}</div>`);
+
+      monthsHtml.push(`
+        <div class="bg-slate-50/50 border border-slate-200/80 rounded-2xl p-3 space-y-2">
+          <div class="flex justify-between items-center px-1">
+            <span class="text-xs font-extrabold text-slate-800">${year}年 ${month + 1}月</span>
+            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">計 ${monthTotalLogs}問</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-400">
+            ${dayHeaders.map((h, i) => `<span class="${i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : ''}">${h}</span>`).join('')}
+          </div>
+          <div class="grid grid-cols-7 gap-1">
+            ${cells.join('')}
+          </div>
+        </div>
+      `);
     }
 
-    if (monthsEl) monthsEl.innerHTML = monthLabelsHtml.join('');
-    heatmapEl.innerHTML = weeksHtml.join('');
-
-    if (detailEl) {
-      heatmapEl.querySelectorAll('.hm-cell').forEach(cell => {
-        const showDetail = () => {
-          detailEl.textContent = `📅 ${cell.dataset.hmLabel}`;
-          detailEl.className = 'text-[11px] font-extrabold text-indigo-700';
-        };
-        cell.addEventListener('mouseenter', showDetail);
-        cell.addEventListener('click', showDetail);
-      });
-    }
+    monthlyCalEl.innerHTML = monthsHtml.join('');
   }
+  
   // 🏅 段階式実績バッジ（5カテゴリー × 4段階）描画
   const achGridEl = document.getElementById('stats-achievements-grid');
   const achCountEl = document.getElementById('stats-total-badges-count');
