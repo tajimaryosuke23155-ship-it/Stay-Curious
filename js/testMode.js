@@ -2,7 +2,7 @@
 import { escapeHtml } from './config.js';
 import { state } from './state.js';
 import { showView } from './router.js';
-import { recordLearningLog, exitStudyToOrigin } from './study.js';
+import { recordLearningLog, exitStudyToOrigin, syncLiveStudySettingsUI } from './study.js';
 import { prepareCardsForStudy, renderStudyResultScreen } from './studyOptions.js';
 import { cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
@@ -13,7 +13,11 @@ let testState = {
   currentIndex: 0,
   correctCount: 0,
   wrongCards: [],
-  modeLabel: '本番テスト'
+  modeLabel: '📝 テスト',
+  format: 'choice',
+  limitVal: 'all',
+  context: 'deck',
+  allPoolCards: []
 };
 
 function shuffleArray(arr) {
@@ -25,9 +29,6 @@ function shuffleArray(arr) {
   return copy;
 }
 
-/**
- * カードの答え側（表裏反転済みなら反転後のback/backImage）からテキストと画像を取得
- */
 function getAnswerPayload(card) {
   const text = stripHtmlToText(card.content?.back || '').trim();
   const image = card.content?.backImage || null;
@@ -35,13 +36,9 @@ function getAnswerPayload(card) {
   return { text, image, key, hasAnswer: Boolean(text || image) };
 }
 
-/**
- * 同じ単語帳の他カードから選択肢を生成（画像のみ・テキストのみ・画像＋テキストすべて対応）
- */
 function generateChoices(targetCard, allCards) {
   const isReversed = Boolean(targetCard._isReversed);
   const correct = getAnswerPayload(targetCard);
-
   const poolMap = new Map();
   allCards.forEach(c => {
     if (c.id === targetCard.id || c.card_type !== 'basic') return;
@@ -54,18 +51,20 @@ function generateChoices(targetCard, allCards) {
       poolMap.set(key, { text, image, key, isCorrect: false });
     }
   });
-
   const uniqueDistractors = shuffleArray([...poolMap.values()]).slice(0, 3);
   const correctChoice = { ...correct, isCorrect: true };
-
   return {
     correct,
     choices: shuffleArray([correctChoice, ...uniqueDistractors])
   };
 }
 
-export function openTestSetupModal() {
-  if (!state.currentCards || state.currentCards.length === 0) {
+export function openTestSetupModal(context = 'deck') {
+  const isFolder = context === 'folder';
+  const allCards = isFolder ? (state.folderAllCards || []) : (state.currentCards || []);
+  const weakCards = isFolder ? (state.folderWeakCards || []) : (state.weakCards || []);
+
+  if (!allCards || allCards.length === 0) {
     return alert('テストするカードがまだありません。');
   }
 
@@ -77,22 +76,48 @@ export function openTestSetupModal() {
     document.body.appendChild(modal);
   }
 
-  const totalCount = state.currentCards.length;
-  const weakCount = (state.weakCards || []).length;
-  const starredCount = state.currentCards.filter(c => state.starredCardIds.has(c.id)).length;
+  const totalCount = allCards.length;
+  const weakCount = weakCards.length;
+  const starredCount = allCards.filter(c => state.starredCardIds.has(c.id)).length;
 
   modal.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5 animate-fade-in">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5 border border-slate-100">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
         <h3 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
-          <span>📝 本番テスト設定</span>
+          <span>📝 テスト設定</span>
         </h3>
         <button type="button" id="close-test-modal-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
-
       <div class="space-y-4 text-sm">
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題形式</label>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題範囲（対象カード）</label>
+          <div class="space-y-1.5">
+            <label class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-violet-600 has-[:checked]:bg-violet-50/60 cursor-pointer transition">
+              <div class="flex items-center gap-2">
+                <input type="radio" name="test-scope" value="all" checked class="text-violet-600 focus:ring-violet-500">
+                <span class="text-xs font-bold text-slate-800">📚 すべてのカード</span>
+              </div>
+              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${totalCount}枚</span>
+            </label>
+            <label class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/60 ${starredCount === 0 ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} transition">
+              <div class="flex items-center gap-2">
+                <input type="radio" name="test-scope" value="starred" ${starredCount === 0 ? 'disabled' : ''} class="text-amber-500 focus:ring-amber-500">
+                <span class="text-xs font-bold text-slate-800">⭐ 星付きだけ</span>
+              </div>
+              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${starredCount}枚</span>
+            </label>
+            <label class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/60 ${weakCount === 0 ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} transition">
+              <div class="flex items-center gap-2">
+                <input type="radio" name="test-scope" value="weak" ${weakCount === 0 ? 'disabled' : ''} class="text-rose-500 focus:ring-rose-500">
+                <span class="text-xs font-bold text-slate-800">🔥 苦手だけ</span>
+              </div>
+              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">${weakCount}枚</span>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題形式</label>
           <div class="grid grid-cols-3 gap-2">
             <label class="cursor-pointer">
               <input type="radio" name="test-format" value="choice" checked class="peer hidden">
@@ -113,26 +138,16 @@ export function openTestSetupModal() {
               </div>
             </label>
           </div>
-          <p class="text-[11px] text-slate-400 mt-1">※画像のみの答えは選択式（画像択一）または自己採点で出題されます</p>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題範囲</label>
-          <select id="test-scope-select" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
-            <option value="all">すべてのカード（${totalCount}枚）</option>
-            <option value="weak" ${weakCount === 0 ? 'disabled' : ''}>🔥 苦手カードのみ（${weakCount}枚）</option>
-            <option value="starred" ${starredCount === 0 ? 'disabled' : ''}>⭐ 星つきカードのみ（${starredCount}枚）</option>
-          </select>
         </div>
 
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">3. 出題数</label>
           <div class="grid grid-cols-4 gap-2">
             ${[
+              { val: 'all', label: '全問' },
               { val: '10', label: '10問' },
               { val: '20', label: '20問' },
-              { val: '30', label: '30問' },
-              { val: 'all', label: '全問' }
+              { val: '30', label: '30問' }
             ].map((opt, idx) => `
               <label class="cursor-pointer">
                 <input type="radio" name="test-limit" value="${opt.val}" ${idx === 0 ? 'checked' : ''} class="peer hidden">
@@ -144,10 +159,16 @@ export function openTestSetupModal() {
           </div>
         </div>
 
-        <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
-          <input type="checkbox" id="test-reverse-chk" ${state.studyOptions.reverse ? 'checked' : ''} class="rounded text-violet-600 focus:ring-violet-500">
-          <span class="text-xs font-bold text-slate-700">⇄ 一問一答の表裏を反転して出題</span>
-        </label>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
+            <input type="checkbox" id="test-shuffle-chk" checked class="rounded text-violet-600 focus:ring-violet-500">
+            <span class="text-xs font-bold text-slate-700">🔀 シャッフル</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
+            <input type="checkbox" id="test-reverse-chk" ${state.studyOptions.reverse ? 'checked' : ''} class="rounded text-violet-600 focus:ring-violet-500">
+            <span class="text-xs font-bold text-slate-700">⇄ 表裏反転</span>
+          </label>
+        </div>
       </div>
 
       <div class="flex gap-2 pt-2">
@@ -160,44 +181,78 @@ export function openTestSetupModal() {
   `;
 
   modal.classList.remove('hidden');
-
   const closeModal = () => modal.classList.add('hidden');
   document.getElementById('close-test-modal-btn').onclick = closeModal;
   document.getElementById('cancel-test-modal-btn').onclick = closeModal;
-
   document.getElementById('confirm-start-test-btn').onclick = () => {
     const format = modal.querySelector('input[name="test-format"]:checked').value;
-    const scope = document.getElementById('test-scope-select').value;
+    const scope = modal.querySelector('input[name="test-scope"]:checked').value;
     const limitVal = modal.querySelector('input[name="test-limit"]:checked').value;
+    const shuffle = document.getElementById('test-shuffle-chk').checked;
     const reverse = document.getElementById('test-reverse-chk').checked;
 
-    let targetPool = [...state.currentCards];
-    if (scope === 'weak') targetPool = [...state.weakCards];
-    else if (scope === 'starred') targetPool = state.currentCards.filter(c => state.starredCardIds.has(c.id));
+    state.studyOptions.shuffle = shuffle;
+    state.studyOptions.reverse = reverse;
+    state.studyScope = scope;
+
+    let targetPool = [...allCards];
+    if (scope === 'weak') targetPool = [...weakCards];
+    else if (scope === 'starred') targetPool = allCards.filter(c => state.starredCardIds.has(c.id));
 
     if (targetPool.length === 0) return alert('対象カードがありません。');
 
-    const prepared = prepareCardsForStudy(targetPool, { shuffle: true, reverse });
+    const prepared = prepareCardsForStudy(targetPool, { shuffle, reverse });
     const limit = limitVal === 'all' ? prepared.length : Math.min(parseInt(limitVal, 10), prepared.length);
     const selectedCards = prepared.slice(0, limit);
 
     closeModal();
-    startTestSession(selectedCards, format);
+    startTestSession(selectedCards, format, { context, allPoolCards: allCards, limitVal, scope });
   };
 }
 
-function startTestSession(cards, format) {
+export function applyLiveTestSettings(newScope = state.studyScope) {
+  const isFolder = testState.context === 'folder';
+  const allCards = isFolder ? (state.folderAllCards || []) : (state.currentCards || []);
+  const weakCards = isFolder ? (state.folderWeakCards || []) : (state.weakCards || []);
+
+  let targetPool = [...allCards];
+  if (newScope === 'weak') targetPool = [...weakCards];
+  else if (newScope === 'starred') targetPool = allCards.filter(c => state.starredCardIds.has(c.id));
+
+  if (targetPool.length === 0) {
+    alert('選択した条件に該当するカードがありません。');
+    return;
+  }
+
+  state.studyScope = newScope;
+  const prepared = prepareCardsForStudy(targetPool, {
+    shuffle: state.studyOptions.shuffle,
+    reverse: state.studyOptions.reverse
+  });
+  const limit = testState.limitVal === 'all' ? prepared.length : Math.min(parseInt(testState.limitVal, 10), prepared.length);
+  startTestSession(prepared.slice(0, limit), testState.format, {
+    context: testState.context,
+    allPoolCards: allCards,
+    limitVal: testState.limitVal,
+    scope: newScope
+  });
+}
+
+function startTestSession(cards, format, meta = {}) {
   cleanupFlashcardGestures();
-  state.studyContext = 'deck';
+  const context = meta.context || state.studyContext || 'deck';
+  const allPoolCards = meta.allPoolCards || (context === 'folder' ? state.folderAllCards : state.currentCards) || [];
 
-  const basicCards = state.currentCards.filter(c => c.card_type === 'basic');
+  state.studyContext = context;
+  state.studyActivityType = 'test';
+  if (meta.scope) state.studyScope = meta.scope;
 
+  const basicCards = allPoolCards.filter(c => c.card_type === 'basic');
   const questions = cards.map(card => {
     let qMode = 'written';
     if (card.card_type === 'basic') {
       const ans = getAnswerPayload(card);
       const canChoice = basicCards.length >= 2 && ans.hasAnswer;
-
       if (format === 'choice' && canChoice) {
         qMode = 'choice';
       } else if (format === 'mixed' && canChoice) {
@@ -205,8 +260,6 @@ function startTestSession(cards, format) {
       } else {
         qMode = 'written';
       }
-
-      // 記述モードが選ばれたが答えに文字がなく画像のみの場合は「自己採点モード」へ自動切替
       if (qMode === 'written' && !ans.text && ans.image) {
         qMode = 'image_self';
       }
@@ -221,13 +274,19 @@ function startTestSession(cards, format) {
     currentIndex: 0,
     correctCount: 0,
     wrongCards: [],
-    modeLabel: '📝 本番テスト'
+    modeLabel: '📝 テスト',
+    format,
+    limitVal: meta.limitVal || 'all',
+    context,
+    allPoolCards
   };
 
   const modeBadge = document.getElementById('study-mode-badge');
   modeBadge.textContent = testState.modeLabel;
-  modeBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700';
+  modeBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700';
 
+  document.body.classList.add('is-studying-mode');
+  syncLiveStudySettingsUI();
   showView('study');
   renderTestQuestion();
 }
@@ -235,7 +294,6 @@ function startTestSession(cards, format) {
 function renderTestQuestion() {
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
-
   if (testState.currentIndex >= total) {
     renderStudyResultScreen(
       container,
@@ -247,10 +305,16 @@ function renderTestQuestion() {
       },
       {
         onRetryWrong: () => {
-          startTestSession(shuffleArray(testState.wrongCards), 'mixed');
+          startTestSession(shuffleArray(testState.wrongCards), testState.format, {
+            context: testState.context,
+            allPoolCards: testState.allPoolCards
+          });
         },
         onRetryAll: () => {
-          startTestSession(shuffleArray(testState.questions.map(q => q.card)), 'mixed');
+          startTestSession(shuffleArray(testState.questions.map(q => q.card)), testState.format, {
+            context: testState.context,
+            allPoolCards: testState.allPoolCards
+          });
         },
         onBack: () => exitStudyToOrigin()
       }
@@ -262,11 +326,9 @@ function renderTestQuestion() {
   const { card, qMode } = testState.questions[testState.currentIndex];
   const isStarred = state.starredCardIds.has(card.id);
   const fontClass = getFontClass(card.content?.font);
-
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
-
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
       <div class="flex items-center gap-2">
@@ -280,20 +342,20 @@ function renderTestQuestion() {
     </div>
   `;
 
-  // 1. 選択式（2〜4択・画像付き選択肢対応）
   if (card.card_type === 'basic' && qMode === 'choice') {
-    const { correct, choices } = generateChoices(card, state.currentCards);
+    const { correct, choices } = generateChoices(card, testState.allPoolCards);
     const hasImageChoices = choices.some(c => c.image);
-
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
-        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">${choices.length}択問題</span>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
-        <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        <div id="test-choices-box" class="grid ${hasImageChoices ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-2.5">
+        <div>
+          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">${choices.length}択問題</span>
+        </div>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-52')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <div id="test-choices-box" class="grid ${hasImageChoices ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-3">
           ${choices.map((choice, idx) => `
-            <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3">
+            <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3 text-base">
               <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
               <div class="flex-1 min-w-0 space-y-1.5">
                 ${choice.image ? `<img src="${escapeHtml(choice.image)}" alt="選択肢画像" class="max-h-28 rounded-lg object-contain border border-slate-200 bg-white">` : ''}
@@ -304,35 +366,30 @@ function renderTestQuestion() {
         </div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6">
-        <button id="test-next-btn" type="button" class="hidden w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto">
+        <button id="test-next-btn" type="button" class="hidden w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     let answered = false;
     const buttons = [...container.querySelectorAll('.test-choice-btn')];
-
     const submitChoice = async (selectedIdx) => {
       if (answered) return;
       answered = true;
       const picked = choices[selectedIdx];
       const isCorrect = Boolean(picked && picked.isCorrect);
-
       if (isCorrect) testState.correctCount++;
       else testState.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
-
       buttons.forEach((btn, idx) => {
         btn.disabled = true;
         if (choices[idx].isCorrect) {
-          btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3';
+          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3 text-base';
         } else if (idx === selectedIdx && !isCorrect) {
-          btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3';
+          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3 text-base';
         } else {
-          btn.className = 'w-full text-left p-3.5 rounded-xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3';
+          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3 text-base';
         }
       });
-
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
@@ -340,10 +397,8 @@ function renderTestQuestion() {
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解…${correct.text ? ` 正解は「${escapeHtml(correct.text)}」` : ' 緑枠が正解です'}`}</p>
         ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
       `;
-
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     buttons.forEach((btn, idx) => btn.addEventListener('click', () => submitChoice(idx)));
     document.getElementById('test-next-btn').addEventListener('click', () => {
       testState.currentIndex++;
@@ -352,22 +407,21 @@ function renderTestQuestion() {
     return;
   }
 
-  // 2. 記述テストで答えが「画像のみ」の場合 → 答えを見て自己採点モード
   if (card.card_type === 'basic' && qMode === 'image_self') {
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
-        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 mb-3">画像解答（自己採点）</span>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
-        <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-
-        <div id="image-self-answer-area" class="hidden p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-center">
+        <div>
+          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 mb-3">画像解答（自己採点）</span>
+        </div>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-52')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <div id="image-self-answer-area" class="hidden p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-center">
           <p class="text-xs font-bold text-emerald-700">ANSWER（正解画像）</p>
-          ${renderCardImageHtml(card.content.backImage, 'max-h-52')}
+          ${renderCardImageHtml(card.content.backImage, 'max-h-60')}
         </div>
       </div>
-
-      <div class="mt-6">
+      <div class="mt-6 max-w-4xl w-full mx-auto">
         <button id="reveal-image-answer-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">
           👀 答えの画像を表示する
         </button>
@@ -377,13 +431,11 @@ function renderTestQuestion() {
         </div>
       </div>
     `;
-
     document.getElementById('reveal-image-answer-btn').addEventListener('click', () => {
       document.getElementById('image-self-answer-area').classList.remove('hidden');
       document.getElementById('reveal-image-answer-btn').classList.add('hidden');
       document.getElementById('image-self-judge-btns').classList.remove('hidden');
     });
-
     const finishSelfJudge = async (isCorrect) => {
       if (isCorrect) testState.correctCount++;
       else testState.wrongCards.push(card);
@@ -391,43 +443,39 @@ function renderTestQuestion() {
       testState.currentIndex++;
       renderTestQuestion();
     };
-
     document.getElementById('image-self-wrong-btn').addEventListener('click', () => finishSelfJudge(false));
     document.getElementById('image-self-correct-btn').addEventListener('click', () => finishSelfJudge(true));
     return;
   }
 
-  // 3. 通常の記述問題（テキストあり）
   if (card.card_type === 'basic' && qMode === 'written') {
     const plainAnswer = stripHtmlToText(card.content.back);
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
-        <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">記述問題</span>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-40')}
-        <div class="text-xl md:text-2xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 focus:border-violet-600 rounded-xl p-3.5 text-base font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
+        <div>
+          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">記述問題</span>
+        </div>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-52')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 focus:border-violet-600 rounded-2xl p-4 text-lg font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6">
-        <button id="test-written-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto">
+        <button id="test-written-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">採点する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
-
     const inputEl = document.getElementById('test-written-input');
     inputEl.focus();
-
     const submitWritten = async () => {
       const userVal = inputEl.value.trim();
       if (!userVal) return alert('答えを入力してください');
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = normalize(userVal) === normalize(plainAnswer);
-
       if (isCorrect) testState.correctCount++;
       else testState.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
-
       inputEl.disabled = true;
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
@@ -440,7 +488,6 @@ function renderTestQuestion() {
       document.getElementById('test-written-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
-
     document.getElementById('test-written-submit-btn').addEventListener('click', submitWritten);
     inputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !inputEl.disabled) submitWritten();
@@ -456,19 +503,19 @@ function renderTestQuestion() {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替えテスト（正しい順番にタップ）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-40')}
-        <div id="order-selected-box" class="min-h-[48px] p-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center my-4"></div>
-        <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
+        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-52')}
+        <div id="order-selected-box" class="min-h-[56px] p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center my-4"></div>
+        <div id="order-pool-box" class="flex flex-wrap gap-2.5"></div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6 flex gap-3">
-        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-xl transition">リセット</button>
-        <button id="order-submit-btn" type="button" class="w-2/3 bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">解答を確定する</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto flex gap-3">
+        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3.5 rounded-xl transition">リセット</button>
+        <button id="order-submit-btn" type="button" class="w-2/3 bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">解答を確定する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
     const selectedBox = document.getElementById('order-selected-box');
@@ -476,10 +523,10 @@ function renderTestQuestion() {
     const renderOrder = () => {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
-        : selectedOrder.map((idx, pos) => `<span class="bg-violet-600 text-white text-sm font-semibold px-3 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
+        : selectedOrder.map((idx, pos) => `<span class="bg-violet-600 text-white text-sm md:text-base font-semibold px-3.5 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
       poolBox.innerHTML = shuffled.map((text, idx) => {
         const used = selectedOrder.includes(idx);
-        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm font-medium px-3.5 py-2 rounded-lg border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200' : 'bg-white hover:bg-violet-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
+        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm md:text-base font-medium px-4 py-2.5 rounded-xl border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200' : 'bg-white hover:bg-violet-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
       }).join('');
       poolBox.querySelectorAll('.order-choice-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -511,24 +558,24 @@ function renderTestQuestion() {
   if (card.card_type === 'multi_element') {
     const count = card.content.answers.length;
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素テスト（${count}つすべて完答で正解）</p>
-        <div class="text-lg md:text-xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-40')}
-        <div class="space-y-2.5 mt-3">
+        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-52')}
+        <div class="space-y-3 mt-4">
           ${Array.from({ length: count }, (_, i) => `
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2.5">
               <span class="text-xs font-bold text-slate-400 w-6">${i + 1}.</span>
-              <input type="text" class="multi-answer-input w-full border rounded-lg p-2.5 text-sm" placeholder="要素 ${i + 1}">
+              <input type="text" class="multi-answer-input w-full border rounded-xl p-3 text-base" placeholder="要素 ${i + 1}">
             </div>
           `).join('')}
         </div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6">
-        <button id="multi-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto">
+        <button id="multi-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">採点する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
     document.getElementById('multi-submit-btn').addEventListener('click', async () => {
@@ -564,19 +611,19 @@ function renderTestQuestion() {
     const questionHtml = sanitizeRichHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
       answers.push(stripHtmlToText(ans));
       blankIndex++;
-      return `<input type="text" class="cloze-blank-input inline-block w-32 md:w-40 mx-1 px-2 py-1 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
+      return `<input type="text" class="cloze-blank-input inline-block w-36 md:w-44 mx-1 px-2 py-1 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
     });
     container.innerHTML = `
-      <div>
+      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋めテスト</p>
-        ${renderCardImageHtml(card.content.image, 'max-h-40')}
-        <div class="text-lg md:text-xl leading-relaxed text-slate-800 bg-slate-50 p-5 rounded-xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-52')}
+        <div class="text-xl md:text-3xl leading-relaxed text-slate-800 bg-slate-50 p-6 md:p-8 rounded-2xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
         <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
       </div>
-      <div class="mt-6">
-        <button id="cloze-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">答え合わせをする</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
+      <div class="mt-6 max-w-4xl w-full mx-auto">
+        <button id="cloze-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">答え合わせをする</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
     document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
@@ -603,8 +650,6 @@ function renderTestQuestion() {
 }
 
 export function initTestModeEvents() {
-  const testBtn = document.getElementById('start-test-mode-btn');
-  if (testBtn) {
-    testBtn.addEventListener('click', openTestSetupModal);
-  }
+  document.getElementById('start-test-mode-btn')?.addEventListener('click', () => openTestSetupModal('deck'));
+  document.getElementById('folder-start-test-btn')?.addEventListener('click', () => openTestSetupModal('folder'));
 }
