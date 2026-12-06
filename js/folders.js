@@ -3,7 +3,7 @@ import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
 import { updateUrlParams, showView } from './router.js';
 import { startQuizSession } from './study.js';
-import { loadUserStarredCards } from './studyOptions.js';
+import { loadUserStarredCards, openStudySetupModal } from './studyOptions.js';
 
 export async function getUserFolders() {
   if (!state.currentUser) return [];
