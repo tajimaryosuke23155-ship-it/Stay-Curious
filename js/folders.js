@@ -186,23 +186,13 @@ async function loadFolderStudyStats(deckIds) {
   updateFolderStudyButtonsUI(state.folderAllCards.length, state.folderWeakCards.length, starredCount);
 }
 
-function updateFolderStudyButtonsUI(totalCount, weakCount, starredCount) {
+function updateFolderStudyButtonsUI(totalCount) {
   const allBtn = document.getElementById('folder-start-all-btn');
-  const weakBtn = document.getElementById('folder-start-weak-btn');
-  const starBtn = document.getElementById('folder-start-starred-btn');
-
-  if (allBtn) {
-    document.getElementById('folder-total-cards-count').textContent = totalCount;
-    allBtn.disabled = totalCount === 0;
-  }
-  if (weakBtn) {
-    document.getElementById('folder-weak-cards-count').textContent = weakCount;
-    weakBtn.disabled = weakCount === 0;
-  }
-  if (starBtn) {
-    document.getElementById('folder-starred-cards-count').textContent = starredCount;
-    starBtn.disabled = starredCount === 0;
-  }
+  const testBtn = document.getElementById('folder-start-test-btn');
+  const totalEl = document.getElementById('folder-total-cards-count');
+  if (totalEl) totalEl.textContent = totalCount;
+  if (allBtn) allBtn.disabled = totalCount === 0;
+  if (testBtn) testBtn.disabled = totalCount === 0;
 }
 
 export function initFolderEvents() {
