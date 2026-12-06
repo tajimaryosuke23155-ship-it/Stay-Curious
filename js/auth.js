@@ -378,10 +378,10 @@ export function initAuthEvents() {
     showAuthFeedback('再設定用の6桁コードを送信しました！', 'success');
   });
 
-  // 5. 6桁ワンタイムパスコード（OTP）の検証
+  // 5. ワンタイムパスコード（OTP）の検証（6〜8桁対応）
   document.getElementById('auth-otp-form')?.addEventListener('submit', async () => {
     const token = document.getElementById('otp-code-input').value.trim().replace(/\s+/g, '');
-    if (token.length !== 6) return showAuthFeedback('6桁の数字を入力してください。');
+    if (token.length < 6 || token.length > 8) return showAuthFeedback('メールに届いた8桁の数字を入力してください。');
 
     const btn = document.getElementById('verify-otp-btn');
     btn.disabled = true;
