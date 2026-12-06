@@ -712,7 +712,7 @@ export function initDashboardEvents() {
     textbookInput.value = '';
     closeQuickModal();
     invalidateGlobalSearchCache();
-    await openDeck(createdDeck.id);
+    await openDeck(createdDeck.id, null, false, 'add');
   });
 
   const libSearch = document.getElementById('library-search-input');
