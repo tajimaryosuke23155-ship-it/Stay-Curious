@@ -1255,7 +1255,49 @@
       </div>
     </section>
   </main>
+  
+<!-- 利用規約・プライバシーポリシー初回同意モーダル -->
+  <div id="terms-consent-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">🦉</span>
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">利用規約・プライバシーポリシーへの同意</h3>
+          <p class="text-xs text-slate-500">Stay Curious! をご利用いただく前にご確認ください</p>
+        </div>
+      </div>
 
+      <p class="text-xs text-slate-600 leading-relaxed">
+        本サービスをご利用いただくには、以下の「利用規約」および「プライバシーポリシー」の内容をご確認のうえ、同意していただく必要があります。
+      </p>
+
+      <div class="flex gap-2">
+        <a href="./legal.html?tab=terms" target="_blank" class="flex-1 text-center py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
+          利用規約を読む ↗
+        </a>
+        <a href="./legal.html?tab=privacy" target="_blank" class="flex-1 text-center py-2.5 px-3 rounded-xl text-xs font-bold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
+          プライバシーポリシーを読む ↗
+        </a>
+      </div>
+
+      <label class="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 cursor-pointer select-none">
+        <input type="checkbox" id="modal-agree-terms-checkbox" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+        <span class="text-xs font-bold text-slate-800 leading-relaxed">
+          利用規約およびプライバシーポリシーに同意します
+        </span>
+      </label>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="decline-terms-btn" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition">
+          ログアウト
+        </button>
+        <button type="button" id="accept-terms-btn" disabled class="flex-1 py-2.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-700 transition">
+          同意してはじめる
+        </button>
+      </div>
+    </div>
+  </div>
+  
   <script>
     window.addEventListener('error', (e) => alert('エラー: ' + e.message + '\n場所: ' + e.filename));
     window.addEventListener('unhandledrejection', (e) => alert('非同期エラー: ' + e.reason));
