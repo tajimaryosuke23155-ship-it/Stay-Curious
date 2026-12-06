@@ -36,7 +36,7 @@ export function getCurrentUserProfileData() {
 function translateAuthError(msg = '') {
   const m = msg.toLowerCase();
   if (m.includes('invalid login credentials')) return 'メールアドレスまたはパスワードが正しくありません。';
-  if (m.includes('email not confirmed')) return 'メールアドレスの認証が完了していません。届いた6桁コードで認証してください。';
+  if (m.includes('email not confirmed')) return 'メールアドレスの認証が完了していません。届いた8桁コードで認証してください。';
   if (m.includes('user already registered')) return 'このメールアドレスはすでに登録されています。ログイン画面からログインしてください。';
   if (m.includes('token has expired') || m.includes('invalid token') || m.includes('otp')) return '認証コードが正しくないか、有効期限が切れています。再送信をお試しください。';
   if (m.includes('rate limit') || m.includes('too many requests')) return '短時間にリクエストが集中しています。少し時間をおいて再度お試しください。';
@@ -74,13 +74,13 @@ function switchAuthSubView(viewName) {
     sub.textContent = 'すべての学習機能を完全無料で利用できます';
   } else if (viewName === 'signup') {
     heading.textContent = '新規アカウント登録';
-    sub.textContent = '登録メールアドレスに6桁の確認コードをお送りします';
+    sub.textContent = '登録メールアドレスに8桁の確認コードをお送りします';
   } else if (viewName === 'otp') {
     heading.textContent = 'ワンタイムパスコード認証';
-    sub.textContent = 'メールに届いた6桁の数字を入力してください';
+    sub.textContent = 'メールに届いた8桁の数字を入力してください';
   } else if (viewName === 'forgot') {
     heading.textContent = 'パスワードの再設定';
-    sub.textContent = '本人確認用の6桁コードをメールで送信します';
+    sub.textContent = '本人確認用の8桁コードをメールで送信します';
   } else if (viewName === 'reset-pw') {
     heading.textContent = '新しいパスワードの設定';
     sub.textContent = '次回から使用するパスワードを入力してください';
@@ -291,7 +291,7 @@ export function initAuthEvents() {
       if (error.message.toLowerCase().includes('email not confirmed')) {
         otpFlowState = { mode: 'signup', email, pendingUsername: '' };
         document.getElementById('otp-target-email').textContent = email;
-        document.getElementById('otp-purpose-text').textContent = 'メールアドレスの未認証アカウントです。6桁の確認コードを入力してください。';
+        document.getElementById('otp-purpose-text').textContent = 'メールアドレスの未認証アカウントです。8桁の確認コードを入力してください。';
         await supabaseClient.auth.resend({ type: 'signup', email });
         switchAuthSubView('otp');
         showAuthFeedback('確認コードを再送信しました。メールをご確認ください。', 'success');
@@ -301,7 +301,7 @@ export function initAuthEvents() {
     }
   });
 
-  // 3. 新規登録（ユーザー名・メール・パスワード2回 → 6桁OTP画面へ）
+  // 3. 新規登録（ユーザー名・メール・パスワード2回 → 8桁OTP画面へ）
   document.getElementById('auth-signup-form')?.addEventListener('submit', async () => {
     const username = document.getElementById('signup-username').value.trim();
     const email = document.getElementById('signup-email').value.trim();
@@ -334,7 +334,6 @@ export function initAuthEvents() {
       return;
     }
 
-    // すでに登録済みメールの場合、identitiesが空で返ることがある
     if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       showAuthFeedback('このメールアドレスはすでに登録されています。ログイン画面からログインしてください。');
       return;
@@ -346,13 +345,13 @@ export function initAuthEvents() {
 
     otpFlowState = { mode: 'signup', email, pendingUsername: username };
     document.getElementById('otp-target-email').textContent = email;
-    document.getElementById('otp-purpose-text').textContent = '新規登録の本人確認：メールに届いた6桁のコードを入力してください。';
+    document.getElementById('otp-purpose-text').textContent = '新規登録の本人確認：メールに届いた8桁のコードを入力してください。';
     document.getElementById('otp-code-input').value = '';
     switchAuthSubView('otp');
-    showAuthFeedback('6桁の確認コードをメールで送信しました！', 'success');
+    showAuthFeedback('8桁の確認コードをメールで送信しました！', 'success');
   });
 
-  // 4. パスワード忘れた場合 → 6桁リセットコード送信
+  // 4. パスワード忘れた場合 → 8桁リセットコード送信
   document.getElementById('auth-forgot-form')?.addEventListener('submit', async () => {
     const email = document.getElementById('forgot-email').value.trim();
     if (!email) return showAuthFeedback('メールアドレスを入力してください。');
@@ -372,13 +371,13 @@ export function initAuthEvents() {
 
     otpFlowState = { mode: 'recovery', email, pendingUsername: '' };
     document.getElementById('otp-target-email').textContent = email;
-    document.getElementById('otp-purpose-text').textContent = 'パスワード再設定の本人確認：届いた6桁コードを入力してください。';
+    document.getElementById('otp-purpose-text').textContent = 'パスワード再設定の本人確認：届いた8桁コードを入力してください。';
     document.getElementById('otp-code-input').value = '';
     switchAuthSubView('otp');
-    showAuthFeedback('再設定用の6桁コードを送信しました！', 'success');
+    showAuthFeedback('再設定用の8桁コードを送信しました！', 'success');
   });
 
-  // 5. ワンタイムパスコード（OTP）の検証（6〜8桁対応）
+  // 5. 8桁ワンタイムパスコード（OTP）の検証（6〜8桁柔軟対応）
   document.getElementById('auth-otp-form')?.addEventListener('submit', async () => {
     const token = document.getElementById('otp-code-input').value.trim().replace(/\s+/g, '');
     if (token.length < 6 || token.length > 8) return showAuthFeedback('メールに届いた8桁の数字を入力してください。');
@@ -408,12 +407,10 @@ export function initAuthEvents() {
     }
 
     if (otpFlowState.mode === 'recovery') {
-      // パスワード再設定フローなら新しいパスワード入力画面へ
       switchAuthSubView('reset-pw');
       return;
     }
 
-    // 新規登録 or 久しぶりログイン認証完了 → 日時更新してホーム/共有先へ
     otpFlowState.mode = null;
     if (state.currentUser) {
       await loadCurrentUserProfile();
@@ -435,7 +432,7 @@ export function initAuthEvents() {
       res = await supabaseClient.auth.resend({ type: 'signup', email: otpFlowState.email });
     }
     if (res?.error) showAuthFeedback(translateAuthError(res.error.message));
-    else showAuthFeedback('新しい6桁コードを再送信しました！', 'success');
+    else showAuthFeedback('新しい8桁コードを再送信しました！', 'success');
   });
 
   document.getElementById('cancel-otp-btn')?.addEventListener('click', async () => {
@@ -625,7 +622,6 @@ export function initAuthSession() {
     const shareNoticeEl = document.getElementById('share-login-notice');
 
     if (state.currentUser) {
-      // パスワード再設定OTP直後は新パスワード入力画面のままにする
       if (otpFlowState.mode === 'recovery') {
         userStatusEl?.classList.add('hidden');
         showView('auth');
@@ -637,7 +633,7 @@ export function initAuthSession() {
       try {
         const prof = await loadCurrentUserProfile();
 
-        // 45日（約1.5か月）以上ログインがなかった場合は追加で6桁OTP本人確認を要求
+        // 45日（約1.5か月）以上ログインがなかった場合は追加で8桁OTP本人確認を要求
         if (event === 'SIGNED_IN' && prof?.last_verified_login_at && otpFlowState.mode !== 'signup') {
           const lastMs = new Date(prof.last_verified_login_at).getTime();
           const diffDays = (Date.now() - lastMs) / (1000 * 60 * 60 * 24);
@@ -646,7 +642,7 @@ export function initAuthSession() {
             userStatusEl?.classList.add('hidden');
             showView('auth');
             document.getElementById('otp-target-email').textContent = state.currentUser.email;
-            document.getElementById('otp-purpose-text').textContent = `お久しぶりです（${Math.floor(diffDays)}日ぶりのログイン）！セキュリティ保護のため、登録メール宛に6桁の確認コードを送信しました。`;
+            document.getElementById('otp-purpose-text').textContent = `お久しぶりです（${Math.floor(diffDays)}日ぶりのログイン）！セキュリティ保護のため、登録メール宛に8桁の確認コードを送信しました。`;
             document.getElementById('otp-code-input').value = '';
             switchAuthSubView('otp');
 
@@ -657,7 +653,7 @@ export function initAuthSession() {
             if (otpErr) {
               showAuthFeedback(`確認コード送信エラー: ${translateAuthError(otpErr.message)}`);
             } else {
-              showAuthFeedback('6桁の確認コードを送信しました。メールをご確認ください。', 'success');
+              showAuthFeedback('8桁の確認コードを送信しました。メールをご確認ください。', 'success');
             }
             return;
           }
