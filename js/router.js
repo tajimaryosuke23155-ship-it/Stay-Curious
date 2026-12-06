@@ -41,21 +41,21 @@ export function updateUrlParams(paramsObj, replace = false) {
 }
 
 export function switchDashboardSubView(subView = 'home', syncUrl = false, replace = false) {
-  const validViews = ['home', 'library', 'classes', 'explore', 'stats'];
+  const validViews = ['home', 'library', 'classes', 'explore', 'stats', 'calendar'];
   const target = validViews.includes(subView) ? subView : 'home';
-
   validViews.forEach(name => {
     const el = document.getElementById(`dash-subview-${name}`);
     if (el) el.classList.toggle('hidden', name !== target);
   });
-
   document.querySelectorAll('.nav-drawer-item').forEach(btn => {
     const isActive = btn.dataset.navTarget === target;
     btn.className = isActive
-      ? 'nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition bg-indigo-50 text-indigo-700 font-extrabold'
-      : 'nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+      ? 'nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition bg-indigo-50 text-indigo-700 font-extrabold'
+      : 'nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900';
   });
-
+  if (target === 'calendar' && window.refreshCalendar) {
+    window.refreshCalendar();
+  }
   if (syncUrl) {
     updateUrlParams(target === 'home' ? {} : { tab: target }, replace);
   }
@@ -75,7 +75,6 @@ export function showView(viewName) {
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
   });
-
   const targetMap = {
     auth: 'auth-section',
     dashboard: 'dashboard-section',
@@ -87,7 +86,6 @@ export function showView(viewName) {
   };
   const targetEl = document.getElementById(targetMap[viewName]);
   if (targetEl) targetEl.classList.remove('hidden');
-
   const drawerBtn = document.getElementById('open-nav-drawer-btn');
   if (drawerBtn) {
     drawerBtn.classList.toggle('hidden', viewName === 'auth');
@@ -115,7 +113,6 @@ export function initRouterEvents() {
       showView('dashboard');
     }
   });
-
   const goHome = async () => {
     if (!state.currentUser) return;
     state.currentDeck = null;
@@ -125,7 +122,6 @@ export function initRouterEvents() {
     showView('dashboard');
     if (window.refreshDashboard) await window.refreshDashboard();
   };
-
   document.getElementById('home-logo').addEventListener('click', goHome);
   document.getElementById('back-to-dashboard-btn').addEventListener('click', goHome);
   document.getElementById('creator-back-btn').addEventListener('click', goHome);
