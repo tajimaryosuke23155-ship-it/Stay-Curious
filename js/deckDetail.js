@@ -486,8 +486,10 @@ export function renderFilteredCardsList() {
 function updateStatsUI(totalAttempts, totalCorrect, weakCount) {
   document.getElementById('stat-accuracy-rate').textContent = totalAttempts > 0 ? `${Math.round((totalCorrect / totalAttempts) * 100)}%` : '--%';
   document.getElementById('stat-weak-cards').textContent = `${weakCount}枚`;
-  document.getElementById('weak-cards-count').textContent = weakCount;
-  document.getElementById('start-weak-study-btn').disabled = weakCount === 0;
+  const weakCountEl = document.getElementById('weak-cards-count');
+  const weakBtnEl = document.getElementById('start-weak-study-btn');
+  if (weakCountEl) weakCountEl.textContent = weakCount;
+  if (weakBtnEl) weakBtnEl.disabled = weakCount === 0;
 }
 
 export function initDeckDetailEvents() {
