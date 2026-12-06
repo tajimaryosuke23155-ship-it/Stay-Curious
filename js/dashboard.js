@@ -483,34 +483,70 @@ export async function loadLearningStats() {
     homeBadgeEl.className = badgeCls;
   }
 
-  // 🟩 過去12週間（84日間）ヒートマップ描画
+  // 🟩 過去12週間（84日間）ヒートマップ描画（曜日揃え＋月ラベル＋クリック詳細）
   const heatmapEl = document.getElementById('activity-heatmap-grid');
+  const monthsEl = document.getElementById('activity-heatmap-months');
+  const detailEl = document.getElementById('activity-heatmap-detail');
   if (heatmapEl) {
-    const startDay = new Date(today);
-    startDay.setDate(startDay.getDate() - 83);
+    // 今週の日曜日を基準に11週前の日曜日からスタート（常に上から日〜土に揃える）
+    const thisSunday = new Date(today);
+    thisSunday.setDate(thisSunday.getDate() - today.getDay());
+    const startSunday = new Date(thisSunday);
+    startSunday.setDate(startSunday.getDate() - 11 * 7);
+
+    const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
     const weeksHtml = [];
+    const monthLabelsHtml = [];
+    let lastMonth = -1;
+
     for (let w = 0; w < 12; w++) {
+      const weekFirstDay = new Date(startSunday);
+      weekFirstDay.setDate(weekFirstDay.getDate() + w * 7);
+      const m = weekFirstDay.getMonth() + 1;
+      monthLabelsHtml.push(`<span>${m !== lastMonth ? `${m}月` : ''}</span>`);
+      lastMonth = m;
+
       const daysHtml = [];
       for (let d = 0; d < 7; d++) {
-        const cur = new Date(startDay);
+        const cur = new Date(startSunday);
         cur.setDate(cur.getDate() + w * 7 + d);
         const dStr = getLocalDateStr(cur);
+        const isFuture = cur > today;
         const cnt = logsCountByDate[dStr] || 0;
         const isToday = dStr === todayStr;
-        let colorCls = 'bg-slate-100 border-slate-200/70';
-        if (cnt >= 30) colorCls = 'bg-emerald-600 border-emerald-700';
-        else if (cnt >= 15) colorCls = 'bg-emerald-400 border-emerald-500';
-        else if (cnt >= 1) colorCls = 'bg-emerald-200 border-emerald-300';
+        const labelText = `${cur.getFullYear()}年${cur.getMonth() + 1}月${cur.getDate()}日（${dayLabels[d]}）：${cnt}問解答`;
+
+        if (isFuture) {
+          daysHtml.push(`<div class="aspect-square rounded-xs bg-transparent"></div>`);
+          continue;
+        }
+
+        let colorCls = 'bg-slate-100 border-slate-200/80 hover:border-slate-400';
+        if (cnt >= 30) colorCls = 'bg-emerald-600 border-emerald-700 hover:border-slate-800';
+        else if (cnt >= 15) colorCls = 'bg-emerald-400 border-emerald-500 hover:border-slate-700';
+        else if (cnt >= 1) colorCls = 'bg-emerald-200 border-emerald-300 hover:border-slate-600';
 
         daysHtml.push(
-          `<div title="${dStr}: ${cnt}問解答" class="aspect-square rounded-sm border ${colorCls} ${isToday ? 'ring-2 ring-indigo-500' : ''}"></div>`
+          `<button type="button" data-hm-label="${escapeHtml(labelText)}" title="${escapeHtml(labelText)}" class="hm-cell aspect-square w-full rounded-xs border transition ${colorCls} ${isToday ? 'ring-2 ring-indigo-500' : ''}"></button>`
         );
       }
-      weeksHtml.push(`<div class="space-y-1">${daysHtml.join('')}</div>`);
+      weeksHtml.push(`<div class="grid grid-rows-7 gap-1">${daysHtml.join('')}</div>`);
     }
-    heatmapEl.innerHTML = weeksHtml.join('');
-  }
 
+    if (monthsEl) monthsEl.innerHTML = monthLabelsHtml.join('');
+    heatmapEl.innerHTML = weeksHtml.join('');
+
+    if (detailEl) {
+      heatmapEl.querySelectorAll('.hm-cell').forEach(cell => {
+        const showDetail = () => {
+          detailEl.textContent = `📅 ${cell.dataset.hmLabel}`;
+          detailEl.className = 'text-[11px] font-extrabold text-indigo-700';
+        };
+        cell.addEventListener('mouseenter', showDetail);
+        cell.addEventListener('click', showDetail);
+      });
+    }
+  }
   // 🏅 段階式実績バッジ（5カテゴリー × 4段階）描画
   const achGridEl = document.getElementById('stats-achievements-grid');
   const achCountEl = document.getElementById('stats-total-badges-count');
