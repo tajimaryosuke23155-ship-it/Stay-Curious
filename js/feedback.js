@@ -51,16 +51,10 @@ const state = {
 
 function escapeHtml(str) {
   if (!str) return '';
-  const map = {
-    38: '&',
-    60: '<',
-    62: '>',
-    34: '"',
-    39: '''
-  };
-  return String(str).replace(/[&<>"']/g, (ch) => map[ch.charCodeAt(0)]);
+  const div = document.createElement('div');
+  div.textContent = String(str);
+  return div.innerHTML.replace(/"/g, '"');
 }
-
 
 function collectDeviceInfo() {
   const ua = navigator.userAgent || '';
