@@ -41,7 +41,7 @@ export function updateUrlParams(paramsObj, replace = false) {
 }
 
 export function switchDashboardSubView(subView = 'home', syncUrl = false, replace = false) {
-  const validViews = ['home', 'library', 'classes', 'explore', 'stats', 'calendar'];
+  const validViews = ['home', 'library', 'classes', 'explore', 'stats', 'calendar', 'feedback'];
   const target = validViews.includes(subView) ? subView : 'home';
   validViews.forEach(name => {
     const el = document.getElementById(`dash-subview-${name}`);
@@ -56,6 +56,9 @@ export function switchDashboardSubView(subView = 'home', syncUrl = false, replac
   });
   if (target === 'calendar' && window.refreshCalendar) {
     window.refreshCalendar();
+  }
+  if (target === 'feedback' && window.refreshFeedbackBoard) {
+    window.refreshFeedbackBoard();
   }
   if (syncUrl) {
     updateUrlParams(target === 'home' ? {} : { tab: target }, replace);
