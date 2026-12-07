@@ -1,6 +1,6 @@
 /**
  * js/admin.js
- * Stay Curious! 開発者専用管理コンソール ロジック
+ * Stay Curious! 開発者専用管理コンソール ロジック（完全修正版）
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -38,9 +38,8 @@ function escapeHtml(str) {
   if (!str) return '';
   const div = document.createElement('div');
   div.textContent = String(str);
-  return div.innerHTML.replace(/"/g, '"');
+  return div.innerHTML;
 }
-
 
 // ==========================================================================
 // 1. 管理者権限チェック（is_admin = true 以外は即座に index.html へ弾く）
@@ -60,7 +59,7 @@ async function initAdminConsole() {
 
     const { data: profile, error } = await supabase
       .from('profiles')
-      .select('is_admin, username')
+      .select('is_admin')
       .eq('id', user.id)
       .single();
 
@@ -120,7 +119,7 @@ async function loadAllData() {
     const [{ data: fbs, error: fbErr }, { data: votes }, { data: profs }] = await Promise.all([
       supabase.from('feedbacks').select('*').order('created_at', { ascending: false }),
       supabase.from('feedback_votes').select('feedback_id'),
-      supabase.from('profiles').select('id, username')
+      supabase.from('profiles').select('*')
     ]);
 
     if (fbErr) throw fbErr;
@@ -133,7 +132,7 @@ async function loadAllData() {
 
     profilesMap = {};
     (profs || []).forEach((p) => {
-      profilesMap[p.id] = p.username || '名称未設定';
+      profilesMap[p.id] = p.display_name || p.username || p.name || 'ユーザー';
     });
 
     updateKpis();
