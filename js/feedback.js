@@ -2,7 +2,6 @@
  * js/feedback.js
  * Stay Curious! ユーザー向けフィードバック・機能リクエスト投票・不適切通報モジュール
  */
-// 1行目の `import { supabase } from './supabase.js';` を以下に置き換える
 const CANDIDATE_FILES = ['./supabase.js', './config.js', './client.js', './db.js', './api.js', './auth.js'];
 
 async function resolveSupabase() {
@@ -30,10 +29,10 @@ const CATEGORY_META = {
 };
 
 const STATUS_META = {
-  open:        { label: '受付中',       badgeClass: 'bg-slate-100 text-slate-600' },
-  in_progress: { label: '🔥 対応中',     badgeClass: 'bg-amber-100 text-amber-800' },
+  open:        { label: '受付中',         badgeClass: 'bg-slate-100 text-slate-600' },
+  in_progress: { label: '🔥 対応中',       badgeClass: 'bg-amber-100 text-amber-800' },
   resolved:    { label: '✅ 実装・解決済', badgeClass: 'bg-emerald-100 text-emerald-700' },
-  closed:      { label: 'クローズ',     badgeClass: 'bg-gray-100 text-gray-500' }
+  closed:      { label: 'クローズ',       badgeClass: 'bg-gray-100 text-gray-500' }
 };
 
 const state = {
@@ -219,13 +218,6 @@ window.openFeedbackModal = function (opts = {}) {
 
 async function handleFeedbackSubmit(e) {
   e.preventDefault();
-  const { data: userData } = await supabase.auth.getUser();
-  const user = userData?.user;
-  if (!user) {
-    alert('送信するにはログインが必要です。');
-    return;
-  }
-
   const submitBtn = document.getElementById('sc-fb-submit-btn');
   const title = document.getElementById('sc-fb-title').value.trim();
   const body = document.getElementById('sc-fb-body').value.trim();
@@ -238,6 +230,14 @@ async function handleFeedbackSubmit(e) {
   submitBtn.textContent = '送信中...';
 
   try {
+    const supabase = await resolveSupabase();
+    const { data: userData } = await supabase.auth.getUser();
+    const user = userData?.user;
+    if (!user) {
+      alert('送信するにはログインが必要です。');
+      return;
+    }
+
     const payload = {
       user_id: user.id,
       category: cat,
@@ -276,12 +276,13 @@ export async function refreshFeedbackView() {
   const container = document.getElementById('sc-feedback-view-container');
   if (!container) return;
 
-  const { data: userData } = await supabase.auth.getUser();
-  const user = userData?.user || null;
-
   container.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">読み込み中...</div>`;
 
   try {
+    const supabase = await resolveSupabase();
+    const { data: userData } = await supabase.auth.getUser();
+    const user = userData?.user || null;
+
     const { data: pubData, error: pubErr } = await supabase
       .from('feedbacks')
       .select('*')
@@ -404,7 +405,6 @@ function renderFeedbackView(container) {
 
   container.innerHTML = `
     <div class="space-y-6">
-      <!-- ヘッダーカード -->
       <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 class="text-xl font-extrabold text-slate-900">💡 ご意見・機能リクエスト</h2>
@@ -416,7 +416,6 @@ function renderFeedbackView(container) {
         </button>
       </div>
 
-      <!-- みんなの機能リクエストボード -->
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-base font-extrabold text-slate-800">🗳️ みんなの機能リクエスト（投票ボード）</h3>
@@ -438,7 +437,6 @@ function renderFeedbackView(container) {
         </div>
       </section>
 
-      <!-- 自分が送った履歴 -->
       <section class="space-y-3 pt-4 border-t border-slate-200">
         <h3 class="text-sm font-extrabold text-slate-700">📬 あなたが送信したフィードバック・報告履歴</h3>
         <div class="space-y-2">
@@ -468,15 +466,16 @@ function renderFeedbackView(container) {
 }
 
 async function toggleVote(feedbackId) {
-  const { data: userData } = await supabase.auth.getUser();
-  const user = userData?.user;
-  if (!user) {
-    alert('投票するにはログインが必要です。');
-    return;
-  }
-
-  const alreadyVoted = state.myVotes.has(feedbackId);
   try {
+    const supabase = await resolveSupabase();
+    const { data: userData } = await supabase.auth.getUser();
+    const user = userData?.user;
+    if (!user) {
+      alert('投票するにはログインが必要です。');
+      return;
+    }
+
+    const alreadyVoted = state.myVotes.has(feedbackId);
     if (alreadyVoted) {
       const { error } = await supabase
         .from('feedback_votes')
