@@ -36,13 +36,9 @@ let sortBy = 'newest';
 
 function escapeHtml(str) {
   if (!str) return '';
-  return String(str).replace(/[&<>"']/g, (ch) => ({
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
-    "'": '''
-  })[ch]);
+  const div = document.createElement('div');
+  div.textContent = String(str);
+  return div.innerHTML.replace(/"/g, '"');
 }
 
 
