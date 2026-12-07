@@ -2,7 +2,7 @@
  * js/feedback.js
  * Stay Curious! ユーザー向けフィードバック・機能リクエスト投票・不適切通報モジュール
  */
-const CANDIDATE_FILES = ['./supabase.js', './config.js', './client.js', './db.js', './api.js', './auth.js'];
+const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
 async function resolveSupabase() {
   if (window.supabaseClient) return window.supabaseClient;
@@ -14,9 +14,7 @@ async function resolveSupabase() {
         window.supabaseClient = client;
         return client;
       }
-    } catch (_) {
-      // ファイルが存在しない場合はスキップ
-    }
+    } catch (_) {}
   }
   throw new Error('Supabaseクライアントが見つかりませんでした');
 }
@@ -493,16 +491,14 @@ async function toggleVote(feedbackId) {
 }
 
 // ==========================================================================
-// 3. ナビゲーション連動＆サブビュー表示（クリックで確実に画面切り替え）
+// 3. ナビゲーション連動＆サブビュー表示
 // ==========================================================================
 function openFeedbackSubview() {
-  // 1. ログイン後ダッシュボードを表示状態にする
   const authSec = document.getElementById('auth-section');
   const dashSec = document.getElementById('dashboard-section');
   if (authSec) authSec.classList.add('hidden');
   if (dashSec) dashSec.classList.remove('hidden');
 
-  // 2. 他の全セクション（単語帳詳細・学習・プロフィール等）と他サブビューを隠す
   ['deck-detail-section', 'study-section', 'creator-section', 'class-detail-section', 'folder-detail-section'].forEach((id) => {
     document.getElementById(id)?.classList.add('hidden');
   });
@@ -510,51 +506,38 @@ function openFeedbackSubview() {
     el.classList.add('hidden');
   });
 
-  // 3. ご意見・リクエスト画面を表示
   const targetView = document.getElementById('dash-subview-feedback');
   if (targetView) targetView.classList.remove('hidden');
 
-  // 4. 左ドロワーメニューを閉じる
   document.getElementById('nav-drawer-panel')?.classList.add('-translate-x-full');
   document.getElementById('nav-drawer-backdrop')?.classList.add('hidden');
 
-  // 5. メニューの選択中スタイルを更新
-  document.querySelectorAll('.nav-drawer-item').forEach((btn) => {
-    const active = btn.dataset.navTarget === 'feedback';
+  document.querySelectorAll('.nav-drawer-item, #drawer-feedback-btn').forEach((btn) => {
+    const active = btn.id === 'drawer-feedback-btn' || btn.dataset.navTarget === 'feedback';
     btn.classList.toggle('bg-indigo-50', active);
     btn.classList.toggle('text-indigo-700', active);
     btn.classList.toggle('text-slate-600', !active);
   });
 
-  // 6. 投票ボードと履歴を読み込む
   refreshFeedbackView();
 }
 
-function setupAutoObserver() {
+function setupFeedbackModule() {
   ensureFeedbackModal();
 
-  // 左メニューの「💡 ご意見・リクエスト」ボタンに直接クリック処理を紐付け
-  document.querySelectorAll('[data-nav-target="feedback"]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+  // ドキュメント全体でクリックを監視（DOM生成タイミングに左右されない）
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('#drawer-feedback-btn, [data-nav-target="feedback"]');
+    if (btn) {
       e.preventDefault();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       openFeedbackSubview();
-    });
-  });
-
-  const subview = document.getElementById('dash-subview-feedback');
-  if (!subview) return;
-
-  const observer = new MutationObserver(() => {
-    if (!subview.classList.contains('hidden')) {
-      refreshFeedbackView();
     }
-  });
-  observer.observe(subview, { attributes: true, attributeFilter: ['class'] });
+  }, true);
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', setupAutoObserver);
+  document.addEventListener('DOMContentLoaded', setupFeedbackModule);
 } else {
-  setupAutoObserver();
+  setupFeedbackModule();
 }
