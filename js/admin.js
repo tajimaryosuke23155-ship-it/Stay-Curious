@@ -2,7 +2,7 @@
  * js/admin.js
  * Stay Curious! 開発者専用管理コンソール ロジック
  */
-const CANDIDATE_FILES = ['./supabase.js', './config.js', './client.js', './db.js', './api.js', './auth.js'];
+const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
 async function resolveSupabase() {
   if (window.supabaseClient) return window.supabaseClient;
