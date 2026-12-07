@@ -57,8 +57,8 @@ export function switchDashboardSubView(subView = 'home', syncUrl = false, replac
   if (target === 'calendar' && window.refreshCalendar) {
     window.refreshCalendar();
   }
-  if (target === 'feedback' && window.refreshFeedbackBoard) {
-    window.refreshFeedbackBoard();
+  if (target === 'feedback' && window.refreshFeedbackView) {
+    window.refreshFeedbackView();
   }
   if (syncUrl) {
     updateUrlParams(target === 'home' ? {} : { tab: target }, replace);
