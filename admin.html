@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stay Curious! 開発者管理コンソール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+
+  <!-- 権限チェック中のローディング画面 -->
+  <div id="admin-guard-screen" class="fixed inset-0 z-50 bg-slate-900 text-white flex flex-col items-center justify-center p-6 text-center space-y-3">
+    <div class="text-4xl animate-bounce">🦉</div>
+    <p id="admin-guard-msg" class="text-sm font-bold text-slate-300">開発者権限を確認しています...</p>
+  </div>
+
+  <!-- メイン管理コンソール（is_admin = true のみ表示） -->
+  <div id="admin-app" class="hidden">
+    <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-md">
+      <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-base">🛠️</span>
+          <div>
+            <h1 class="text-base md:text-lg font-extrabold tracking-tight">Stay Curious! 開発者コンソール</h1>
+            <p class="text-[10px] text-slate-400">フィードバック・バグ解析・不適切コンテンツ管理</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="admin-refresh-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold transition">
+            🔄 再読み込み
+          </button>
+          <a href="./index.html" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold transition">
+            ← アプリ本体へ
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+      <!-- サマリーKPIカード -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+          <p class="text-xs font-bold text-slate-500">⏳ 未対応の合計</p>
+          <p id="kpi-open-total" class="text-2xl font-extrabold text-indigo-600 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-rose-200 shadow-2xs">
+          <p class="text-xs font-bold text-rose-600">🚨 未対応の通報</p>
+          <p id="kpi-open-reports" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-amber-200 shadow-2xs">
+          <p class="text-xs font-bold text-amber-700">🐛 未対応のバグ</p>
+          <p id="kpi-open-bugs" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-emerald-200 shadow-2xs">
+          <p class="text-xs font-bold text-emerald-700">✅ 解決・実装済み</p>
+          <p id="kpi-resolved-total" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- フィルター＆並び替えバー -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-cat-filter="all" class="admin-cat-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white">すべて</button>
+          <button type="button" data-cat-filter="report" class="admin-cat-tab px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-rose-50">🚨 通報</button>
+          <button type="button" data-cat-filter="bug" class="admin-cat-tab px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-amber-50">🐛 バグ</button>
+          <button type="button" data-cat-filter="feature" class="admin-cat-tab px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-indigo-50">💡 機能要望</button>
+          <button type="button" data-cat-filter="other" class="admin-cat-tab px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">💬 その他</button>
+        </div>
+
+        <div class="flex items-center gap-2 text-xs">
+          <select id="admin-status-filter" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-700">
+            <option value="unfinished" selected>未対応・対応中のみ</option>
+            <option value="all">全ステータス</option>
+            <option value="open">未対応 (open)</option>
+            <option value="in_progress">対応中 (in_progress)</option>
+            <option value="resolved">解決・実装済 (resolved)</option>
+            <option value="closed">クローズ (closed)</option>
+          </select>
+          <select id="admin-sort-select" class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-700">
+            <option value="newest">🕒 新着順</option>
+            <option value="votes">👍 投票数順</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- フィードバック一覧コンテナ -->
+      <div id="admin-feedback-list" class="space-y-4"></div>
+    </main>
+  </div>
+
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
