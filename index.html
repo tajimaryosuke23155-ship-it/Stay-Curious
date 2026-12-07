@@ -235,6 +235,10 @@
           <span class="text-base">👤</span>
           <span>マイプロフィール</span>
         </button>
+        <button type="button" data-nav-target="feedback" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100 transition">
+          <span class="text-base">💡</span>
+          <span>ご意見・リクエスト</span>
+        </button>
       </nav>
     </div>
     <div class="p-4 border-t border-slate-100 space-y-2.5">
@@ -1041,8 +1045,13 @@
           <div id="calendar-selected-events-list" class="space-y-3"></div>
         </div>
       </div>
+    <!-- ▼ ここから追加：[サブビュー G] 💡 ご意見・リクエスト -->
+      <div id="dash-subview-feedback" class="hidden space-y-6">
+        <div id="sc-feedback-view-container"></div>
+      </div>
+      <!-- ▲ ここまで追加 -->
     </section>
-
+    
     <!-- 3. 単語帳詳細 & カード一覧画面 -->
     <section id="deck-detail-section" class="hidden space-y-5">
       <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-4">
@@ -1530,10 +1539,22 @@
     </div>
   </div>
   
-  <script>
-    window.addEventListener('error', (e) => alert('エラー: ' + e.message + '\n場所: ' + e.filename));
-    window.addEventListener('unhandledrejection', (e) => alert('非同期エラー: ' + e.reason));
-  </script>
+  <script type="module" src="js/feedback.js"></script>
   <script type="module" src="js/main.js"></script>
+  <script>
+    window.addEventListener('error', (e) => {
+      if (confirm('エラーが発生しました: ' + e.message + '\n\nこのエラーを開発者に報告しますか？')) {
+        window.openFeedbackModal?.({
+          category: 'bug',
+          targetType: 'system',
+          presetTitle: 'アプリエラー: ' + (e.message || '不明なエラー'),
+          presetBody: '【発生場所】' + (e.filename || '') + ':' + (e.lineno || '') + '\n【詳細】' + (e.message || '')
+        });
+      }
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      console.error('Unhandled rejection:', e.reason);
+    });
+  </script>
 </body>
 </html>
