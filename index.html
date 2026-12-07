@@ -192,7 +192,8 @@
     </div>
   </header>
 
-  <!-- 左スライド・ドロワーメニュー -->
+  
+<!-- 左スライド・ドロワーメニュー -->
   <div id="nav-drawer-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
   <aside id="nav-drawer-panel" class="fixed top-0 left-0 bottom-0 z-50 w-72 bg-white border-r border-slate-200 shadow-2xl -translate-x-full flex flex-col justify-between">
     <div class="p-4 space-y-6">
@@ -235,10 +236,10 @@
           <span class="text-base">👤</span>
           <span>マイプロフィール</span>
         </button>
-        <button type="button" id="drawer-feedback-btn" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100 transition">
-          <span class="text-base">💡</span>
-          <span>ご意見・リクエスト</span>
-        </button>
+        <button type="button" id="drawer-feedback-btn" data-nav-target="feedback" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+  <span class="text-base">💡</span>
+  <span>ご意見・リクエスト</span>
+</button>
       </nav>
     </div>
     <div class="p-4 border-t border-slate-100 space-y-2.5">
