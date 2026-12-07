@@ -493,10 +493,55 @@ async function toggleVote(feedbackId) {
 }
 
 // ==========================================================================
-// 3. サブビュー表示検知（#dash-subview-feedback が表示されたら自動リロード）
+// 3. ナビゲーション連動＆サブビュー表示（クリックで確実に画面切り替え）
 // ==========================================================================
+function openFeedbackSubview() {
+  // 1. ログイン後ダッシュボードを表示状態にする
+  const authSec = document.getElementById('auth-section');
+  const dashSec = document.getElementById('dashboard-section');
+  if (authSec) authSec.classList.add('hidden');
+  if (dashSec) dashSec.classList.remove('hidden');
+
+  // 2. 他の全セクション（単語帳詳細・学習・プロフィール等）と他サブビューを隠す
+  ['deck-detail-section', 'study-section', 'creator-section', 'class-detail-section', 'folder-detail-section'].forEach((id) => {
+    document.getElementById(id)?.classList.add('hidden');
+  });
+  document.querySelectorAll('[id^="dash-subview-"]').forEach((el) => {
+    el.classList.add('hidden');
+  });
+
+  // 3. ご意見・リクエスト画面を表示
+  const targetView = document.getElementById('dash-subview-feedback');
+  if (targetView) targetView.classList.remove('hidden');
+
+  // 4. 左ドロワーメニューを閉じる
+  document.getElementById('nav-drawer-panel')?.classList.add('-translate-x-full');
+  document.getElementById('nav-drawer-backdrop')?.classList.add('hidden');
+
+  // 5. メニューの選択中スタイルを更新
+  document.querySelectorAll('.nav-drawer-item').forEach((btn) => {
+    const active = btn.dataset.navTarget === 'feedback';
+    btn.classList.toggle('bg-indigo-50', active);
+    btn.classList.toggle('text-indigo-700', active);
+    btn.classList.toggle('text-slate-600', !active);
+  });
+
+  // 6. 投票ボードと履歴を読み込む
+  refreshFeedbackView();
+}
+
 function setupAutoObserver() {
   ensureFeedbackModal();
+
+  // 左メニューの「💡 ご意見・リクエスト」ボタンに直接クリック処理を紐付け
+  document.querySelectorAll('[data-nav-target="feedback"]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openFeedbackSubview();
+    });
+  });
+
   const subview = document.getElementById('dash-subview-feedback');
   if (!subview) return;
 
