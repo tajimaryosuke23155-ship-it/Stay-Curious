@@ -284,7 +284,11 @@ function renderList() {
 
 async function updateFeedback(id, patch) {
   try {
-    const { error } = await supabase.from('feedbacks').update(patch).eq('id', id);
+    const { error } = await supabase.rpc('admin_update_feedback', {
+      p_id: id,
+      p_status: patch.status ?? null,
+      p_admin_reply: patch.admin_reply ?? null
+    });
     if (error) throw error;
     alert('更新しました！（解決済み・返信の場合はユーザーへ自動通知されます）');
     await loadAllData();
