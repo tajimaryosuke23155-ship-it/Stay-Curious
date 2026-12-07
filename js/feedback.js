@@ -493,47 +493,23 @@ async function toggleVote(feedbackId) {
 // ==========================================================================
 // 3. ナビゲーション連動＆サブビュー表示
 // ==========================================================================
-function openFeedbackSubview() {
-  const authSec = document.getElementById('auth-section');
-  const dashSec = document.getElementById('dashboard-section');
-  if (authSec) authSec.classList.add('hidden');
-  if (dashSec) dashSec.classList.remove('hidden');
-
-  ['deck-detail-section', 'study-section', 'creator-section', 'class-detail-section', 'folder-detail-section'].forEach((id) => {
-    document.getElementById(id)?.classList.add('hidden');
-  });
-  document.querySelectorAll('[id^="dash-subview-"]').forEach((el) => {
-    el.classList.add('hidden');
-  });
-
-  const targetView = document.getElementById('dash-subview-feedback');
-  if (targetView) targetView.classList.remove('hidden');
-
-  document.getElementById('nav-drawer-panel')?.classList.add('-translate-x-full');
-  document.getElementById('nav-drawer-backdrop')?.classList.add('hidden');
-
-  document.querySelectorAll('.nav-drawer-item, #drawer-feedback-btn').forEach((btn) => {
-    const active = btn.id === 'drawer-feedback-btn' || btn.dataset.navTarget === 'feedback';
-    btn.classList.toggle('bg-indigo-50', active);
-    btn.classList.toggle('text-indigo-700', active);
-    btn.classList.toggle('text-slate-600', !active);
-  });
-
-  refreshFeedbackView();
-}
-
 function setupFeedbackModule() {
   ensureFeedbackModal();
 
-  // ドキュメント全体でクリックを監視（DOM生成タイミングに左右されない）
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('#drawer-feedback-btn, [data-nav-target="feedback"]');
-    if (btn) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      openFeedbackSubview();
-    }
-  }, true);
+  // index.html側のボタンに nav-drawer-item や data-nav-target="feedback" が
+  // 付いていない場合でも、dashboard.js / router.js の正規ルートに合流させる
+  const fbBtn = document.getElementById('drawer-feedback-btn');
+  if (fbBtn && !fbBtn.classList.contains('nav-drawer-item')) {
+    fbBtn.dataset.navTarget = 'feedback';
+    fbBtn.classList.add('nav-drawer-item');
+    fbBtn.addEventListener('click', async () => {
+      document.getElementById('nav-drawer-panel')?.classList.add('-translate-x-full');
+      document.getElementById('nav-drawer-backdrop')?.classList.add('hidden');
+      const { switchDashboardSubView, showView } = await import('./router.js');
+      switchDashboardSubView('feedback', true);
+      showView('dashboard');
+    });
+  }
 }
 
 if (document.readyState === 'loading') {
