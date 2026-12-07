@@ -36,13 +36,15 @@ let sortBy = 'newest';
 
 function escapeHtml(str) {
   if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, ''');
+  return String(str).replace(/[&<>"']/g, (ch) => ({
+    '&': '&',
+    '<': '<',
+    '>': '>',
+    '"': '"',
+    "'": '''
+  })[ch]);
 }
+
 
 // ==========================================================================
 // 1. 管理者権限チェック（is_admin = true 以外は即座に index.html へ弾く）
