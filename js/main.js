@@ -35,5 +35,12 @@ initNotificationEvents({ openDeck, refreshCalendar });
 
 window.refreshCalendar = refreshCalendar;
 window.startNotificationService = startNotificationService;
+window.refreshMaintenanceRole = refreshMaintenanceRole;
 
-initAuthSession();
+// 1. 起動直後にメンテナンス状態をチェック＆監視開始
+initMaintenanceGuard();
+
+// 2. セッション復元後に開発者権限を再判定（開発者ならロック解除＆管理ボタン表示）
+Promise.resolve(initAuthSession()).finally(() => {
+  refreshMaintenanceRole();
+});
