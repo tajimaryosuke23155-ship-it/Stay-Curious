@@ -297,15 +297,24 @@ export function openMaintenanceAdminModal() {
         </div>
 
         <div>
-          <label class="block font-bold text-slate-600 mb-1">作業内容（かんたんに）</label>
+          <label class="block font-bold text-slate-600 mb-1">作業内容（メンテ画面・予告に表示）</label>
           <input id="sc-maint-input-reason" type="text" maxlength="120" value="${escapeHtml(currentConfig.reason || '')}"
             placeholder="例：新機能の追加とデータ整理を行います"
             class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-xs">
         </div>
 
+        <div class="rounded-xl bg-indigo-50/70 border border-indigo-200/80 p-3.5 space-y-1.5">
+          <label class="block font-extrabold text-indigo-900">
+            🔔 解除時の完了お知らせ（任意・ベルマークに通知）
+          </label>
+          <textarea id="sc-maint-release-note" rows="2" maxlength="200"
+            placeholder="例：音声読み上げ機能を追加しました！ぜひ試してみてください。（※空欄のまま解除すると通知は送りません）"
+            class="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"></textarea>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
           <button type="button" id="sc-maint-clear-btn"
-            class="px-3 py-2 rounded-xl font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition">
+            class="px-3.5 py-2.5 rounded-xl font-extrabold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 transition">
             ✅ すべて解除（通常稼働に戻す）
           </button>
           <button type="submit" id="sc-maint-save-btn"
@@ -330,14 +339,29 @@ export function openMaintenanceAdminModal() {
     if (e.target === modal) closeModal();
   });
 
-  // すべて解除ボタン
+  // すべて解除ボタン（メッセージ入力時のみ全ユーザーのベルマークに通知）
   document.getElementById('sc-maint-clear-btn')?.addEventListener('click', async () => {
+    const releaseNote = document.getElementById('sc-maint-release-note')?.value.trim() || '';
+
     await saveMaintenanceSettings({
       is_maintenance: false,
       scheduled_start: null,
       scheduled_end: null,
       reason: ''
-    });
+    }, { silentAlert: Boolean(releaseNote) });
+
+    if (releaseNote) {
+      const { data: sentCount, error } = await supabaseClient.rpc('broadcast_maintenance_notice', {
+        p_title: '🎉 メンテナンスが完了しました',
+        p_body: releaseNote
+      });
+      if (error) {
+        alert('解除は完了しましたが、通知の送信に失敗しました: ' + error.message);
+      } else {
+        alert(`メンテナンスを解除し、${sentCount ?? ''}人のベルマークに完了通知を送りました！`);
+      }
+    }
+
     closeModal();
   });
 
@@ -358,6 +382,7 @@ export function openMaintenanceAdminModal() {
     closeModal();
   });
 }
+
 
 async function saveMaintenanceSettings(nextValues) {
   const { data, error } = await supabaseClient
