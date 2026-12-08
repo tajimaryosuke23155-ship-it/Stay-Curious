@@ -415,11 +415,22 @@ export function initNotificationEvents(handlers = {}) {
     }
 
     popover.classList.add('hidden');
+
+    const isFeedbackNotif =
+      notif.link_type === 'feedback' ||
+      notif.type === 'feedback' ||
+      notif.type === 'feedback_reply' ||
+      (notif.title && (notif.title.includes('ご意見') || notif.title.includes('リクエスト') || notif.title.includes('報告') || notif.title.includes('フィードバック')));
+
     if (notif.link_type === 'deck' && notif.link_id && handlers.openDeck) {
       await handlers.openDeck(notif.link_id);
     } else if (notif.link_type === 'stats') {
       switchDashboardSubView('stats', true);
       showView('dashboard');
+    } else if (isFeedbackNotif) {
+      switchDashboardSubView('feedback', true);
+      showView('dashboard');
+      if (window.refreshFeedbackView) await window.refreshFeedbackView();
     } else {
       switchDashboardSubView('calendar', true);
       showView('dashboard');
