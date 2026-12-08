@@ -6,10 +6,22 @@ import { updateUrlParams, showView } from './router.js';
 import { getUserClasses } from './classes.js';
 import { startQuizSession } from './study.js';
 import { getUserFolders } from './folders.js';
-import { loadUserStarredCards, updateDeckStarCountUI, getThreeWayLabels } from './studyOptions.js';
+import { loadUserStarredCards, updateDeckStarCountUI } from './studyOptions.js';
 import { initImportExportEvents } from './importExport.js';
-import { sanitizeRichHtml, getFontClass } from './richText.js';
-import { renderCardImageHtml } from './imageUpload.js';
+import {
+  renderRichEditorHtml,
+  bindRichEditors,
+  getRichEditorValue,
+  sanitizeRichHtml,
+  getFontClass,
+  FONT_OPTIONS
+} from './richText.js';
+import {
+  renderImagePickerHtml,
+  bindImagePickers,
+  getPickedImageUrl,
+  renderCardImageHtml
+} from './imageUpload.js';
 import { trackRecentAccess } from './recentTracker.js';
 import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
 import { openDeckEditMode, exitDeckEditMode } from './deckEditor.js';
@@ -242,12 +254,25 @@ export async function loadCardsAndStats(deckId) {
   const cardsListEl = document.getElementById('cards-list');
   cardsListEl.innerHTML = '<p class="text-slate-500 text-sm">カードと学習履歴を読み込み中...</p>';
   await loadUserStarredCards();
-  const { data: cards, error } = await supabaseClient
+
+  let { data: cards, error } = await supabaseClient
     .from('cards')
     .select('*')
     .eq('deck_id', deckId)
     .order('position', { ascending: true })
     .order('created_at', { ascending: true });
+
+  // position 列が未反映の環境では created_at 順で自動フォールバック
+  if (error && String(error.message || '').includes('position')) {
+    const fallback = await supabaseClient
+      .from('cards')
+      .select('*')
+      .eq('deck_id', deckId)
+      .order('created_at', { ascending: true });
+    cards = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) {
     cardsListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
     return;
@@ -388,7 +413,7 @@ export function renderFilteredCardsList() {
     }
     const metaText = [card.page_number !== null ? `P.${card.page_number}` : '', card.question_number || ''].filter(Boolean).join(' / ');
     return `
-      <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-2xs border ${isWeak ? 'border-rose-200' : 'border-slate-200/80'}">
+      <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-2xs border ${isWeak ? 'border-rose-200' : 'border-slate-200/80'} space-y-3">
         <div class="flex justify-between items-start gap-3">
           <div class="space-y-1 flex-1">
             <div class="flex flex-wrap items-center gap-2">
@@ -406,8 +431,13 @@ export function renderFilteredCardsList() {
               title="${isStarred ? '星マークを外す' : '星マークをつける'}">
               ${isStarred ? '★' : '☆'}
             </button>
+            ${state.isDeckOwner ? `
+              <button type="button" onclick="window.openEditCard('${card.id}')" class="text-xs bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 px-2.5 py-1 rounded font-medium transition">✎ 編集</button>
+              <button type="button" onclick="window.deleteCard('${card.id}')" class="text-xs text-rose-500 hover:bg-rose-50 px-2.5 py-1 rounded font-medium transition">削除</button>
+            ` : ''}
           </div>
         </div>
+        <div id="card-edit-form-${card.id}" class="hidden pt-3 border-t border-slate-100 bg-slate-50 p-3.5 rounded-lg space-y-2.5"></div>
       </div>
     `;
   }).join('');
@@ -528,5 +558,198 @@ export function initDeckDetailEvents() {
       await supabaseClient.from('folder_decks').insert([{ folder_id: folderId, deck_id: deckId }]);
     }
     await renderDeckFolderToggles(deckId);
+  };
+
+  // 閲覧モードでの個別カード削除
+  window.deleteCard = async function(cardId) {
+    if (!state.isDeckOwner || !confirm('このカードを削除しますか？')) return;
+    const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
+    if (error) alert(`削除エラー: ${error.message}`);
+    else if (state.currentDeck) {
+      invalidateGlobalSearchCache();
+      await loadCardsAndStats(state.currentDeck.id);
+    }
+  };
+
+  // 閲覧モードでの個別カード編集フォーム展開
+  window.openEditCard = function(cardId) {
+    if (!state.isDeckOwner) return;
+    const card = state.currentCards.find(c => c.id === cardId);
+    const formBox = document.getElementById(`card-edit-form-${cardId}`);
+    if (!card || !formBox) return;
+
+    // すでに開いていれば閉じる（トグル動作）
+    if (!formBox.classList.contains('hidden')) {
+      formBox.classList.add('hidden');
+      return;
+    }
+
+    const currentFont = card.content?.font || 'sans';
+    const fontSelectHtml = `
+      <div class="flex items-center justify-end gap-2">
+        <label class="text-[11px] text-slate-500">フォント:</label>
+        <select id="edit-font-${cardId}" class="border rounded px-2 py-1 text-xs bg-white">
+          ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${currentFont === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+        </select>
+      </div>
+    `;
+    let fieldsHtml = '';
+    if (card.card_type === 'basic') {
+      fieldsHtml = `
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">表面</label>
+          ${renderRichEditorHtml({ id: `edit-front-${cardId}`, initialHtml: card.content.front, minHeightClass: 'min-h-[56px]' })}
+          ${renderImagePickerHtml({ id: `edit-front-img-${cardId}`, initialUrl: card.content.frontImage || '', label: '表面の画像を添付' })}
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">裏面</label>
+          ${renderRichEditorHtml({ id: `edit-back-${cardId}`, initialHtml: card.content.back, minHeightClass: 'min-h-[56px]' })}
+          ${renderImagePickerHtml({ id: `edit-back-img-${cardId}`, initialUrl: card.content.backImage || '', label: '裏面の画像を添付' })}
+        </div>
+      `;
+    } else if (card.card_type === 'three_way') {
+      const lb = card.content.labels || {};
+      fieldsHtml = `
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-0.5">項目名A</label>
+            <input type="text" id="edit-3way-label-a-${cardId}" value="${escapeHtml(lb.a || '要素A')}" class="w-full border rounded px-2 py-1 text-xs bg-white">
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-0.5">項目名B</label>
+            <input type="text" id="edit-3way-label-b-${cardId}" value="${escapeHtml(lb.b || '要素B')}" class="w-full border rounded px-2 py-1 text-xs bg-white">
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-0.5">項目名C</label>
+            <input type="text" id="edit-3way-label-c-${cardId}" value="${escapeHtml(lb.c || '要素C')}" class="w-full border rounded px-2 py-1 text-xs bg-white">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-teal-700 mb-1">要素A</label>
+          ${renderRichEditorHtml({ id: `edit-3way-a-${cardId}`, initialHtml: card.content.a, minHeightClass: 'min-h-[48px]' })}
+          ${renderImagePickerHtml({ id: `edit-3way-a-img-${cardId}`, initialUrl: card.content.aImage || '', label: '要素Aの画像' })}
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-teal-700 mb-1">要素B</label>
+          ${renderRichEditorHtml({ id: `edit-3way-b-${cardId}`, initialHtml: card.content.b, minHeightClass: 'min-h-[48px]' })}
+          ${renderImagePickerHtml({ id: `edit-3way-b-img-${cardId}`, initialUrl: card.content.bImage || '', label: '要素Bの画像' })}
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-teal-700 mb-1">要素C</label>
+          ${renderRichEditorHtml({ id: `edit-3way-c-${cardId}`, initialHtml: card.content.c, minHeightClass: 'min-h-[48px]' })}
+          ${renderImagePickerHtml({ id: `edit-3way-c-img-${cardId}`, initialUrl: card.content.cImage || '', label: '要素Cの画像' })}
+        </div>
+      `;
+    } else if (card.card_type === 'order') {
+      fieldsHtml = `
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>
+          ${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, minHeightClass: 'min-h-[44px]' })}
+          ${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '問題画像を添付' })}
+        </div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">正解順（1行に1つずつ）</label><textarea id="edit-items-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.items.join('\n'))}</textarea></div>
+      `;
+    } else if (card.card_type === 'multi_element') {
+      fieldsHtml = `
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">問題文</label>
+          ${renderRichEditorHtml({ id: `edit-prompt-${cardId}`, initialHtml: card.content.prompt, minHeightClass: 'min-h-[44px]' })}
+          ${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '問題画像を添付' })}
+        </div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">正解要素（1行に1つずつ）</label><textarea id="edit-answers-${cardId}" rows="3" class="w-full border rounded p-2 text-sm bg-white">${escapeHtml(card.content.answers.join('\n'))}</textarea></div>
+      `;
+    } else if (card.card_type === 'cloze') {
+      fieldsHtml = `
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">穴埋め文章（{{語句}} で空欄指定）</label>
+          ${renderRichEditorHtml({ id: `edit-cloze-${cardId}`, initialHtml: card.content.text, minHeightClass: 'min-h-[64px]' })}
+          ${renderImagePickerHtml({ id: `edit-img-${cardId}`, initialUrl: card.content.image || '', label: '図表・参考画像を添付' })}
+        </div>
+      `;
+    }
+    formBox.innerHTML = `
+      ${fontSelectHtml}
+      ${fieldsHtml}
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block text-[11px] text-slate-500 mb-0.5">ページ番号</label><input type="number" id="edit-page-${cardId}" value="${card.page_number !== null ? card.page_number : ''}" class="w-full border rounded p-1.5 text-xs bg-white"></div>
+        <div><label class="block text-[11px] text-slate-500 mb-0.5">問題番号</label><input type="text" id="edit-qnum-${cardId}" value="${card.question_number ? escapeHtml(card.question_number) : ''}" class="w-full border rounded p-1.5 text-xs bg-white"></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="document.getElementById('card-edit-form-${cardId}').classList.add('hidden')" class="text-xs bg-white border border-slate-300 text-slate-600 px-3 py-1.5 rounded font-semibold">キャンセル</button>
+        <button type="button" onclick="window.saveEditedCard('${cardId}')" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded font-bold">変更を保存</button>
+      </div>
+    `;
+    formBox.classList.remove('hidden');
+    bindRichEditors(formBox);
+    bindImagePickers(formBox);
+  };
+
+  // 閲覧モードでの個別カード保存
+  window.saveEditedCard = async function(cardId) {
+    if (!state.isDeckOwner || !state.currentDeck) return;
+    const card = state.currentCards.find(c => c.id === cardId);
+    if (!card) return;
+    const font = document.getElementById(`edit-font-${cardId}`)?.value || 'sans';
+    let newContent = null;
+    if (card.card_type === 'basic') {
+      const frontObj = getRichEditorValue(`edit-front-${cardId}`);
+      const backObj = getRichEditorValue(`edit-back-${cardId}`);
+      const frontImage = getPickedImageUrl(`edit-front-img-${cardId}`) || null;
+      const backImage = getPickedImageUrl(`edit-back-img-${cardId}`) || null;
+      if ((!frontObj.text && !frontImage) || (!backObj.text && !backImage)) {
+        return alert('表面と裏面の両方に文字または画像を入力してください');
+      }
+      newContent = { front: frontObj.html, back: backObj.html, frontImage, backImage, font };
+    } else if (card.card_type === 'three_way') {
+      const aObj = getRichEditorValue(`edit-3way-a-${cardId}`);
+      const bObj = getRichEditorValue(`edit-3way-b-${cardId}`);
+      const cObj = getRichEditorValue(`edit-3way-c-${cardId}`);
+      const aImage = getPickedImageUrl(`edit-3way-a-img-${cardId}`) || null;
+      const bImage = getPickedImageUrl(`edit-3way-b-img-${cardId}`) || null;
+      const cImage = getPickedImageUrl(`edit-3way-c-img-${cardId}`) || null;
+      if ((!aObj.text && !aImage) || (!bObj.text && !bImage) || (!cObj.text && !cImage)) {
+        return alert('要素A・要素B・要素Cの3つすべてに文字または画像を入力してください');
+      }
+      const labelA = document.getElementById(`edit-3way-label-a-${cardId}`)?.value.trim() || '要素A';
+      const labelB = document.getElementById(`edit-3way-label-b-${cardId}`)?.value.trim() || '要素B';
+      const labelC = document.getElementById(`edit-3way-label-c-${cardId}`)?.value.trim() || '要素C';
+      newContent = {
+        a: aObj.html,
+        b: bObj.html,
+        c: cObj.html,
+        aImage,
+        bImage,
+        cImage,
+        labels: { a: labelA, b: labelB, c: labelC },
+        font
+      };
+    } else if (card.card_type === 'order') {
+      const promptObj = getRichEditorValue(`edit-prompt-${cardId}`);
+      const image = getPickedImageUrl(`edit-img-${cardId}`) || null;
+      const items = document.getElementById(`edit-items-${cardId}`).value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!promptObj.text || items.length < 2) return alert('問題文と2つ以上の要素を入力してください');
+      newContent = { prompt: promptObj.html, items, image, font };
+    } else if (card.card_type === 'multi_element') {
+      const promptObj = getRichEditorValue(`edit-prompt-${cardId}`);
+      const image = getPickedImageUrl(`edit-img-${cardId}`) || null;
+      const answers = document.getElementById(`edit-answers-${cardId}`).value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!promptObj.text || answers.length < 2) return alert('問題文と2つ以上の正解要素を入力してください');
+      newContent = { prompt: promptObj.html, answers, image, font };
+    } else if (card.card_type === 'cloze') {
+      const clozeObj = getRichEditorValue(`edit-cloze-${cardId}`);
+      const image = getPickedImageUrl(`edit-img-${cardId}`) || null;
+      if (!clozeObj.text || [...clozeObj.text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) return alert('空欄部分を {{答え}} で囲んでください');
+      newContent = { text: clozeObj.html, image, font };
+    }
+    const pageStr = document.getElementById(`edit-page-${cardId}`).value;
+    const pageVal = pageStr !== '' ? parseInt(pageStr, 10) : null;
+    const qNumVal = document.getElementById(`edit-qnum-${cardId}`).value.trim() || null;
+    const { error } = await supabaseClient.from('cards').update({ content: newContent, page_number: pageVal, question_number: qNumVal }).eq('id', cardId);
+    if (error) alert(`カード更新エラー: ${error.message}`);
+    else {
+      trackRecentAccess('decks', state.currentDeck.id);
+      invalidateGlobalSearchCache();
+      await loadCardsAndStats(state.currentDeck.id);
+    }
   };
 }
