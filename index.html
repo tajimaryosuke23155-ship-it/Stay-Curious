@@ -1053,241 +1053,193 @@
       <!-- ▲ ここまで追加 -->
     </section>
     
-    <!-- 3. 単語帳詳細 & カード一覧画面 -->
+<!-- 3. 単語帳詳細 & カード一覧画面 -->
     <section id="deck-detail-section" class="hidden space-y-5">
-      <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-4">
-        <div class="flex flex-wrap justify-between items-start gap-3">
-          <div class="flex-1 min-w-[220px]">
-            <button id="back-to-dashboard-btn" type="button" class="text-xs text-indigo-600 hover:underline font-bold mb-1">← ホームに戻る</button>
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 id="detail-deck-title" class="text-xl md:text-2xl font-extrabold text-slate-900"></h2>
-              <span id="shared-deck-badge" class="hidden text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800">共有単語帳（閲覧・学習のみ）</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs">
-              <span id="detail-deck-textbook" class="text-indigo-600 font-semibold"></span>
-              <button id="detail-creator-btn" type="button" class="text-slate-600 hover:text-indigo-600 font-semibold transition">
-                👤 <span id="detail-creator-name">読み込み中...</span>
-              </button>
-              <span class="text-slate-300">|</span>
-              <span class="text-slate-600 font-semibold">登録: <strong id="stat-total-cards" class="text-slate-800">0枚</strong></span>
-              <span class="text-slate-600 font-semibold">正答率: <strong id="stat-accuracy-rate" class="text-indigo-600">--%</strong></span>
-              <span class="text-slate-600 font-semibold">苦手: <strong id="stat-weak-cards" class="text-rose-600">0枚</strong></span>
-            </div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <button id="toggle-save-deck-btn" type="button" class="hidden border-2 border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3.5 py-2 rounded-xl font-bold text-xs shadow-2xs transition">
-              ☆ ライブラリに保存
-            </button>
-            <button id="toggle-deck-tools-btn" type="button" aria-expanded="false"
-              class="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl font-bold text-xs md:text-sm shadow-2xs transition flex items-center gap-1.5">
-              <span>🛠️ ツール</span>
-              <span id="deck-tools-chevron" class="text-[10px] opacity-80">▼</span>
-            </button>
-          </div>
-        </div>
-        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
-          <button id="start-study-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white px-5 py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-sm transition flex items-center gap-1.5">
-            <span>▶ 全問学習</span>
-          </button>
-          <button id="start-test-mode-btn" type="button" class="bg-violet-600 hover:bg-violet-700 active:scale-[0.99] text-white px-5 py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-xs transition flex items-center gap-1.5">
-            <span>📝 テスト</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 🛠️ 折りたたみツールパネル -->
-      <div id="deck-tools-drawer" class="hidden bg-white rounded-2xl shadow-md border-2 border-indigo-200/90 overflow-hidden">
-        <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap gap-1.5">
-            <button type="button" data-tool-tab="add" id="tool-tab-btn-add"
-              class="deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition">
-              ＋ カードを追加
-            </button>
-            <button type="button" data-tool-tab="edit" id="tool-tab-btn-edit"
-              class="deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
-              ✎ タイトル・設定編集
-            </button>
-            <button type="button" data-tool-tab="share" id="tool-tab-btn-share"
-              class="deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
-              🔗 共有・フォルダ
-            </button>
-            <button type="button" data-tool-tab="sync" id="tool-tab-btn-sync"
-              class="deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
-              📊 スプレッドシート等連携
-            </button>
-          </div>
-          <button type="button" id="close-deck-tools-btn" class="text-xs font-bold text-slate-400 hover:text-slate-700 px-2 py-1 rounded-lg hover:bg-slate-200/70 transition">
-            ✕ 閉じる
-          </button>
-        </div>
-        <div class="p-5">
-          <!-- [ツールタブ 1] ＋ カードを追加 -->
-          <div id="tool-pane-add" class="deck-tool-pane space-y-4">
-            <div id="create-card-container" class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="text-sm font-extrabold text-slate-800">＋ 新しい問題カードを追加</h3>
-                <span class="text-[11px] text-slate-400">追加後は連続で次のカードを入力できます</span>
+      <!-- ▼ 閲覧モード（通常表示） ▼ -->
+      <div id="deck-view-mode-container" class="space-y-5">
+        <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-4">
+          <div class="flex flex-wrap justify-between items-start gap-3">
+            <div class="flex-1 min-w-[220px]">
+              <button id="back-to-dashboard-btn" type="button" class="text-xs text-indigo-600 hover:underline font-bold mb-1">← ホームに戻る</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="detail-deck-title" class="text-xl md:text-2xl font-extrabold text-slate-900"></h2>
+                <span id="shared-deck-badge" class="hidden text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800">共有単語帳（閲覧・学習のみ）</span>
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-                <button type="button" data-card-type="basic" class="card-type-tab bg-indigo-600 text-white py-2 px-3 rounded-xl text-xs font-bold transition">一問一答</button>
-                <button type="button" data-card-type="three_way" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">3面カード</button>
-                <button type="button" data-card-type="order" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">並べ替え</button>
-                <button type="button" data-card-type="multi_element" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">複数要素（完答）</button>
-                <button type="button" data-card-type="cloze" class="card-type-tab bg-slate-100 text-slate-700 hover:bg-slate-200 py-2 px-3 rounded-xl text-xs font-bold transition">穴埋め</button>
-              </div>
-              <form id="create-card-form" class="space-y-4" onsubmit="return false;">
-                <div id="dynamic-card-fields" class="space-y-3"></div>
-                <div class="grid grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-                  <div>
-                    <label class="block text-xs text-slate-500 mb-1">ページ番号 (任意)</label>
-                    <input type="number" id="card-page-number" min="0" class="w-full border border-slate-300 rounded-xl p-2 text-sm" placeholder="例: 42">
-                  </div>
-                  <div>
-                    <label class="block text-xs text-slate-500 mb-1">問題番号 (任意)</label>
-                    <input type="text" id="card-question-number" class="w-full border border-slate-300 rounded-xl p-2 text-sm" placeholder="例: 問3-(2)">
-                  </div>
-                </div>
-                <button id="create-card-btn" type="button" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl shadow-xs transition">
-                  このカードを追加する
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs">
+                <span id="detail-deck-textbook" class="text-indigo-600 font-semibold"></span>
+                <button id="detail-creator-btn" type="button" class="text-slate-600 hover:text-indigo-600 font-semibold transition">
+                  👤 <span id="detail-creator-name">読み込み中...</span>
                 </button>
-              </form>
-            </div>
-          </div>
-          <!-- [ツールタブ 2] ✎ タイトル・設定編集 -->
-          <div id="tool-pane-edit" class="deck-tool-pane hidden space-y-4">
-            <div id="deck-title-edit-area" class="space-y-3">
-              <h3 class="text-sm font-extrabold text-slate-800">✎ 単語帳の基本情報を編集</h3>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">単語帳タイトル *</label>
-                  <input type="text" id="edit-deck-title-input" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-slate-600 mb-1">教科書名・カテゴリ（任意）</label>
-                  <input type="text" id="edit-deck-textbook-input" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="未指定">
-                </div>
-              </div>
-              <div class="flex justify-end">
-                <button id="save-deck-meta-btn" type="button" class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold transition">変更を保存する</button>
+                <span class="text-slate-300">|</span>
+                <span class="text-slate-600 font-semibold">登録: <strong id="stat-total-cards" class="text-slate-800">0枚</strong></span>
+                <span class="text-slate-600 font-semibold">正答率: <strong id="stat-accuracy-rate" class="text-indigo-600">--%</strong></span>
+                <span class="text-slate-600 font-semibold">苦手: <strong id="stat-weak-cards" class="text-rose-600">0枚</strong></span>
               </div>
             </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="toggle-save-deck-btn" type="button" class="hidden border-2 border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3.5 py-2 rounded-xl font-bold text-xs shadow-2xs transition">
+                ☆ ライブラリに保存
+              </button>
+              <button id="toggle-deck-tools-btn" type="button" aria-expanded="false"
+                class="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl font-bold text-xs md:text-sm shadow-2xs transition flex items-center gap-1.5">
+                <span>🛠️ ツール</span>
+                <span id="deck-tools-chevron" class="text-[10px] opacity-80">▼</span>
+              </button>
+            </div>
           </div>
-          <!-- [ツールタブ 3] 🔗 共有・フォルダ -->
-          <div id="tool-pane-share" class="deck-tool-pane hidden space-y-4">
-            <div id="share-settings-panel" class="hidden bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-              <h3 class="text-xs font-extrabold text-slate-700">🌐 公開範囲と共有リンク</h3>
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2">
-                  <label for="deck-visibility-select" class="text-xs font-bold text-slate-600">公開設定:</label>
-                  <select id="deck-visibility-select" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    <option value="private">🔒 非公開（自分・共有クラスのみ）</option>
-                    <option value="link">🔗 リンクを知っている人のみ</option>
-                    <option value="public">🌐 全体公開（一覧に表示）</option>
-                  </select>
+          <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+            <button id="start-study-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white px-5 py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-sm transition flex items-center gap-1.5">
+              <span>▶ 全問学習</span>
+            </button>
+            <button id="start-test-mode-btn" type="button" class="bg-violet-600 hover:bg-violet-700 active:scale-[0.99] text-white px-5 py-2.5 rounded-xl font-bold text-xs md:text-sm shadow-xs transition flex items-center gap-1.5">
+              <span>📝 テスト</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 🛠️ 折りたたみツールパネル（編集 / スプレッドシート連携 / 共有設定 の3つに整理） -->
+        <div id="deck-tools-drawer" class="hidden bg-white rounded-2xl shadow-md border-2 border-indigo-200/90 overflow-hidden">
+          <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" id="enter-deck-edit-mode-btn"
+                class="text-xs font-extrabold px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs transition flex items-center gap-1">
+                <span>✎ 編集</span>
+              </button>
+              <button type="button" data-tool-tab="sync" id="tool-tab-btn-sync"
+                class="deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
+                📊 スプレッドシート連携
+              </button>
+              <button type="button" data-tool-tab="share" id="tool-tab-btn-share"
+                class="deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition">
+                🔗 共有設定
+              </button>
+            </div>
+            <button type="button" id="close-deck-tools-btn" class="text-xs font-bold text-slate-400 hover:text-slate-700 px-2 py-1 rounded-lg hover:bg-slate-200/70 transition">
+              ✕ 閉じる
+            </button>
+          </div>
+          <div class="p-5">
+            <!-- [ツールタブ 1] 📊 スプレッドシート連携 -->
+            <div id="tool-pane-sync" class="deck-tool-pane space-y-4">
+              <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <p class="text-xs font-bold text-emerald-900">📊 Googleスプレッドシート直接連携</p>
+                    <p class="text-[11px] text-emerald-700 mt-0.5">自分のGoogleドライブに直接シートを作成したり、マイドライブのシートから一括読み込みできます。</p>
+                  </div>
+                  <span id="gsheet-auth-status" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">未連携</span>
                 </div>
-                <div id="share-link-box" class="hidden flex items-center gap-2">
-                  <input type="text" id="share-url-input" readonly class="text-xs bg-white border rounded-lg px-2.5 py-1.5 w-48 md:w-64 text-slate-500">
-                  <button id="copy-share-url-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
-                    🔗 URLをコピー
+                <div class="flex flex-wrap gap-2 mt-2.5">
+                  <button type="button" id="gsheet-create-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+                    ✨ ドライブに新規作成して開く
+                  </button>
+                  <button type="button" id="gsheet-list-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition">
+                    📂 マイドライブから読み込む
+                  </button>
+                </div>
+                <div id="gsheet-created-link-area"></div>
+                <div id="gsheet-file-list-area" class="hidden mt-3 p-2.5 rounded-lg bg-white border border-emerald-200">
+                  <p class="text-[11px] font-bold text-slate-600 mb-1.5">読み込むスプレッドシートを選択：</p>
+                  <div id="gsheet-file-list" class="max-h-44 overflow-y-auto space-y-1.5"></div>
+                </div>
+              </div>
+              <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+                <p class="text-xs font-bold text-slate-700">📤 この単語帳を書き出す（全5形式そのまま出力）</p>
+                <div class="flex flex-wrap gap-2">
+                  <button id="export-tsv-copy-btn" type="button" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-lg transition">
+                    📋 スプレッドシート貼付用にコピー
+                  </button>
+                  <button id="export-csv-download-btn" type="button" class="text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold px-3.5 py-2 rounded-lg transition">
+                    💾 CSVファイルをダウンロード (Excel対応)
                   </button>
                 </div>
               </div>
-              <div id="deck-class-share-box" class="hidden pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
-                <span class="text-xs font-bold text-slate-600">🏫 クラスに共有:</span>
-                <div id="deck-class-toggles" class="flex flex-wrap gap-1.5"></div>
-              </div>
-            </div>
-            <div id="deck-folder-share-box" class="hidden bg-amber-50/70 p-4 rounded-xl border border-amber-200 flex flex-wrap items-center gap-2">
-              <span class="text-xs font-bold text-amber-900">📁 フォルダに追加:</span>
-              <div id="deck-folder-toggles" class="flex flex-wrap gap-1.5"></div>
-            </div>
-            <p id="tool-share-empty-note" class="hidden text-xs text-slate-400">共有できるクラスや追加可能なフォルダがまだありません。</p>
-          </div>
-          <!-- [ツールタブ 4] 📊 スプレッドシート等連携 -->
-          <div id="tool-pane-sync" class="deck-tool-pane hidden space-y-4">
-            <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <p class="text-xs font-bold text-emerald-900">📊 Googleスプレッドシート直接連携</p>
-                  <p class="text-[11px] text-emerald-700 mt-0.5">自分のGoogleドライブに直接シートを作成したり、マイドライブのシートから一括読み込みできます。</p>
+              <div id="bulk-import-owner-box" class="bg-indigo-50/50 p-3.5 rounded-xl border border-indigo-200 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs font-bold text-indigo-950">📥 スプレッドシート / Excel / ドキュメントから一括読み込み</p>
+                  <button id="copy-import-template-btn" type="button" class="text-[11px] bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-bold px-2.5 py-1 rounded-lg transition">
+                    📑 全5形式の見本テンプレートをコピー
+                  </button>
                 </div>
-                <span id="gsheet-auth-status" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">未連携</span>
-              </div>
-              <div class="flex flex-wrap gap-2 mt-2.5">
-                <button type="button" id="gsheet-create-btn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
-                  ✨ ドライブに新規作成して開く
-                </button>
-                <button type="button" id="gsheet-list-btn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition">
-                  📂 マイドライブから読み込む
-                </button>
-              </div>
-              <div id="gsheet-created-link-area"></div>
-              <div id="gsheet-file-list-area" class="hidden mt-3 p-2.5 rounded-lg bg-white border border-emerald-200">
-                <p class="text-[11px] font-bold text-slate-600 mb-1.5">読み込むスプレッドシートを選択：</p>
-                <div id="gsheet-file-list" class="max-h-44 overflow-y-auto space-y-1.5"></div>
-              </div>
-            </div>
-            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
-              <p class="text-xs font-bold text-slate-700">📤 この単語帳を書き出す（全5形式そのまま出力）</p>
-              <div class="flex flex-wrap gap-2">
-                <button id="export-tsv-copy-btn" type="button" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-lg transition">
-                  📋 スプレッドシート貼付用にコピー
-                </button>
-                <button id="export-csv-download-btn" type="button" class="text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold px-3.5 py-2 rounded-lg transition">
-                  💾 CSVファイルをダウンロード (Excel対応)
+                <div class="text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-indigo-100 space-y-1 leading-relaxed">
+                  <p class="font-bold text-slate-700">💡 入力ルール（スプレッドシートは 1列目:問題 / 2列目:答え・要素 / 3列目:ページ / 4列目:問題番号）：</p>
+                  <p>・<strong>一問一答</strong>：1列目に問題、2列目に答え（ドキュメントなら <code class="bg-slate-100 px-1 rounded">apple :: りんご</code> でもOK）</p>
+                  <p>・<strong>3面カード</strong>：1列目に <code class="bg-teal-50 text-teal-800 px-1 rounded">[3面] 要素A</code>、2列目に <code class="bg-teal-50 text-teal-800 px-1 rounded">要素B | 要素C</code></p>
+                  <p>・<strong>並べ替え</strong>：1列目に <code class="bg-amber-50 text-amber-800 px-1 rounded">[並べ替え] 問題文</code>、2列目に <code class="bg-amber-50 text-amber-800 px-1 rounded">要素1 | 要素2 | 要素3</code></p>
+                  <p>・<strong>複数要素</strong>：1列目に <code class="bg-purple-50 text-purple-800 px-1 rounded">[複数] 問題文</code>、2列目に <code class="bg-purple-50 text-purple-800 px-1 rounded">答え1 | 答え2 | 答え3</code></p>
+                  <p>・<strong>穴埋め</strong>：1列目に <code class="bg-emerald-50 text-emerald-800 px-1 rounded">[穴埋め] 1192年に{{源頼朝}}が幕府を開いた</code>（2列目は空欄でOK）</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="cursor-pointer inline-flex items-center gap-1.5 text-xs bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold px-3 py-1.5 rounded-lg transition">
+                    <span>📂 CSV / TSV / TXTファイルを選択</span>
+                    <input type="file" id="import-file-input" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" class="hidden">
+                  </label>
+                  <span class="text-[11px] text-slate-500">または下の欄に直接ペーストしてください</span>
+                </div>
+                <textarea id="import-paste-textarea" rows="4" class="w-full border border-indigo-200 rounded-lg p-2.5 text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにスプレッドシートやExcelのセルをコピーして貼り付け、またはドキュメントのテキストを貼り付けてください..."></textarea>
+                <div id="import-preview-area"></div>
+                <button id="execute-bulk-import-btn" type="button" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-xs font-bold py-2.5 rounded-lg transition">
+                  プレビューを確認して一括登録する
                 </button>
               </div>
             </div>
-            <div id="bulk-import-owner-box" class="bg-indigo-50/50 p-3.5 rounded-xl border border-indigo-200 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <p class="text-xs font-bold text-indigo-950">📥 スプレッドシート / Excel / ドキュメントから一括読み込み</p>
-                <button id="copy-import-template-btn" type="button" class="text-[11px] bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-300 font-bold px-2.5 py-1 rounded-lg transition">
-                  📑 全5形式の見本テンプレートをコピー
-                </button>
+
+            <!-- [ツールタブ 2] 🔗 共有設定 -->
+            <div id="tool-pane-share" class="deck-tool-pane hidden space-y-4">
+              <div id="share-settings-panel" class="hidden bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+                <h3 class="text-xs font-extrabold text-slate-700">🌐 公開範囲と共有リンク</h3>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-2">
+                    <label for="deck-visibility-select" class="text-xs font-bold text-slate-600">公開設定:</label>
+                    <select id="deck-visibility-select" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                      <option value="private">🔒 非公開（自分・共有クラスのみ）</option>
+                      <option value="link">🔗 リンクを知っている人のみ</option>
+                      <option value="public">🌐 全体公開（一覧に表示）</option>
+                    </select>
+                  </div>
+                  <div id="share-link-box" class="hidden flex items-center gap-2">
+                    <input type="text" id="share-url-input" readonly class="text-xs bg-white border rounded-lg px-2.5 py-1.5 w-48 md:w-64 text-slate-500">
+                    <button id="copy-share-url-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                      🔗 URLをコピー
+                    </button>
+                  </div>
+                </div>
+                <div id="deck-class-share-box" class="hidden pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold text-slate-600">🏫 クラスに共有:</span>
+                  <div id="deck-class-toggles" class="flex flex-wrap gap-1.5"></div>
+                </div>
               </div>
-              <div class="text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-indigo-100 space-y-1 leading-relaxed">
-                <p class="font-bold text-slate-700">💡 入力ルール（スプレッドシートは 1列目:問題 / 2列目:答え・要素 / 3列目:ページ / 4列目:問題番号）：</p>
-                <p>・<strong>一問一答</strong>：1列目に問題、2列目に答え（ドキュメントなら <code class="bg-slate-100 px-1 rounded">apple :: りんご</code> でもOK）</p>
-                <p>・<strong>3面カード</strong>：1列目に <code class="bg-teal-50 text-teal-800 px-1 rounded">[3面] 要素A</code>、2列目に <code class="bg-teal-50 text-teal-800 px-1 rounded">要素B | 要素C</code></p>
-                <p>・<strong>並べ替え</strong>：1列目に <code class="bg-amber-50 text-amber-800 px-1 rounded">[並べ替え] 問題文</code>、2列目に <code class="bg-amber-50 text-amber-800 px-1 rounded">要素1 | 要素2 | 要素3</code></p>
-                <p>・<strong>複数要素</strong>：1列目に <code class="bg-purple-50 text-purple-800 px-1 rounded">[複数] 問題文</code>、2列目に <code class="bg-purple-50 text-purple-800 px-1 rounded">答え1 | 答え2 | 答え3</code></p>
-                <p>・<strong>穴埋め</strong>：1列目に <code class="bg-emerald-50 text-emerald-800 px-1 rounded">[穴埋め] 1192年に{{源頼朝}}が幕府を開いた</code>（2列目は空欄でOK）</p>
+              <div id="deck-folder-share-box" class="hidden bg-amber-50/70 p-4 rounded-xl border border-amber-200 flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-amber-900">📁 フォルダに追加:</span>
+                <div id="deck-folder-toggles" class="flex flex-wrap gap-1.5"></div>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <label class="cursor-pointer inline-flex items-center gap-1.5 text-xs bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold px-3 py-1.5 rounded-lg transition">
-                  <span>📂 CSV / TSV / TXTファイルを選択</span>
-                  <input type="file" id="import-file-input" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" class="hidden">
-                </label>
-                <span class="text-[11px] text-slate-500">または下の欄に直接ペーストしてください</span>
-              </div>
-              <textarea id="import-paste-textarea" rows="4" class="w-full border border-indigo-200 rounded-lg p-2.5 text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="ここにスプレッドシートやExcelのセルをコピーして貼り付け、またはドキュメントのテキストを貼り付けてください..."></textarea>
-              <div id="import-preview-area"></div>
-              <button id="execute-bulk-import-btn" type="button" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white text-xs font-bold py-2.5 rounded-lg transition">
-                プレビューを確認して一括登録する
-              </button>
+              <p id="tool-share-empty-note" class="hidden text-xs text-slate-400">共有できるクラスや追加可能なフォルダがまだありません。</p>
             </div>
           </div>
+        </div>
+
+        <!-- 登録済みカード一覧（閲覧モード） -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-base font-extrabold text-slate-800">登録済みカード (<span id="cards-count">0</span>枚)</h3>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-card-filter="all" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition">すべて</button>
+              <button type="button" data-card-filter="weak" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition">🔥 苦手のみ</button>
+              <button type="button" data-card-filter="starred" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-600 transition">⭐ 星つきのみ</button>
+            </div>
+          </div>
+          <div class="bg-white p-2 rounded-xl border border-slate-200/80 flex items-center gap-2 focus-within:border-indigo-400">
+            <span class="pl-2 text-slate-400 text-xs">🔍</span>
+            <input type="text" id="deck-card-search-input" placeholder="この単語帳内の問題・答え・ページ番号で絞り込み..."
+              class="w-full text-xs font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none">
+            <button type="button" id="deck-card-search-clear" class="hidden text-[11px] font-bold text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100">✕</button>
+          </div>
+          <div id="cards-list" class="space-y-3"></div>
         </div>
       </div>
 
-      <!-- 登録済みカード一覧 -->
-      <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-base font-extrabold text-slate-800">登録済みカード (<span id="cards-count">0</span>枚)</h3>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-card-filter="all" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition">すべて</button>
-            <button type="button" data-card-filter="weak" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition">🔥 苦手のみ</button>
-            <button type="button" data-card-filter="starred" class="card-filter-chip text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-600 transition">⭐ 星つきのみ</button>
-          </div>
-        </div>
-        <div class="bg-white p-2 rounded-xl border border-slate-200/80 flex items-center gap-2 focus-within:border-indigo-400">
-          <span class="pl-2 text-slate-400 text-xs">🔍</span>
-          <input type="text" id="deck-card-search-input" placeholder="この単語帳内の問題・答え・ページ番号で絞り込み..."
-            class="w-full text-xs font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none">
-          <button type="button" id="deck-card-search-clear" class="hidden text-[11px] font-bold text-slate-400 hover:text-slate-700 px-2 py-0.5 rounded hover:bg-slate-100">✕</button>
-        </div>
-        <div id="cards-list" class="space-y-3"></div>
-      </div>
+      <!-- ▼ 編集モード（?deck=xxx&mode=edit 専用画面） ▼ -->
+      <div id="deck-edit-mode-container" class="hidden space-y-5"></div>
     </section>
     
     <!-- 4. 学習（クイズ）画面（ワイド表示＋右上設定メニュー） -->
