@@ -9,6 +9,7 @@ import { initGlobalSearchEvents, invalidateGlobalSearchCache } from './globalSea
 import { evaluateAchievements, renderAchievementCardsHtml } from './achievements.js';
 import { loadMyClasses, openClassPage } from './classes.js';
 import { loadMyFolders, openFolderPage } from './folders.js';
+import { initDeckMergeEvents } from './deckMerge.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
@@ -731,6 +732,7 @@ export function initDashboardEvents() {
     });
   }
   initGlobalSearchEvents();
+  initDeckMergeEvents();
   const initialRoute = getInitialRouteFromUrl();
   switchDashboardSubView(initialRoute.tab || 'home', false);
   window.refreshDashboard = async function() {
