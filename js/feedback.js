@@ -532,4 +532,3 @@ if (document.readyState === 'loading') {
 } else {
   setupFeedbackModule();
 }
-```[cite: 2]
