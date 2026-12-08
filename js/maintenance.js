@@ -384,7 +384,7 @@ export function openMaintenanceAdminModal() {
 }
 
 
-async function saveMaintenanceSettings(nextValues) {
+async function saveMaintenanceSettings(nextValues, { silentAlert = false } = {}) {
   const { data, error } = await supabaseClient
     .from('app_settings')
     .update({
@@ -402,7 +402,9 @@ async function saveMaintenanceSettings(nextValues) {
   if (data) {
     currentConfig = data;
     evaluateAndRender();
-    alert('メンテナンス設定を更新しました！');
+    if (!silentAlert) {
+      alert('メンテナンス設定を更新しました！');
+    }
   }
 }
 
