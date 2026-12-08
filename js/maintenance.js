@@ -418,15 +418,13 @@ async function saveMaintenanceSettings(nextValues, { silentAlert = false } = {})
     return false;
   }
 
-  const { data, error } = await supabaseClient
-    .from('app_settings')
-    .update({
-      ...nextValues,
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', 1)
-    .select()
-    .single();
+  // iPad(WebKit)のPATCH通信エラー(Load failed)を回避するため、POST通信になるRPC経由で更新する
+  const { data, error } = await supabaseClient.rpc('update_maintenance_settings', {
+    p_is_maintenance: Boolean(nextValues.is_maintenance),
+    p_scheduled_start: nextValues.scheduled_start ?? null,
+    p_scheduled_end: nextValues.scheduled_end ?? null,
+    p_reason: nextValues.reason ?? ''
+  });
 
   if (error) {
     alert('保存に失敗しました: ' + error.message);
