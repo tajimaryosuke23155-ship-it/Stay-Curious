@@ -422,6 +422,10 @@ export function initNotificationEvents(handlers = {}) {
       notif.type === 'feedback_reply' ||
       (notif.title && (notif.title.includes('ご意見') || notif.title.includes('リクエスト') || notif.title.includes('報告') || notif.title.includes('フィードバック')));
 
+    const isCalendarNotif =
+      notif.link_type === 'calendar' ||
+      ['reminder', 'public_event', 'class_event'].includes(notif.type);
+
     if (notif.link_type === 'deck' && notif.link_id && handlers.openDeck) {
       await handlers.openDeck(notif.link_id);
     } else if (notif.link_type === 'stats') {
@@ -431,10 +435,11 @@ export function initNotificationEvents(handlers = {}) {
       switchDashboardSubView('feedback', true);
       showView('dashboard');
       if (window.refreshFeedbackView) await window.refreshFeedbackView();
-    } else {
+    } else if (isCalendarNotif) {
       switchDashboardSubView('calendar', true);
       showView('dashboard');
       if (handlers.refreshCalendar) await handlers.refreshCalendar(notif.event_date);
     }
+    // 上記以外（メンテナンス完了通知や link_type が 'dashboard' / 空の通知）は何もせずそのまま留まる
   });
 }
