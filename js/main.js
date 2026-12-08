@@ -10,6 +10,7 @@ import { initStudyOptionEvents } from './studyOptions.js';
 import { initTestModeEvents } from './testMode.js';
 import { initCalendarEvents, refreshCalendar } from './calendar.js';
 import { initNotificationEvents, startNotificationService } from './notifications.js';
+import { initMaintenanceGuard, refreshMaintenanceRole } from './maintenance.js';
 
 registerRouteHandlers({
   openDeck,
