@@ -5,7 +5,6 @@ export const GOOGLE_CLIENT_ID = '942822476346-d2id6fce4kloetj4ardjogl6g6lefmdf.a
 // iPad (WebKit / Chrome・Safari共通) 特有の "TypeError: Load failed" を防ぐ通信ラッパー
 const ipadSafeFetch = async (url, options = {}) => {
   const cleanOptions = { ...options };
-  // WebKitで更新系リクエスト(PATCH/POST)が接続リセットされる要因になる keepalive を除外
   if ('keepalive' in cleanOptions) {
     delete cleanOptions.keepalive;
   }
@@ -16,7 +15,6 @@ const ipadSafeFetch = async (url, options = {}) => {
       return await fetch(url, cleanOptions);
     } catch (err) {
       lastError = err;
-      // HTTP/3やTLSセッション再利用時の瞬断対策として少し待ってから再送
       await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
     }
   }
