@@ -2,12 +2,9 @@ export const SUPABASE_URL = 'https://wiglfddygldrnebqfhpn.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_cGuWmJFqG7OlKC7ZG5hz0w_wuYot0tY';
 export const GOOGLE_CLIENT_ID = '942822476346-d2id6fce4kloetj4ardjogl6g6lefmdf.apps.googleusercontent.com';
 
-// iPad (WebKit / Chrome・Safari共通) 特有の "TypeError: Load failed" を防ぐ通信ラッパー
 const ipadSafeFetch = async (url, options = {}) => {
-  const cleanOptions = { ...options };
-  if ('keepalive' in cleanOptions) {
-    delete cleanOptions.keepalive;
-  }
+  const cleanOptions = Object.assign({}, options);
+  delete cleanOptions.keepalive;
 
   let lastError;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -21,19 +18,19 @@ const ipadSafeFetch = async (url, options = {}) => {
   throw lastError;
 };
 
-export const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  global: {
-    fetch: ipadSafeFetch
-  }
-});
+export const supabaseClient = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
+  { global: { fetch: ipadSafeFetch } }
+);
 
 export function escapeHtml(str) {
   if (typeof str !== 'string') return '';
-  return str.replace(/[&<>"']/g, (m) => ({
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
-    "'": '''
-  }[m]));
+  return str
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, ''');
 }
+// END
