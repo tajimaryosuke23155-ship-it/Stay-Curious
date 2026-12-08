@@ -1216,42 +1216,8 @@
               </div>
               <p id="tool-share-empty-note" class="hidden text-xs text-slate-400">共有できるクラスや追加可能なフォルダがまだありません。</p>
             </div>
-          </div>
-        </div>
-        
-            <!-- [ツールタブ 2] 🔗 共有設定 -->
-            <div id="tool-pane-share" class="deck-tool-pane hidden space-y-4">
-              <div id="share-settings-panel" class="hidden bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-                <h3 class="text-xs font-extrabold text-slate-700">🌐 公開範囲と共有リンク</h3>
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div class="flex items-center gap-2">
-                    <label for="deck-visibility-select" class="text-xs font-bold text-slate-600">公開設定:</label>
-                    <select id="deck-visibility-select" class="border rounded-lg px-2.5 py-1.5 text-xs bg-white font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                      <option value="private">🔒 非公開（自分・共有クラスのみ）</option>
-                      <option value="link">🔗 リンクを知っている人のみ</option>
-                      <option value="public">🌐 全体公開（一覧に表示）</option>
-                    </select>
-                  </div>
-                  <div id="share-link-box" class="hidden flex items-center gap-2">
-                    <input type="text" id="share-url-input" readonly class="text-xs bg-white border rounded-lg px-2.5 py-1.5 w-48 md:w-64 text-slate-500">
-                    <button id="copy-share-url-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
-                      🔗 URLをコピー
-                    </button>
-                  </div>
-                </div>
-                <div id="deck-class-share-box" class="hidden pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-2">
-                  <span class="text-xs font-bold text-slate-600">🏫 クラスに共有:</span>
-                  <div id="deck-class-toggles" class="flex flex-wrap gap-1.5"></div>
-                </div>
-              </div>
-              <div id="deck-folder-share-box" class="hidden bg-amber-50/70 p-4 rounded-xl border border-amber-200 flex flex-wrap items-center gap-2">
-                <span class="text-xs font-bold text-amber-900">📁 フォルダに追加:</span>
-                <div id="deck-folder-toggles" class="flex flex-wrap gap-1.5"></div>
-              </div>
-              <p id="tool-share-empty-note" class="hidden text-xs text-slate-400">共有できるクラスや追加可能なフォルダがまだありません。</p>
-            </div>
-          </div>
-        </div>
+          </div> <!-- /#deck-tool-panes-wrapper -->
+        </div> <!-- /#deck-tools-drawer -->
 
         <!-- 登録済みカード一覧（閲覧モード） -->
         <div class="space-y-3">
@@ -1271,11 +1237,12 @@
           </div>
           <div id="cards-list" class="space-y-3"></div>
         </div>
-      </div>
+      </div> <!-- /#deck-view-mode-container -->
 
       <!-- ▼ 編集モード（?deck=xxx&mode=edit 専用画面） ▼ -->
       <div id="deck-edit-mode-container" class="hidden space-y-5"></div>
     </section>
+    
     
     <!-- 4. 学習（クイズ）画面（ワイド表示＋右上設定メニュー） -->
     <section id="study-section" class="hidden space-y-4 w-full">
