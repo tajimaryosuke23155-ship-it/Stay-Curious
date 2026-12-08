@@ -393,6 +393,7 @@ function validateCardBeforeSave(card, indexNum) {
   return null;
 }
 
+// js/deckEditor.js の saveAllEdits 部分を以下に置き換え
 async function saveAllEdits() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const titleInput = document.getElementById('deck-editor-title-input');
@@ -439,38 +440,59 @@ async function saveAllEdits() {
       if (delErr) throw delErr;
     }
 
-    // 3. 既存カードの更新＆新規カードの追加（position で並び順を保存）
+    // 3. 既存カードの更新＆新規カードの追加（position が使えない環境でもフォールバックして保存）
+    let canUsePosition = true;
     const newCardsToInsert = [];
+
     for (let i = 0; i < draftCards.length; i++) {
       const card = draftCards[i];
       if (card.id) {
-        const { error: updErr } = await supabaseClient
+        const updatePayload = {
+          card_type: card.card_type,
+          content: card.content,
+          page_number: card.page_number,
+          question_number: card.question_number
+        };
+        if (canUsePosition) updatePayload.position = i;
+
+        let { error: updErr } = await supabaseClient
           .from('cards')
-          .update({
-            card_type: card.card_type,
-            content: card.content,
-            page_number: card.page_number,
-            question_number: card.question_number,
-            position: i
-          })
+          .update(updatePayload)
           .eq('id', card.id);
+
+        if (updErr && canUsePosition && String(updErr.message || '').includes('position')) {
+          canUsePosition = false;
+          delete updatePayload.position;
+          const retry = await supabaseClient
+            .from('cards')
+            .update(updatePayload)
+            .eq('id', card.id);
+          updErr = retry.error;
+        }
         if (updErr) throw updErr;
       } else {
-        newCardsToInsert.push({
+        const insertPayload = {
           deck_id: state.currentDeck.id,
           card_type: card.card_type,
           content: card.content,
           page_number: card.page_number,
-          question_number: card.question_number,
-          position: i
-        });
+          question_number: card.question_number
+        };
+        if (canUsePosition) insertPayload.position = i;
+        newCardsToInsert.push(insertPayload);
       }
     }
 
     if (newCardsToInsert.length > 0) {
-      const { error: insErr } = await supabaseClient
+      let { error: insErr } = await supabaseClient
         .from('cards')
         .insert(newCardsToInsert);
+
+      if (insErr && canUsePosition && String(insErr.message || '').includes('position')) {
+        const fallbackRows = newCardsToInsert.map(({ position, ...rest }) => rest);
+        const retry = await supabaseClient.from('cards').insert(fallbackRows);
+        insErr = retry.error;
+      }
       if (insErr) throw insErr;
     }
 
@@ -480,7 +502,7 @@ async function saveAllEdits() {
     if (onSavedCallback) await onSavedCallback();
   } catch (err) {
     console.error('Save deck edits failed:', err);
-    alert('保存中にエラーが発生しました: ' + (err.message || err));
+    alert('保存中にエラーが発生しました: ' + (err.message || JSON.stringify(err)));
   } finally {
     saveBtns.forEach(b => {
       b.disabled = false;
