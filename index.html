@@ -830,9 +830,15 @@
             <h2 class="text-xl font-extrabold text-slate-900">📚 ライブラリ</h2>
             <p class="text-xs text-slate-500 mt-0.5">作成した単語帳・フォルダ・保存したセットを一覧で管理できます</p>
           </div>
-          <div class="w-full md:w-72">
-            <input type="text" id="library-search-input" placeholder="🔍 タイトル・教科書名で絞り込み..."
-              class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <button type="button" id="open-merge-decks-modal-btn"
+              class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-2xs transition shrink-0">
+              🔀 複数セットを統合
+            </button>
+            <div class="flex-1 md:w-64">
+              <input type="text" id="library-search-input" placeholder="🔍 タイトル・教科書名で絞り込み..."
+                class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
           </div>
         </div>
         <div class="space-y-3">
@@ -1511,5 +1517,73 @@
       console.error('Unhandled rejection:', e.reason);
     });
   </script>
+
+      <!-- 🔀 複数セット統合モーダル -->
+  <div id="merge-decks-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">🔀 複数の単語帳を1つに統合</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">元の単語帳は残したまま、選んだセットを合体させた新しい単語帳を作成します</p>
+        </div>
+        <button type="button" id="close-merge-decks-modal-btn" class="text-slate-400 hover:text-slate-700 font-bold px-2 py-1 rounded-lg hover:bg-slate-200/70">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- 新しい単語帳の設定 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">新しい単語帳のタイトル</label>
+            <input type="text" id="merge-new-deck-title" placeholder="空欄なら選択したセット名から自動作成"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">教科書名・カテゴリ（任意）</label>
+            <input type="text" id="merge-new-deck-textbook" placeholder="未入力なら元のセットから引き継ぎ"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <label class="md:col-span-2 flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pt-1">
+            <input type="checkbox" id="merge-skip-duplicates-checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+            <span>同じ問題文の重複カードは自動的に1枚にまとめる</span>
+          </label>
+        </div>
+
+        <!-- 選択済みセット＆結合順 -->
+        <div id="merge-selected-order-box" class="hidden space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-indigo-900">📋 結合する順番（↑↓で入れ替え）</span>
+            <span id="merge-selected-summary" class="text-xs font-bold text-indigo-600">0セット選択中</span>
+          </div>
+          <div id="merge-selected-order-list" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
+        </div>
+
+        <!-- 統合元の単語帳選択リスト -->
+        <div class="space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-slate-700">統合するセットを2つ以上選択：</span>
+            <div class="flex items-center gap-1">
+              <button type="button" data-source-filter="all" class="merge-source-filter-btn text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-indigo-600 text-white">すべて</button>
+              <button type="button" data-source-filter="mine" class="merge-source-filter-btn text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">マイ単語帳</button>
+              <button type="button" data-source-filter="saved" class="merge-source-filter-btn text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">⭐ 保存済み</button>
+            </div>
+          </div>
+          <input type="text" id="merge-deck-search-input" placeholder="🔍 タイトル・教科書名・フォルダ名で絞り込み..."
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <div id="merge-candidate-decks-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" id="cancel-merge-decks-btn" class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700">
+          キャンセル
+        </button>
+        <button type="button" id="execute-merge-decks-btn" disabled
+          class="px-5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white shadow-sm transition">
+          ✨ 新しい単語帳として統合する
+        </button>
+      </div>
+    </div>
+  </div>
+      
 </body>
 </html>
