@@ -2,8 +2,8 @@ export const SUPABASE_URL = 'https://wiglfddygldrnebqfhpn.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_cGuWmJFqG7OlKC7ZG5hz0w_wuYot0tY';
 export const GOOGLE_CLIENT_ID = '942822476346-d2id6fce4kloetj4ardjogl6g6lefmdf.apps.googleusercontent.com';
 
-const ipadSafeFetch = async (url, options = {}) => {
-  const cleanOptions = Object.assign({}, options);
+async function ipadSafeFetch(url, options) {
+  const cleanOptions = Object.assign({}, options || {});
   delete cleanOptions.keepalive;
 
   let lastError;
@@ -12,11 +12,11 @@ const ipadSafeFetch = async (url, options = {}) => {
       return await fetch(url, cleanOptions);
     } catch (err) {
       lastError = err;
-      await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+      await new Promise(function (resolve) { setTimeout(resolve, 350 * (attempt + 1)); });
     }
   }
   throw lastError;
-};
+}
 
 export const supabaseClient = window.supabase.createClient(
   SUPABASE_URL,
@@ -26,11 +26,5 @@ export const supabaseClient = window.supabase.createClient(
 
 export function escapeHtml(str) {
   if (typeof str !== 'string') return '';
-  return str
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, ''');
+  return str.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"').replace(/'/g, ''');
 }
-// END
