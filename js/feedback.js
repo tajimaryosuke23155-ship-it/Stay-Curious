@@ -38,7 +38,7 @@ const state = {
   myFeedbacks: [],
   myVotes: new Set(),
   sortBy: 'votes',
-  filterStatus: 'all',
+  showResolvedList: false,
   modalContext: {
     category: 'feature',
     targetType: null,
@@ -67,7 +67,6 @@ function collectDeviceInfo() {
 // ==========================================================================
 function ensureFeedbackModal() {
   if (document.getElementById('sc-feedback-modal')) return;
-
   const modalHtml = `
     <div id="sc-feedback-modal" class="fixed inset-0 z-[9990] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto border border-slate-200">
@@ -78,7 +77,6 @@ function ensureFeedbackModal() {
           </h3>
           <button type="button" id="sc-fb-close-btn" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg text-lg font-bold leading-none">✕</button>
         </div>
-
         <form id="sc-fb-form" class="p-5 space-y-4">
           <div id="sc-fb-target-banner" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800">
             <div class="font-bold flex items-center gap-1.5">
@@ -87,7 +85,6 @@ function ensureFeedbackModal() {
             </div>
             <p class="mt-1 text-rose-600">対象IDは自動的に開発者へ送信されます。</p>
           </div>
-
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1.5">カテゴリー</label>
             <div class="grid grid-cols-2 gap-2">
@@ -97,21 +94,18 @@ function ensureFeedbackModal() {
               <button type="button" data-cat="other" class="sc-fb-cat-btn px-3 py-2.5 rounded-xl border text-left text-xs font-bold transition">💬 その他・感想</button>
             </div>
           </div>
-
           <div>
             <label for="sc-fb-title" class="block text-xs font-bold text-slate-600 mb-1">タイトル（ひとことで）<span class="text-rose-500">*</span></label>
             <input id="sc-fb-title" type="text" required maxlength="80"
               class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
               placeholder="例：英単語の音声読み上げスピードを変えたい">
           </div>
-
           <div>
             <label for="sc-fb-body" class="block text-xs font-bold text-slate-600 mb-1">詳しい内容 <span class="text-rose-500">*</span></label>
             <textarea id="sc-fb-body" rows="4" required maxlength="1500"
               class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
               placeholder="具体的な状況や、どうなると嬉しいかを教えてください！"></textarea>
           </div>
-
           <div id="sc-fb-public-wrap" class="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3">
             <label class="flex items-start gap-2.5 cursor-pointer">
               <input id="sc-fb-is-public" type="checkbox" checked class="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500">
@@ -121,11 +115,9 @@ function ensureFeedbackModal() {
               </span>
             </label>
           </div>
-
           <p id="sc-fb-device-note" class="hidden text-[11px] text-slate-400">
             ※原因調査のため、使用中の画面サイズ・ブラウザ情報が自動添付されます。
           </p>
-
           <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button type="button" id="sc-fb-cancel-btn" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">キャンセル</button>
             <button type="submit" id="sc-fb-submit-btn" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition">
@@ -136,25 +128,20 @@ function ensureFeedbackModal() {
       </div>
     </div>
   `;
-
   document.body.insertAdjacentHTML('beforeend', modalHtml);
-
   const modal = document.getElementById('sc-feedback-modal');
   const closeModal = () => {
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   };
-
   document.getElementById('sc-fb-close-btn').addEventListener('click', closeModal);
   document.getElementById('sc-fb-cancel-btn').addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) closeModal();
   });
-
   document.querySelectorAll('.sc-fb-cat-btn').forEach((btn) => {
     btn.addEventListener('click', () => selectModalCategory(btn.dataset.cat));
   });
-
   document.getElementById('sc-fb-form').addEventListener('submit', handleFeedbackSubmit);
 }
 
@@ -163,25 +150,21 @@ function selectModalCategory(cat) {
   const titleInput = document.getElementById('sc-fb-title');
   const publicWrap = document.getElementById('sc-fb-public-wrap');
   const deviceNote = document.getElementById('sc-fb-device-note');
-
   document.querySelectorAll('.sc-fb-cat-btn').forEach((btn) => {
     const active = btn.dataset.cat === cat;
     btn.className = active
       ? 'sc-fb-cat-btn px-3 py-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-900 text-left text-xs font-bold transition'
       : 'sc-fb-cat-btn px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-left text-xs font-bold transition';
   });
-
   if (CATEGORY_META[cat]) {
     titleInput.placeholder = CATEGORY_META[cat].placeholderTitle;
   }
-
   publicWrap.classList.toggle('hidden', cat !== 'feature');
   deviceNote.classList.toggle('hidden', cat !== 'bug');
 }
 
 window.openFeedbackModal = function (opts = {}) {
   ensureFeedbackModal();
-
   const category = opts.category || 'feature';
   state.modalContext = {
     category,
@@ -189,7 +172,6 @@ window.openFeedbackModal = function (opts = {}) {
     targetId: opts.targetId || null,
     targetLabel: opts.targetLabel || null
   };
-
   const banner = document.getElementById('sc-fb-target-banner');
   const labelEl = document.getElementById('sc-fb-target-label');
   if (opts.targetId && opts.targetLabel) {
@@ -199,13 +181,10 @@ window.openFeedbackModal = function (opts = {}) {
     banner.classList.add('hidden');
     labelEl.textContent = '';
   }
-
   document.getElementById('sc-fb-title').value = opts.presetTitle || '';
   document.getElementById('sc-fb-body').value = opts.presetBody || '';
   document.getElementById('sc-fb-is-public').checked = category === 'feature';
-
   selectModalCategory(category);
-
   const modal = document.getElementById('sc-feedback-modal');
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -218,12 +197,10 @@ async function handleFeedbackSubmit(e) {
   const body = document.getElementById('sc-fb-body').value.trim();
   const cat = state.modalContext.category;
   const isPublic = cat === 'feature' && document.getElementById('sc-fb-is-public').checked;
-
   if (!title || !body) return;
 
   submitBtn.disabled = true;
   submitBtn.textContent = '送信中...';
-
   try {
     const supabase = await resolveSupabase();
     const { data: userData } = await supabase.auth.getUser();
@@ -232,7 +209,6 @@ async function handleFeedbackSubmit(e) {
       alert('送信するにはログインが必要です。');
       return;
     }
-
     const payload = {
       user_id: user.id,
       category: cat,
@@ -245,14 +221,12 @@ async function handleFeedbackSubmit(e) {
       device_info: (cat === 'bug' || state.modalContext.targetType === 'system') ? collectDeviceInfo() : null,
       is_public_request: isPublic
     };
-
     const { error } = await supabase.from('feedbacks').insert(payload);
     if (error) throw error;
 
     const modal = document.getElementById('sc-feedback-modal');
     modal.classList.add('hidden');
     modal.classList.remove('flex');
-
     alert('送信しました！ご協力ありがとうございます🦉');
     await refreshFeedbackView();
   } catch (err) {
@@ -325,53 +299,95 @@ export async function refreshFeedbackView() {
 
 window.refreshFeedbackView = refreshFeedbackView;
 
-function renderFeedbackView(container) {
-  let list = [...state.publicRequests];
+function renderRequestCardHtml(item, { isResolved = false } = {}) {
+  const voted = state.myVotes.has(item.id);
+  const st = STATUS_META[item.status] || STATUS_META.open;
+  const dateStr = new Date(item.created_at).toLocaleDateString('ja-JP');
 
-  if (state.filterStatus !== 'all') {
-    list = list.filter((item) => item.status === state.filterStatus);
-  }
+  const leftColumnHtml = isResolved
+    ? `
+      <div class="shrink-0 flex flex-col items-center justify-center w-14 py-2 rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-700">
+        <span class="text-sm leading-none">✅</span>
+        <span class="text-[11px] font-extrabold mt-1">${item.voteCount}票</span>
+      </div>
+    `
+    : `
+      <button type="button" data-vote-id="${item.id}"
+        class="sc-vote-btn shrink-0 flex flex-col items-center justify-center w-14 py-2 rounded-xl border transition ${
+          voted
+            ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300'
+        }">
+        <span class="text-sm leading-none">👍</span>
+        <span class="text-xs font-extrabold mt-1">${item.voteCount}</span>
+      </button>
+    `;
 
-  if (state.sortBy === 'votes') {
-    list.sort((a, b) => b.voteCount - a.voteCount || new Date(b.created_at) - new Date(a.created_at));
-  } else {
-    list.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  }
+  return `
+    <div class="rounded-2xl border p-4 shadow-2xs flex items-start gap-3.5 transition ${
+      isResolved
+        ? 'bg-slate-50/70 border-slate-200/80'
+        : 'bg-white border-slate-200/80 hover:border-indigo-200'
+    }">
+      ${leftColumnHtml}
 
-  const requestCardsHtml = list.length === 0
-    ? `<div class="text-center py-10 bg-white rounded-2xl border border-slate-200/80 text-xs text-slate-400">まだ該当するリクエストがありません。最初のリクエストを送ってみましょう！</div>`
-    : list.map((item) => {
-        const voted = state.myVotes.has(item.id);
-        const st = STATUS_META[item.status] || STATUS_META.open;
-        const dateStr = new Date(item.created_at).toLocaleDateString('ja-JP');
-        return `
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs flex items-start gap-3.5 transition hover:border-indigo-200">
-            <button type="button" data-vote-id="${item.id}"
-              class="sc-vote-btn shrink-0 flex flex-col items-center justify-center w-14 py-2 rounded-xl border transition ${
-                voted
-                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-indigo-50 hover:border-indigo-300'
-              }">
-              <span class="text-sm leading-none">👍</span>
-              <span class="text-xs font-extrabold mt-1">${item.voteCount}</span>
-            </button>
-
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2 mb-1">
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${st.badgeClass}">${st.label}</span>
-                <span class="text-[11px] text-slate-400">${dateStr}</span>
-              </div>
-              <h4 class="text-sm font-extrabold text-slate-800 break-words">${escapeHtml(item.title)}</h4>
-              <p class="text-xs text-slate-600 mt-1 whitespace-pre-wrap break-words">${escapeHtml(item.body)}</p>
-              ${item.admin_reply ? `
-                <div class="mt-2.5 rounded-xl bg-indigo-50/80 border border-indigo-100 px-3 py-2 text-xs text-indigo-950">
-                  <span class="font-bold text-indigo-700">🦉 開発者より:</span> ${escapeHtml(item.admin_reply)}
-                </div>
-              ` : ''}
-            </div>
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${st.badgeClass}">${st.label}</span>
+          <span class="text-[11px] text-slate-400">${dateStr}</span>
+        </div>
+        <h4 class="text-sm font-extrabold ${isResolved ? 'text-slate-700' : 'text-slate-800'} break-words">${escapeHtml(item.title)}</h4>
+        <p class="text-xs text-slate-600 mt-1 whitespace-pre-wrap break-words">${escapeHtml(item.body)}</p>
+        ${item.admin_reply ? `
+          <div class="mt-2.5 rounded-xl bg-indigo-50/80 border border-indigo-100 px-3 py-2 text-xs text-indigo-950">
+            <span class="font-bold text-indigo-700">🦉 開発者より:</span> ${escapeHtml(item.admin_reply)}
           </div>
-        `;
-      }).join('');
+        ` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderFeedbackView(container) {
+  const sortFn = (a, b) => {
+    if (state.sortBy === 'votes') {
+      return b.voteCount - a.voteCount || new Date(b.created_at) - new Date(a.created_at);
+    }
+    return new Date(b.created_at) - new Date(a.created_at);
+  };
+
+  // 解決済み（status === 'resolved'）を投票ボードから除外し、別一覧に分離
+  const activeRequests = state.publicRequests
+    .filter((item) => item.status !== 'resolved')
+    .sort(sortFn);
+
+  const resolvedRequests = state.publicRequests
+    .filter((item) => item.status === 'resolved')
+    .sort(sortFn);
+
+  const activeCardsHtml = activeRequests.length === 0
+    ? `<div class="text-center py-10 bg-white rounded-2xl border border-slate-200/80 text-xs text-slate-400">現在受付中のリクエストはありません。最初のリクエストを送ってみましょう！</div>`
+    : activeRequests.map((item) => renderRequestCardHtml(item, { isResolved: false })).join('');
+
+  const resolvedCardsHtml = resolvedRequests.map((item) => renderRequestCardHtml(item, { isResolved: true })).join('');
+
+  const resolvedSectionHtml = resolvedRequests.length === 0
+    ? ''
+    : `
+      <div class="pt-2">
+        <button type="button" id="sc-toggle-resolved-btn"
+          class="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-800 text-xs font-extrabold transition">
+          <span>${state.showResolvedList ? '▲ 解決済みを隠す' : `✅ 解決済みを表示する（${resolvedRequests.length}件）`}</span>
+        </button>
+
+        <div id="sc-resolved-requests-list" class="${state.showResolvedList ? '' : 'hidden'} mt-3 space-y-2.5">
+          <div class="flex items-center gap-2 px-1">
+            <span class="text-xs font-extrabold text-emerald-700">🎉 実装・解決済みのリクエスト一覧（${resolvedRequests.length}件）</span>
+          </div>
+          ${resolvedCardsHtml}
+        </div>
+      </div>
+    `;
 
   const myHistoryHtml = state.myFeedbacks.length === 0
     ? `<p class="text-xs text-slate-400">送信した履歴はまだありません。</p>`
@@ -413,13 +429,11 @@ function renderFeedbackView(container) {
 
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-base font-extrabold text-slate-800">🗳️ みんなの機能リクエスト（投票ボード）</h3>
+          <div class="flex items-center gap-2">
+            <h3 class="text-base font-extrabold text-slate-800">🗳️ みんなの機能リクエスト（投票ボード）</h3>
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${activeRequests.length}件</span>
+          </div>
           <div class="flex items-center gap-2 text-xs">
-            <select id="sc-fb-filter-status" class="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-700">
-              <option value="all" ${state.filterStatus === 'all' ? 'selected' : ''}>すべて表示</option>
-              <option value="open" ${state.filterStatus === 'open' ? 'selected' : ''}>受付中のみ</option>
-              <option value="resolved" ${state.filterStatus === 'resolved' ? 'selected' : ''}>✅ 実装済み</option>
-            </select>
             <select id="sc-fb-sort" class="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 font-bold text-slate-700">
               <option value="votes" ${state.sortBy === 'votes' ? 'selected' : ''}>👍 人気順</option>
               <option value="newest" ${state.sortBy === 'newest' ? 'selected' : ''}>🕒 新着順</option>
@@ -428,8 +442,10 @@ function renderFeedbackView(container) {
         </div>
 
         <div class="space-y-2.5">
-          ${requestCardsHtml}
+          ${activeCardsHtml}
         </div>
+
+        ${resolvedSectionHtml}
       </section>
 
       <section class="space-y-3 pt-4 border-t border-slate-200">
@@ -445,13 +461,13 @@ function renderFeedbackView(container) {
     window.openFeedbackModal({ category: 'feature' });
   });
 
-  document.getElementById('sc-fb-filter-status')?.addEventListener('change', (e) => {
-    state.filterStatus = e.target.value;
+  document.getElementById('sc-fb-sort')?.addEventListener('change', (e) => {
+    state.sortBy = e.target.value;
     renderFeedbackView(container);
   });
 
-  document.getElementById('sc-fb-sort')?.addEventListener('change', (e) => {
-    state.sortBy = e.target.value;
+  document.getElementById('sc-toggle-resolved-btn')?.addEventListener('click', () => {
+    state.showResolvedList = !state.showResolvedList;
     renderFeedbackView(container);
   });
 
@@ -495,7 +511,6 @@ async function toggleVote(feedbackId) {
 // ==========================================================================
 function setupFeedbackModule() {
   ensureFeedbackModal();
-
   // index.html側のボタンに nav-drawer-item や data-nav-target="feedback" が
   // 付いていない場合でも、dashboard.js / router.js の正規ルートに合流させる
   const fbBtn = document.getElementById('drawer-feedback-btn');
@@ -517,3 +532,4 @@ if (document.readyState === 'loading') {
 } else {
   setupFeedbackModule();
 }
+```[cite: 2]
