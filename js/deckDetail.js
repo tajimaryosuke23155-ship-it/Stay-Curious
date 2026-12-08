@@ -38,24 +38,30 @@ function setDeckToolsDrawerState(isOpen, targetTab = null) {
     drawer.classList.remove('hidden');
     if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
     if (chevron) chevron.textContent = '▲';
-    if (targetTab) switchDeckToolTab(targetTab);
+    // targetTab が指定されていればそのタブを開き、指定なしならメニュー3つだけ表示
+    switchDeckToolTab(targetTab);
   } else {
     drawer.classList.add('hidden');
     if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
     if (chevron) chevron.textContent = '▼';
+    switchDeckToolTab(null);
   }
 }
 
 function switchDeckToolTab(tabId) {
+  const panesWrapper = document.getElementById('deck-tool-panes-wrapper');
   document.querySelectorAll('.deck-tool-tab').forEach(btn => {
-    const active = btn.dataset.toolTab === tabId;
+    const active = tabId && btn.dataset.toolTab === tabId;
     btn.className = active
-      ? 'deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-indigo-600 text-white transition'
-      : 'deck-tool-tab text-xs font-extrabold px-3 py-1.5 rounded-lg bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition';
+      ? 'deck-tool-tab text-xs font-extrabold px-3.5 py-2 rounded-xl bg-indigo-600 text-white shadow-2xs transition'
+      : 'deck-tool-tab text-xs font-extrabold px-3.5 py-2 rounded-xl bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300 border border-slate-200 shadow-2xs transition';
   });
   document.querySelectorAll('.deck-tool-pane').forEach(pane => {
-    pane.classList.toggle('hidden', pane.id !== `tool-pane-${tabId}`);
+    pane.classList.toggle('hidden', !tabId || pane.id !== `tool-pane-${tabId}`);
   });
+  if (panesWrapper) {
+    panesWrapper.classList.toggle('hidden', !tabId);
+  }
 }
 
 export async function openDeck(deckId, autoStudyMode = null, skipPushState = false, initialToolTab = null) {
@@ -146,7 +152,7 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   if (initialToolTab && state.isDeckOwner) {
     setDeckToolsDrawerState(true, initialToolTab);
   } else {
-    setDeckToolsDrawerState(false, 'sync');
+    setDeckToolsDrawerState(false, null);
   }
 
   await loadCardsAndStats(deck.id);
@@ -456,7 +462,7 @@ export function initDeckDetailEvents() {
   const drawer = document.getElementById('deck-tools-drawer');
   document.getElementById('toggle-deck-tools-btn')?.addEventListener('click', () => {
     const isCurrentlyOpen = drawer && !drawer.classList.contains('hidden');
-    setDeckToolsDrawerState(!isCurrentlyOpen);
+    setDeckToolsDrawerState(!isCurrentlyOpen, null);
   });
   document.getElementById('close-deck-tools-btn')?.addEventListener('click', () => {
     setDeckToolsDrawerState(false);
