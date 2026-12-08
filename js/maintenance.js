@@ -6,10 +6,10 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 
 // ==========================================================================
-// ★ 開発者設定（ここだけ書き換えてください）
+// ★ 開発者設定
 // ==========================================================================
 const ADMIN_USER_IDS = [
-  '7c2012af-f28b-4d59-9050-39c4f0defd85' // ステップ1と同じあなたのSupabase User UID
+  '7c2012af-f28b-4d59-9050-39c4f0defd85'
 ];
 
 // ログアウト状態やテストアカウントでも入れる合言葉（URLに ?dev_key=〇〇 を付けてアクセス）
@@ -27,6 +27,7 @@ let currentConfig = {
 };
 let tickTimer = null;
 let realtimeChannel = null;
+let visibilityBound = false;
 
 // URLパラメータ ?dev_key=... をチェックしてブラウザセッションに記憶
 function checkAndStoreDevKey() {
@@ -35,7 +36,6 @@ function checkAndStoreDevKey() {
     const key = params.get('dev_key');
     if (key && key === DEV_BYPASS_KEY) {
       sessionStorage.setItem(DEV_SESSION_STORAGE_KEY, '1');
-      // URLからキーを消して見た目をスッキリさせる
       params.delete('dev_key');
       const newQuery = params.toString();
       const cleanUrl = window.location.pathname + (newQuery ? `?${newQuery}` : '') + window.location.hash;
@@ -78,6 +78,22 @@ function formatRemainingText(endIso) {
   const h = Math.floor(totalMin / 60);
   const m = totalMin % 60;
   return m > 0 ? `あと約 ${h}時間${m}分` : `あと約 ${h}時間`;
+}
+
+function toLocalDatetimeInputValue(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function safeToIsoString(localVal) {
+  if (!localVal) return null;
+  const normalized = String(localVal).trim().replace(' ', 'T');
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
 }
 
 // ==========================================================================
@@ -241,14 +257,6 @@ function renderAdminFloatingTrigger() {
   document.body.appendChild(btn);
 }
 
-function toLocalDatetimeInputValue(iso) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 export function openMaintenanceAdminModal() {
   if (!isAdminUser()) return;
 
@@ -343,12 +351,14 @@ export function openMaintenanceAdminModal() {
   document.getElementById('sc-maint-clear-btn')?.addEventListener('click', async () => {
     const releaseNote = document.getElementById('sc-maint-release-note')?.value.trim() || '';
 
-    await saveMaintenanceSettings({
+    const saved = await saveMaintenanceSettings({
       is_maintenance: false,
       scheduled_start: null,
       scheduled_end: null,
       reason: ''
     }, { silentAlert: Boolean(releaseNote) });
+
+    if (!saved) return;
 
     if (releaseNote) {
       const { data: sentCount, error } = await supabaseClient.rpc('broadcast_maintenance_notice', {
@@ -373,18 +383,41 @@ export function openMaintenanceAdminModal() {
     const endVal = document.getElementById('sc-maint-input-end').value;
     const reasonVal = document.getElementById('sc-maint-input-reason').value.trim();
 
-    await saveMaintenanceSettings({
+    const saved = await saveMaintenanceSettings({
       is_maintenance: isLock,
-      scheduled_start: startVal ? new Date(startVal).toISOString() : null,
-      scheduled_end: endVal ? new Date(endVal).toISOString() : null,
+      scheduled_start: safeToIsoString(startVal),
+      scheduled_end: safeToIsoString(endVal),
       reason: reasonVal
     });
-    closeModal();
+
+    if (saved) closeModal();
   });
 }
 
+async function ensureFreshSession() {
+  const { data: sessionRes } = await supabaseClient.auth.getSession();
+  if (sessionRes?.session) {
+    // 残り有効期限が短い場合やiPadスリープ復帰後でも確実に通るようリフレッシュを試行
+    const { data: refreshed } = await supabaseClient.auth.refreshSession();
+    if (refreshed?.session?.user) {
+      state.currentUser = refreshed.session.user;
+      return true;
+    }
+    if (sessionRes.session.user) {
+      state.currentUser = sessionRes.session.user;
+      return true;
+    }
+  }
+  return false;
+}
 
 async function saveMaintenanceSettings(nextValues, { silentAlert = false } = {}) {
+  const hasSession = await ensureFreshSession();
+  if (!hasSession) {
+    alert('ログインの有効期限が切れています。一度再読み込みしてログインし直してください。');
+    return false;
+  }
+
   const { data, error } = await supabaseClient
     .from('app_settings')
     .update({
@@ -397,7 +430,7 @@ async function saveMaintenanceSettings(nextValues, { silentAlert = false } = {})
 
   if (error) {
     alert('保存に失敗しました: ' + error.message);
-    return;
+    return false;
   }
   if (data) {
     currentConfig = data;
@@ -406,14 +439,10 @@ async function saveMaintenanceSettings(nextValues, { silentAlert = false } = {})
       alert('メンテナンス設定を更新しました！');
     }
   }
+  return true;
 }
 
-// ==========================================================================
-// 初期化＆リアルタイム監視
-// ==========================================================================
-export async function initMaintenanceGuard() {
-  checkAndStoreDevKey();
-
+async function fetchLatestConfig() {
   const { data } = await supabaseClient
     .from('app_settings')
     .select('*')
@@ -424,10 +453,29 @@ export async function initMaintenanceGuard() {
     currentConfig = data;
   }
   evaluateAndRender();
+}
+
+// ==========================================================================
+// 初期化＆リアルタイム監視
+// ==========================================================================
+export async function initMaintenanceGuard() {
+  checkAndStoreDevKey();
+  await fetchLatestConfig();
 
   // 15秒ごとに時刻判定（予告 → 開始時刻到達で自動ロック / 終了時刻到達で自動解除）
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = setInterval(evaluateAndRender, 15000);
+
+  // iPad Safari等でバックグラウンドから復帰した際に最新状態＆セッションを再確認
+  if (!visibilityBound) {
+    visibilityBound = true;
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible') {
+        await ensureFreshSession();
+        await fetchLatestConfig();
+      }
+    });
+  }
 
   // Supabase Realtime で管理者がボタンを押した瞬間に全画面へ反映
   if (realtimeChannel) {
