@@ -3,9 +3,6 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_cGuWmJFqG7OlKC7ZG5hz0w_wuYot0tY
 export const GOOGLE_CLIENT_ID = '942822476346-d2id6fce4kloetj4ardjogl6g6lefmdf.apps.googleusercontent.com';
 
 
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
-export const GOOGLE_CLIENT_ID = '';
 
 async function ipadSafeFetch(url, options) {
   const cleanOptions = Object.assign({}, options || {});
