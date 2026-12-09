@@ -1,3 +1,4 @@
+// js/folders.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
@@ -147,13 +148,26 @@ async function loadFolderStudyStats(deckIds) {
     return;
   }
 
-  const { data: cards } = await supabaseClient
+  let { data: cards, error } = await supabaseClient
     .from('cards')
     .select('*')
     .in('deck_id', deckIds)
+    .order('position', { ascending: true })
     .order('created_at', { ascending: true });
 
-  state.folderAllCards = cards || [];
+  if (error && String(error.message || '').includes('position')) {
+    const fallback = await supabaseClient
+      .from('cards')
+      .select('*')
+      .in('deck_id', deckIds)
+      .order('created_at', { ascending: true });
+    cards = fallback.data;
+  }
+
+  state.folderAllCards = (cards || []).map(c => ({
+    ...c,
+    tags: Array.isArray(c.tags) ? c.tags : []
+  }));
 
   if (state.folderAllCards.length === 0) {
     state.folderWeakCards = [];
@@ -239,12 +253,13 @@ export function initFolderEvents() {
       allCards: state.folderAllCards,
       weakCards: state.folderWeakCards,
       title: `📁 ${state.currentFolder.title}`,
-      onStart: ({ scope, selectedCards }) => {
-        const label = scope === 'starred'
+      onStart: ({ scope, selectedCards, rangeSummary }) => {
+        const baseLabel = scope === 'starred'
           ? `📁 ${state.currentFolder.title}・⭐ 星付き`
           : scope === 'weak'
             ? `📁 ${state.currentFolder.title}・🔥 苦手`
             : `📁 ${state.currentFolder.title}・全問学習`;
+        const label = rangeSummary ? `${baseLabel} (${rangeSummary})` : baseLabel;
         startQuizSession(selectedCards, {
           isWeakMode: scope === 'weak',
           scope,
@@ -254,7 +269,6 @@ export function initFolderEvents() {
       }
     });
   });
-  
 
   // フォルダの学習設定トグル（シャッフル / 表裏反転）
   const folderShuffleChk = document.getElementById('folder-opt-shuffle');
