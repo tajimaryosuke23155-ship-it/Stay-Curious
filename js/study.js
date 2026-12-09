@@ -182,6 +182,7 @@ export function renderCurrentQuestion() {
   cleanupFlashcardGestures();
   const container = document.getElementById('study-card-container');
   const total = state.studyQueue.length;
+
   if (state.currentStudyIndex >= total) {
     renderStudyResultScreen(
       container,
@@ -219,16 +220,24 @@ export function renderCurrentQuestion() {
   document.getElementById('study-progress').textContent = `${state.currentStudyIndex + 1} / ${total}`;
   const card = state.studyQueue[state.currentStudyIndex];
   const fontClass = getFontClass(card.content?.font);
+
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
+
+  const tagsBadges = Array.isArray(card.tags) && card.tags.length > 0
+    ? card.tags.map(t => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`).join('')
+    : '';
+
   const threeWayBadge = card._threeWayMeta
     ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
     : '';
+
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
       <div class="flex flex-wrap items-center gap-2">
         ${metaBadge}
+        ${tagsBadges}
         ${threeWayBadge}
         ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-600">⇄ 表裏反転</span>' : ''}
       </div>
@@ -276,6 +285,7 @@ export function renderCurrentQuestion() {
         ` : ''}
       </div>
     `;
+
     const handleKnow = async () => {
       state.studySessionStats.correctCount++;
       state.studyHistory.push({ card, wasCorrect: true });
@@ -283,6 +293,7 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     };
+
     const handleDontKnow = async () => {
       state.studySessionStats.wrongCards.push(card);
       state.studyHistory.push({ card, wasCorrect: false });
@@ -290,6 +301,7 @@ export function renderCurrentQuestion() {
       state.currentStudyIndex++;
       renderCurrentQuestion();
     };
+
     const undoDir = state.lastUndoDirection || null;
     state.lastUndoDirection = null;
     const mountEl = document.getElementById('flashcard-gesture-mount');
@@ -310,6 +322,7 @@ export function renderCurrentQuestion() {
       onUndo: canUndo ? undoLastFlashcard : null,
       undoFromDirection: undoDir
     });
+
     document.getElementById('judge-wrong-btn').addEventListener('click', () => {
       gestureCtrl.swipeLeft();
     });
@@ -326,6 +339,7 @@ export function renderCurrentQuestion() {
   } else if (card.card_type === 'order') {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
+
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -350,16 +364,20 @@ export function renderCurrentQuestion() {
         <button id="order-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     const selectedBox = document.getElementById('order-selected-box');
     const poolBox = document.getElementById('order-pool-box');
+
     function renderOrderState() {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
         : selectedOrder.map((idx, pos) => `<span class="bg-indigo-600 text-white text-sm md:text-base font-semibold px-3.5 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
+
       poolBox.innerHTML = shuffled.map((text, idx) => {
         const used = selectedOrder.includes(idx);
         return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm md:text-base font-medium px-4 py-2.5 rounded-xl border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed' : 'bg-white hover:bg-indigo-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
       }).join('');
+
       poolBox.querySelectorAll('.order-choice-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
           selectedOrder.push(parseInt(btn.dataset.idx, 10));
@@ -367,11 +385,14 @@ export function renderCurrentQuestion() {
         });
       });
     }
+
     renderOrderState();
+
     document.getElementById('order-reset-btn').addEventListener('click', () => {
       selectedOrder = [];
       renderOrderState();
     });
+
     document.getElementById('order-submit-btn').addEventListener('click', async () => {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてから確定してください');
       const userAnswers = selectedOrder.map(idx => shuffled[idx]);
@@ -379,14 +400,17 @@ export function renderCurrentQuestion() {
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
+
       const resultBox = document.getElementById('order-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       resultBox.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解…'}</p><p class="text-sm mt-1">正しい順番: ${card.content.items.map(escapeHtml).join(' → ')}</p>`;
+
       document.getElementById('order-reset-btn').classList.add('hidden');
       document.getElementById('order-submit-btn').classList.add('hidden');
       document.getElementById('order-next-btn').classList.remove('hidden');
     });
+
     document.getElementById('order-next-btn').addEventListener('click', () => {
       state.currentStudyIndex++;
       renderCurrentQuestion();
@@ -399,6 +423,7 @@ export function renderCurrentQuestion() {
         <input type="text" class="multi-answer-input w-full border rounded-xl p-3 text-base focus:outline-none focus:ring-2 focus:ring-purple-500" placeholder="要素 ${i + 1} を入力">
       </div>
     `).join('');
+
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -413,6 +438,7 @@ export function renderCurrentQuestion() {
         <button id="multi-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     document.getElementById('multi-submit-btn').addEventListener('click', async () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
@@ -428,14 +454,17 @@ export function renderCurrentQuestion() {
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
+
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const resultBox = document.getElementById('multi-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       resultBox.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 完答・正解！' : '❌ 不正解（すべて一致で正解）'}</p><p class="text-sm mt-1">正解の要素: ${card.content.answers.map(escapeHtml).join(' / ')}</p>`;
+
       document.getElementById('multi-submit-btn').classList.add('hidden');
       document.getElementById('multi-next-btn').classList.remove('hidden');
     });
+
     document.getElementById('multi-next-btn').addEventListener('click', () => {
       state.currentStudyIndex++;
       renderCurrentQuestion();
@@ -449,6 +478,7 @@ export function renderCurrentQuestion() {
       blankIndex++;
       return `<input type="text" data-blank-idx="${blankIndex - 1}" class="cloze-blank-input inline-block w-36 md:w-44 mx-1 px-2 py-1 border-b-2 border-emerald-600 bg-emerald-50/50 text-center font-bold text-emerald-900 focus:outline-none focus:bg-emerald-100 rounded-t" placeholder="(${blankIndex})">`;
     });
+
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -462,6 +492,7 @@ export function renderCurrentQuestion() {
         <button id="cloze-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
@@ -470,18 +501,22 @@ export function renderCurrentQuestion() {
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
+
       inputs.forEach((el, idx) => {
         el.disabled = true;
         const ok = normalize(el.value) === normalize(answers[idx]);
         el.classList.add(ok ? 'bg-emerald-200' : 'bg-rose-200');
       });
+
       const resultBox = document.getElementById('cloze-result-box');
       resultBox.classList.remove('hidden');
       resultBox.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       resultBox.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 全空欄正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${answers.map((a, i) => `(${i + 1}) ${escapeHtml(a)}`).join(' / ')}</p>`;
+
       document.getElementById('cloze-submit-btn').classList.add('hidden');
       document.getElementById('cloze-next-btn').classList.remove('hidden');
     });
+
     document.getElementById('cloze-next-btn').addEventListener('click', () => {
       state.currentStudyIndex++;
       renderCurrentQuestion();
@@ -495,7 +530,6 @@ function handleLiveStudyOptionChange(newScope = state.studyScope) {
     syncLiveStudySettingsUI();
     return;
   }
-
   const pools = getContextPoolCards();
   let targetCards = pools.all;
   if (newScope === 'starred') {
@@ -531,6 +565,7 @@ export async function exitStudyToOrigin() {
     await loadFolderDecksAndSelector(state.currentFolder.id);
     return;
   }
+
   if (state.currentDeck) {
     const base = state.currentDeck.share_id && !state.isDeckOwner
       ? { share: state.currentDeck.share_id }
@@ -550,11 +585,13 @@ export function initStudyEvents() {
       allCards: state.currentCards,
       weakCards: state.weakCards,
       title: '学習設定',
-      onStart: ({ scope, selectedCards }) => {
+      onStart: ({ scope, selectedCards, rangeSummary }) => {
+        const baseLabel = getScopeLabel(scope, 'deck');
+        const modeLabel = rangeSummary ? `${baseLabel} (${rangeSummary})` : baseLabel;
         startQuizSession(selectedCards, {
           isWeakMode: scope === 'weak',
           scope,
-          modeLabel: getScopeLabel(scope, 'deck'),
+          modeLabel,
           context: 'deck'
         });
       }
@@ -564,7 +601,6 @@ export function initStudyEvents() {
   const settingsBtn = document.getElementById('study-settings-toggle-btn');
   const popover = document.getElementById('study-settings-popover');
   const closePopoverBtn = document.getElementById('close-study-settings-btn');
-
   if (settingsBtn && popover) {
     settingsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -578,12 +614,10 @@ export function initStudyEvents() {
         settingsBtn.setAttribute('aria-expanded', 'false');
       }
     });
-
     closePopoverBtn?.addEventListener('click', () => {
       popover.classList.add('hidden');
       settingsBtn.setAttribute('aria-expanded', 'false');
     });
-
     document.addEventListener('click', (e) => {
       if (!popover.classList.contains('hidden') && !popover.contains(e.target) && !settingsBtn.contains(e.target)) {
         popover.classList.add('hidden');
