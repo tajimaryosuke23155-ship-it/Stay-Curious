@@ -314,38 +314,6 @@ async function renderHomeEventCountdown() {
   }
 }
 
-
-  // 定期テスト・模試があれば優先し、なければ一番近い予定を表示
-  const priorityEv = list.find(e => e.category === 'exam' || e.category === 'mock_exam') || list[0];
-  const todayMidnight = new Date(`${todayStr}T00:00:00`);
-  const startMidnight = new Date(`${priorityEv.start_date}T00:00:00`);
-  const diffDays = Math.ceil((startMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
-
-  const catLabels = {
-    exam: '📝 定期テスト',
-    mock_exam: '📊 模試',
-    assignment: '📌 課題・提出物',
-    event: '🏫 学校行事',
-    personal: '📘 予定'
-  };
-  badgeEl.textContent = catLabels[priorityEv.category] || '📅 カレンダー予定';
-  dateEl.textContent = priorityEv.end_date !== priorityEv.start_date
-    ? `${priorityEv.start_date} 〜 ${priorityEv.end_date}`
-    : priorityEv.start_date;
-
-  if (diffDays <= 0) {
-    titleEl.textContent = `${targetEv.title}（期間中・当日！）`;
-    prefixEl.textContent = '';
-    daysEl.textContent = '当日';
-    unitEl.textContent = '';
-  } else {
-    titleEl.textContent = `${targetEv.title} まで`;
-    prefixEl.textContent = 'あと';
-    daysEl.textContent = String(diffDays);
-    unitEl.textContent = '日';
-  }
-}
-
 /**
  * ホーム画面のコンパクトサマリー描画
 
