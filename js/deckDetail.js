@@ -518,9 +518,13 @@ export function initDeckDetailEvents() {
     updateSaveButtonUI();
   });
 
-  document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
+document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
     if (!state.currentDeck || !state.isDeckOwner) return;
-    const { data, error } = await supabaseClient.from('decks').update({ visibility: e.target.value }).eq('id', state.currentDeck.id).select().single();
+    // iPad(WebKit)のPATCHエラー回避のためRPC(POST)で更新
+    const { data, error } = await supabaseClient.rpc('update_deck_settings', {
+      p_deck_id: state.currentDeck.id,
+      p_visibility: e.target.value
+    });
     if (error) alert(`公開設定の更新に失敗しました: ${error.message}`);
     else if (data) {
       state.currentDeck = data;
@@ -690,7 +694,7 @@ export function initDeckDetailEvents() {
     bindImagePickers(formBox);
   };
 
-  // 閲覧モードでの個別カード保存
+ // 閲覧モードでの個別カード保存
   window.saveEditedCard = async function(cardId) {
     if (!state.isDeckOwner || !state.currentDeck) return;
     const card = state.currentCards.find(c => c.id === cardId);
@@ -750,7 +754,15 @@ export function initDeckDetailEvents() {
     const pageStr = document.getElementById(`edit-page-${cardId}`).value;
     const pageVal = pageStr !== '' ? parseInt(pageStr, 10) : null;
     const qNumVal = document.getElementById(`edit-qnum-${cardId}`).value.trim() || null;
-    const { error } = await supabaseClient.from('cards').update({ content: newContent, page_number: pageVal, question_number: qNumVal }).eq('id', cardId);
+
+    // ★ここだけ変更（.update() → .rpc() でPOST通信にする）
+    const { error } = await supabaseClient.rpc('update_card_item', {
+      p_card_id: cardId,
+      p_content: newContent,
+      p_page_number: pageVal,
+      p_question_number: qNumVal
+    });
+
     if (error) alert(`カード更新エラー: ${error.message}`);
     else {
       trackRecentAccess('decks', state.currentDeck.id);
@@ -759,3 +771,4 @@ export function initDeckDetailEvents() {
     }
   };
 }
+
