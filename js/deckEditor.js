@@ -393,7 +393,6 @@ function validateCardBeforeSave(card, indexNum) {
   return null;
 }
 
-// js/deckEditor.js の saveAllEdits 部分を以下に置き換え
 async function saveAllEdits() {
   if (!state.currentDeck || !state.isDeckOwner) return;
   const titleInput = document.getElementById('deck-editor-title-input');
@@ -408,7 +407,6 @@ async function saveAllEdits() {
   }
 
   syncDraftFromDom();
-
   for (let i = 0; i < draftCards.length; i++) {
     const errMsg = validateCardBeforeSave(draftCards[i], i + 1);
     if (errMsg) {
@@ -424,77 +422,24 @@ async function saveAllEdits() {
   });
 
   try {
-    // 1. 単語帳のタイトル・教科書名を更新
-    const { error: deckErr } = await supabaseClient
-      .from('decks')
-      .update({ title: newTitle, textbook_name: newTextbook })
-      .eq('id', state.currentDeck.id);
-    if (deckErr) throw deckErr;
+    const cardsPayload = draftCards.map(card => ({
+      id: card.id || null,
+      card_type: card.card_type,
+      content: card.content,
+      page_number: card.page_number ?? null,
+      question_number: card.question_number ?? null
+    }));
 
-    // 2. 削除されたカードを削除
-    if (deletedCardIds.length > 0) {
-      const { error: delErr } = await supabaseClient
-        .from('cards')
-        .delete()
-        .in('id', deletedCardIds);
-      if (delErr) throw delErr;
-    }
+    // iPad(WebKit)のPATCH通信エラー回避＆高速化のため、RPC(POST)で一括保存
+    const { error } = await supabaseClient.rpc('save_deck_edits_batch', {
+      p_deck_id: state.currentDeck.id,
+      p_title: newTitle,
+      p_textbook_name: newTextbook,
+      p_deleted_ids: deletedCardIds,
+      p_cards: cardsPayload
+    });
 
-    // 3. 既存カードの更新＆新規カードの追加（position が使えない環境でもフォールバックして保存）
-    let canUsePosition = true;
-    const newCardsToInsert = [];
-
-    for (let i = 0; i < draftCards.length; i++) {
-      const card = draftCards[i];
-      if (card.id) {
-        const updatePayload = {
-          card_type: card.card_type,
-          content: card.content,
-          page_number: card.page_number,
-          question_number: card.question_number
-        };
-        if (canUsePosition) updatePayload.position = i;
-
-        let { error: updErr } = await supabaseClient
-          .from('cards')
-          .update(updatePayload)
-          .eq('id', card.id);
-
-        if (updErr && canUsePosition && String(updErr.message || '').includes('position')) {
-          canUsePosition = false;
-          delete updatePayload.position;
-          const retry = await supabaseClient
-            .from('cards')
-            .update(updatePayload)
-            .eq('id', card.id);
-          updErr = retry.error;
-        }
-        if (updErr) throw updErr;
-      } else {
-        const insertPayload = {
-          deck_id: state.currentDeck.id,
-          card_type: card.card_type,
-          content: card.content,
-          page_number: card.page_number,
-          question_number: card.question_number
-        };
-        if (canUsePosition) insertPayload.position = i;
-        newCardsToInsert.push(insertPayload);
-      }
-    }
-
-    if (newCardsToInsert.length > 0) {
-      let { error: insErr } = await supabaseClient
-        .from('cards')
-        .insert(newCardsToInsert);
-
-      if (insErr && canUsePosition && String(insErr.message || '').includes('position')) {
-        const fallbackRows = newCardsToInsert.map(({ position, ...rest }) => rest);
-        const retry = await supabaseClient.from('cards').insert(fallbackRows);
-        insErr = retry.error;
-      }
-      if (insErr) throw insErr;
-    }
+    if (error) throw error;
 
     trackRecentAccess('decks', state.currentDeck.id);
     invalidateGlobalSearchCache();
