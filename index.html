@@ -1093,40 +1093,69 @@
 
       <!-- [サブビュー D] 📅 カレンダー -->
       <div id="dash-subview-calendar" class="hidden space-y-6">
+        <!-- ヘッダー -->
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
           <div>
             <h2 class="text-xl font-extrabold text-slate-900">📅 学習・テストカレンダー</h2>
-            <p class="text-xs text-slate-500 mt-0.5">定期テスト・模試などの共有予定と、自分専用の学習スケジュール・リマインドを管理できます</p>
+            <p class="text-xs text-slate-500 mt-0.5">定期テスト・模試のスケジュール管理とホーム画面カウントダウン固定ができます</p>
           </div>
           <button type="button" id="open-add-event-modal-btn"
-            class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition">
-            ＋ 予定を追加する
+            class="bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5">
+            <span>＋ 予定を追加する</span>
           </button>
         </div>
+
+        <!-- 直近カウントダウンバナー -->
         <div class="space-y-2">
-          <h3 class="text-xs font-extrabold text-slate-600">⏳ 直近のテスト・共有イベント</h3>
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-slate-600">⏳ カウントダウン・直近の重要予定</h3>
+            <span class="text-[10px] font-semibold text-slate-400">タップするとその日付へ移動します</span>
+          </div>
           <div id="calendar-upcoming-banner" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
         </div>
+
+        <!-- メイン月間カレンダー -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+          <!-- 月切り替えバー＆カテゴリフィルター -->
+          <div class="px-4 md:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
             <div class="flex items-center gap-2">
-              <button type="button" id="cal-prev-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold">◀ 前月</button>
-              <h3 id="calendar-month-label" class="text-base font-extrabold text-slate-900 px-2">2026年 12月</h3>
-              <button type="button" id="cal-next-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold">翌月 ▶</button>
+              <button type="button" id="cal-prev-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition">◀ 前月</button>
+              <h3 id="calendar-month-label" class="text-base md:text-lg font-black text-slate-900 px-2 min-w-[116px] text-center">2026年 12月</h3>
+              <button type="button" id="cal-next-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition">翌月 ▶</button>
+              <button type="button" id="cal-today-btn" class="ml-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold transition">今日</button>
             </div>
-            <button type="button" id="cal-today-btn" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">今日</button>
+
+            <!-- カテゴリフィルター -->
+            <div class="flex flex-wrap items-center gap-1">
+              <button type="button" data-cal-cat-filter="all" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-800 text-white transition">すべて</button>
+              <button type="button" data-cal-cat-filter="exam" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-rose-50 transition">📝 テスト</button>
+              <button type="button" data-cal-cat-filter="mock_exam" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-amber-50 transition">📊 模試</button>
+              <button type="button" data-cal-cat-filter="assignment" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-violet-50 transition">📌 課題</button>
+              <button type="button" data-cal-cat-filter="personal" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-sky-50 transition">📘 個人</button>
+            </div>
           </div>
-          <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-[11px] font-extrabold text-slate-500 py-2">
+
+          <!-- 曜日ヘッダー -->
+          <div class="grid grid-cols-7 bg-slate-50/90 border-b border-slate-200 text-center text-[11px] font-extrabold text-slate-500 py-2">
             <span class="text-rose-500">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-indigo-600">土</span>
           </div>
-          <div id="calendar-days-grid" class="grid grid-cols-7"></div>
+
+          <!-- 週単位・一続きスパンバー対応カレンダー本体 -->
+          <div id="calendar-days-grid" class="divide-y divide-slate-200/80"></div>
         </div>
-        <div class="space-y-3">
-          <h3 id="calendar-selected-date-label" class="text-base font-extrabold text-slate-800">選択日の予定</h3>
+
+        <!-- 選択日の詳細リスト -->
+        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <h3 id="calendar-selected-date-label" class="text-base font-extrabold text-slate-900">選択日の予定</h3>
+            <button type="button" id="cal-quick-add-selected-btn" class="text-xs font-extrabold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition">
+              ＋ この日に予定を追加
+            </button>
+          </div>
           <div id="calendar-selected-events-list" class="space-y-3"></div>
         </div>
       </div>
-
+      
       <!-- [サブビュー E] 💡 ご意見・リクエスト -->
       <div id="dash-subview-feedback" class="hidden space-y-6">
         <div id="sc-feedback-view-container"></div>
