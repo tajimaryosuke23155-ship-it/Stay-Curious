@@ -6,7 +6,12 @@ import { updateUrlParams, showView } from './router.js';
 import { getUserClasses } from './classes.js';
 import { startQuizSession } from './study.js';
 import { getUserFolders } from './folders.js';
-import { loadUserStarredCards, updateDeckStarCountUI } from './studyOptions.js';
+import {
+  loadUserStarredCards,
+  updateDeckStarCountUI,
+  parseTagsInput,
+  collectUniqueTags
+} from './studyOptions.js';
 import { initImportExportEvents } from './importExport.js';
 import {
   renderRichEditorHtml,
@@ -38,7 +43,6 @@ function setDeckToolsDrawerState(isOpen, targetTab = null) {
     drawer.classList.remove('hidden');
     if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
     if (chevron) chevron.textContent = '▲';
-    // targetTab が指定されていればそのタブを開き、指定なしならメニュー3つだけ表示
     switchDeckToolTab(targetTab);
   } else {
     drawer.classList.add('hidden');
@@ -105,7 +109,6 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   trackRecentAccess('decks', deck.id);
   state.isDeckOwner = state.currentUser && deck.user_id === state.currentUser.id;
   activeCardFilterMode = 'all';
-
   exitDeckEditMode(true);
 
   const searchInput = document.getElementById('deck-card-search-input');
@@ -227,7 +230,7 @@ async function renderDeckClassShareToggles(deckId) {
   toggles.innerHTML = userClasses.map(cls => {
     const isShared = sharedSet.has(cls.id);
     return `
-      <button type="button" onclick="window.toggleDeckClassShare('${deckId}','${cls.id}', ${isShared})"
+      <button type="button" onclick="window.toggleDeckClassShare('${deckId}', '${cls.id}', ${isShared})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${isShared ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'}">
         ${isShared ? '✓ ' : '+ '}${escapeHtml(cls.name)}
       </button>
@@ -248,7 +251,7 @@ async function renderDeckFolderToggles(deckId) {
   toggles.innerHTML = folders.map(folder => {
     const inFolder = (folder.folder_decks || []).some(fd => fd.deck_id === deckId);
     return `
-      <button type="button" onclick="window.toggleDeckFolder('${deckId}','${folder.id}', ${inFolder})"
+      <button type="button" onclick="window.toggleDeckFolder('${deckId}', '${folder.id}', ${inFolder})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${inFolder ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-300 hover:border-amber-400'}">
         ${inFolder ? '✓ 📁 ' : '+ 📁 '}${escapeHtml(folder.title)}
       </button>
@@ -268,7 +271,6 @@ export async function loadCardsAndStats(deckId) {
     .order('position', { ascending: true })
     .order('created_at', { ascending: true });
 
-  // position 列が未反映の環境では created_at 順で自動フォールバック
   if (error && String(error.message || '').includes('position')) {
     const fallback = await supabaseClient
       .from('cards')
@@ -283,10 +285,16 @@ export async function loadCardsAndStats(deckId) {
     cardsListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
     return;
   }
-  state.currentCards = cards || [];
+
+  state.currentCards = (cards || []).map(c => ({
+    ...c,
+    tags: Array.isArray(c.tags) ? c.tags : []
+  }));
+
   document.getElementById('cards-count').textContent = state.currentCards.length;
   document.getElementById('stat-total-cards').textContent = `${state.currentCards.length}枚`;
   updateDeckStarCountUI();
+
   if (state.currentCards.length === 0) {
     state.weakCards = [];
     latestStatsByCard = {};
@@ -300,6 +308,7 @@ export async function loadCardsAndStats(deckId) {
     document.getElementById('empty-deck-open-edit-btn')?.addEventListener('click', () => enterEditModeFromDetail(false));
     return;
   }
+
   const cardIds = state.currentCards.map(c => c.id);
   const { data: logs } = await supabaseClient
     .from('learning_logs')
@@ -307,6 +316,7 @@ export async function loadCardsAndStats(deckId) {
     .eq('user_id', state.currentUser.id)
     .in('card_id', cardIds)
     .order('reviewed_at', { ascending: false });
+
   const statsByCard = {};
   let totalAttempts = 0;
   let totalCorrect = 0;
@@ -318,11 +328,13 @@ export async function loadCardsAndStats(deckId) {
     if (log.is_correct) statsByCard[log.card_id].correct++;
   });
   latestStatsByCard = statsByCard;
+
   state.weakCards = state.currentCards.filter(card => {
     const st = statsByCard[card.id];
     if (!st || st.attempts === 0) return false;
     return st.lastResult === false || (st.correct / st.attempts) < 0.7;
   });
+
   updateStatsUI(totalAttempts, totalCorrect, state.weakCards.length);
   renderFilteredCardsList();
 }
@@ -330,23 +342,28 @@ export async function loadCardsAndStats(deckId) {
 export function renderFilteredCardsList() {
   const cardsListEl = document.getElementById('cards-list');
   if (!cardsListEl) return;
+
   const rawQuery = document.getElementById('deck-card-search-input')?.value.trim().toLowerCase() || '';
   const filteredCards = state.currentCards.filter(card => {
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
     if (activeCardFilterMode === 'weak' && !isWeak) return false;
     if (activeCardFilterMode === 'starred' && !isStarred) return false;
+
     if (rawQuery) {
       const plain = extractCardPlainText(card).toLowerCase();
-      const meta = `${card.page_number !== null ? `p.${card.page_number} ${card.page_number}` : ''} ${card.question_number || ''}`.toLowerCase();
-      if (!plain.includes(rawQuery) && !meta.includes(rawQuery)) return false;
+      const meta = `${card.page_number !== null && card.page_number !== undefined ? `p.${card.page_number} ${card.page_number}` : ''} ${card.question_number || ''}`.toLowerCase();
+      const tagsText = (card.tags || []).map(t => `#${t} ${t}`).join(' ').toLowerCase();
+      if (!plain.includes(rawQuery) && !meta.includes(rawQuery) && !tagsText.includes(rawQuery)) return false;
     }
     return true;
   });
+
   if (filteredCards.length === 0) {
     cardsListEl.innerHTML = '<p class="text-slate-500 text-xs bg-white p-4 rounded-xl border border-slate-200/80 text-center">条件に一致するカードがありません。</p>';
     return;
   }
+
   const typeBadgeMap = {
     basic: { label: '一問一答', color: 'bg-blue-100 text-blue-700' },
     three_way: { label: '3面カード', color: 'bg-teal-100 text-teal-800' },
@@ -354,18 +371,21 @@ export function renderFilteredCardsList() {
     multi_element: { label: '複数要素', color: 'bg-purple-100 text-purple-700' },
     cloze: { label: '穴埋め', color: 'bg-emerald-100 text-emerald-700' }
   };
+
   cardsListEl.innerHTML = filteredCards.map((card, idx) => {
     const badge = typeBadgeMap[card.card_type] || { label: card.card_type, color: 'bg-slate-100 text-slate-700' };
     const st = latestStatsByCard[card.id];
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
     const fontClass = getFontClass(card.content?.font);
+
     let accuracyHtml = '<span class="text-xs text-slate-400">未学習</span>';
     if (st && st.attempts > 0) {
       const pct = Math.round((st.correct / st.attempts) * 100);
       const rateColor = pct >= 80 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600';
       accuracyHtml = `<span class="text-xs font-semibold ${rateColor}">正答率 ${pct}%(${st.correct}/${st.attempts})</span>`;
     }
+
     let summaryHtml = '';
     if (card.card_type === 'basic') {
       summaryHtml = `
@@ -417,17 +437,27 @@ export function renderFilteredCardsList() {
         ${renderCardImageHtml(card.content.image, 'max-h-28')}
       `;
     }
-    const metaText = [card.page_number !== null ? `P.${card.page_number}` : '', card.question_number || ''].filter(Boolean).join(' / ');
+
+    const metaText = [
+      card.page_number !== null && card.page_number !== undefined ? `P.${card.page_number}` : '',
+      card.question_number || ''
+    ].filter(Boolean).join(' / ');
+
+    const tagsHtml = (card.tags || []).map(t =>
+      `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`
+    ).join('');
+
     return `
       <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-2xs border ${isWeak ? 'border-rose-200' : 'border-slate-200/80'} space-y-3">
         <div class="flex justify-between items-start gap-3">
           <div class="space-y-1 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-[11px] font-bold text-slate-400">#${idx + 1}</span>
               <span class="text-xs font-semibold px-2 py-0.5 rounded ${badge.color}">${badge.label}</span>
               ${isWeak ? '<span class="text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">🔥 要復習</span>' : ''}
               ${accuracyHtml}
               ${metaText ? `<span class="text-xs text-slate-400">・${escapeHtml(metaText)}</span>` : ''}
+              ${tagsHtml}
             </div>
             <div class="pt-1">${summaryHtml}</div>
           </div>
@@ -497,6 +527,7 @@ export function initDeckDetailEvents() {
       cardSearchInput.focus();
     });
   }
+
   document.querySelectorAll('.card-filter-chip').forEach(btn => {
     btn.addEventListener('click', () => {
       activeCardFilterMode = btn.dataset.cardFilter || 'all';
@@ -518,9 +549,9 @@ export function initDeckDetailEvents() {
     updateSaveButtonUI();
   });
 
-document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
+  document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
     if (!state.currentDeck || !state.isDeckOwner) return;
-    // iPad(WebKit)のPATCHエラー回避のためRPC(POST)で更新
+    // iPad(WebKit)のPATCH通信エラー回避のためRPC(POST)で更新
     const { data, error } = await supabaseClient.rpc('update_deck_settings', {
       p_deck_id: state.currentDeck.id,
       p_visibility: e.target.value
@@ -548,6 +579,7 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
   });
 
   initImportExportEvents(loadCardsAndStats);
+
   window.openDeck = openDeck;
 
   window.toggleDeckClassShare = async function(deckId, classId, currentlyShared) {
@@ -581,6 +613,16 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
     }
   };
 
+  // 個別編集フォーム内での既存タグワンタップ追加/解除
+  window.toggleInlineEditTag = function(cardId, tag) {
+    const input = document.getElementById(`edit-tags-${cardId}`);
+    if (!input) return;
+    const cur = new Set(parseTagsInput(input.value));
+    if (cur.has(tag)) cur.delete(tag);
+    else cur.add(tag);
+    input.value = [...cur].join(', ');
+  };
+
   // 閲覧モードでの個別カード編集フォーム展開
   window.openEditCard = function(cardId) {
     if (!state.isDeckOwner) return;
@@ -588,7 +630,6 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
     const formBox = document.getElementById(`card-edit-form-${cardId}`);
     if (!card || !formBox) return;
 
-    // すでに開いていれば閉じる（トグル動作）
     if (!formBox.classList.contains('hidden')) {
       formBox.classList.add('hidden');
       return;
@@ -603,6 +644,7 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
         </select>
       </div>
     `;
+
     let fieldsHtml = '';
     if (card.card_type === 'basic') {
       fieldsHtml = `
@@ -677,12 +719,40 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
         </div>
       `;
     }
+
+    const existingDeckTags = collectUniqueTags(state.currentCards);
+    const cardTags = Array.isArray(card.tags) ? card.tags : [];
+    const tagQuickChips = existingDeckTags.length > 0
+      ? `
+        <div class="flex flex-wrap items-center gap-1 mt-1">
+          <span class="text-[10px] text-slate-400">既存タグ:</span>
+          ${existingDeckTags.map(t => `
+            <button type="button" onclick="window.toggleInlineEditTag('${cardId}', '${escapeHtml(t)}')"
+              class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-300 bg-white text-slate-600 hover:border-indigo-400">
+              +${escapeHtml(t)}
+            </button>
+          `).join('')}
+        </div>
+      `
+      : '';
+
     formBox.innerHTML = `
       ${fontSelectHtml}
       ${fieldsHtml}
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-[11px] text-slate-500 mb-0.5">ページ番号</label><input type="number" id="edit-page-${cardId}" value="${card.page_number !== null ? card.page_number : ''}" class="w-full border rounded p-1.5 text-xs bg-white"></div>
-        <div><label class="block text-[11px] text-slate-500 mb-0.5">問題番号</label><input type="text" id="edit-qnum-${cardId}" value="${card.question_number ? escapeHtml(card.question_number) : ''}" class="w-full border rounded p-1.5 text-xs bg-white"></div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div>
+          <label class="block text-[11px] text-slate-500 mb-0.5">📖 ページ番号</label>
+          <input type="number" id="edit-page-${cardId}" value="${card.page_number !== null && card.page_number !== undefined ? card.page_number : ''}" class="w-full border rounded p-1.5 text-xs bg-white">
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-500 mb-0.5">🔢 問題番号</label>
+          <input type="text" id="edit-qnum-${cardId}" value="${card.question_number ? escapeHtml(card.question_number) : ''}" class="w-full border rounded p-1.5 text-xs bg-white">
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[11px] text-slate-500 mb-0.5">🏷️ 区切り・タグ（カンマ区切り可）</label>
+          <input type="text" id="edit-tags-${cardId}" value="${escapeHtml(cardTags.join(', '))}" placeholder="例: 第1章, 重要" class="w-full border rounded p-1.5 text-xs bg-white">
+          ${tagQuickChips}
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-1">
         <button type="button" onclick="document.getElementById('card-edit-form-${cardId}').classList.add('hidden')" class="text-xs bg-white border border-slate-300 text-slate-600 px-3 py-1.5 rounded font-semibold">キャンセル</button>
@@ -694,13 +764,15 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
     bindImagePickers(formBox);
   };
 
- // 閲覧モードでの個別カード保存
+  // 閲覧モードでの個別カード保存
   window.saveEditedCard = async function(cardId) {
     if (!state.isDeckOwner || !state.currentDeck) return;
     const card = state.currentCards.find(c => c.id === cardId);
     if (!card) return;
+
     const font = document.getElementById(`edit-font-${cardId}`)?.value || 'sans';
     let newContent = null;
+
     if (card.card_type === 'basic') {
       const frontObj = getRichEditorValue(`edit-front-${cardId}`);
       const backObj = getRichEditorValue(`edit-back-${cardId}`);
@@ -751,16 +823,19 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
       if (!clozeObj.text || [...clozeObj.text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) return alert('空欄部分を {{答え}} で囲んでください');
       newContent = { text: clozeObj.html, image, font };
     }
+
     const pageStr = document.getElementById(`edit-page-${cardId}`).value;
     const pageVal = pageStr !== '' ? parseInt(pageStr, 10) : null;
     const qNumVal = document.getElementById(`edit-qnum-${cardId}`).value.trim() || null;
+    const tagsVal = parseTagsInput(document.getElementById(`edit-tags-${cardId}`)?.value || '');
 
-    // ★ここだけ変更（.update() → .rpc() でPOST通信にする）
+    // iPad(WebKit)のPATCH通信エラー回避のためRPC(POST)で更新
     const { error } = await supabaseClient.rpc('update_card_item', {
       p_card_id: cardId,
       p_content: newContent,
       p_page_number: pageVal,
-      p_question_number: qNumVal
+      p_question_number: qNumVal,
+      p_tags: tagsVal
     });
 
     if (error) alert(`カード更新エラー: ${error.message}`);
@@ -771,4 +846,3 @@ document.getElementById('deck-visibility-select').addEventListener('change', asy
     }
   };
 }
-
