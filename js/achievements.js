@@ -170,13 +170,13 @@ function saveStoredEarnedDates(userId, mapObj) {
  */
 export function evaluateAllBadgesWithDates({
   userId,
-  logsAsc = [],        // reviewed_at 昇順の学習ログ
-  myDecksAsc = [],     // created_at 昇順の自分作成セット
-  myCardsAsc = [],     // created_at 昇順の自分作成カード
-  foldersAsc = [],     // created_at 昇順の自分作成フォルダ
-  ownedClassesAsc = [],// created_at 昇順の自分作成クラス
-  joinedClassesAsc = [],// created_at 昇順の他者クラス参加履歴
-  savedDecksAsc = [],  // created_at 昇順の保存済みセット
+  logsAsc = [],
+  myDecksAsc = [],
+  myCardsAsc = [],
+  foldersAsc = [],
+  ownedClassesAsc = [],
+  joinedClassesAsc = [],
+  savedDecksAsc = [],
   dailyGoal = 20
 }) {
   const storedDates = loadStoredEarnedDates(userId);
@@ -193,7 +193,7 @@ export function evaluateAllBadgesWithDates({
   // --- A. 学習ログ（昇順）から獲得日を逆算 ---
   const studiedDeckSet = new Set();
   const dailyCountMap = {};
-  const deckSessionStats = {}; // deckId -> { total, correct, lastDate }
+  const deckSessionStats = {};
   const activeDatesAsc = [];
   const activeDateSeen = new Set();
 
@@ -201,20 +201,16 @@ export function evaluateAllBadgesWithDates({
     const dStr = toYmd(log.reviewed_at);
     if (!dStr) return;
 
-    // 1. 最初の学習
     if (idx === 0) recordDate('first_study', dStr);
 
-    // 2. 朝活学習（5時〜9時）
     const hour = new Date(log.reviewed_at).getHours();
     if (hour >= 5 && hour < 9) recordDate('early_bird_study', dStr);
 
-    // 3. 累計解答数ステップ
     const solvedSoFar = idx + 1;
     SOLVED_STEPS.forEach(step => {
       if (solvedSoFar === step) recordDate(`total_solved_${step}`, dStr);
     });
 
-    // 4. 学習したセット数ステップ
     const deckId = log.cards?.deck_id;
     if (deckId) {
       if (!studiedDeckSet.has(deckId)) {
@@ -238,13 +234,11 @@ export function evaluateAllBadgesWithDates({
       }
     }
 
-    // 5. デイリー目標達成
     dailyCountMap[dStr] = (dailyCountMap[dStr] || 0) + 1;
     if (dailyCountMap[dStr] === dailyGoal) {
       recordDate('first_daily_goal', dStr);
     }
 
-    // 6. アクティブ日付収集
     if (!activeDateSeen.has(dStr)) {
       activeDateSeen.add(dStr);
       activeDatesAsc.push(dStr);
@@ -429,7 +423,9 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
       </div>
     `;
   }).join('');
-  // ==========================================
+}
+
+// ==========================================
 // 作成者プロフィール画面（creator.js）との後方互換用エクスポート
 // ==========================================
 export function evaluateAchievements(metrics = {}) {
@@ -478,5 +474,4 @@ export function renderAchievementCardsHtml(evaluatedList = []) {
       </div>
     </div>
   `).join('');
-}
 }
