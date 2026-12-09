@@ -5,6 +5,9 @@ import { fetchDisplayNames } from './auth.js';
 import { updateUrlParams, showView } from './router.js';
 import { startQuizSession } from './study.js';
 import { loadUserStarredCards, openStudySetupModal } from './studyOptions.js';
+import { sortByRecentUsage } from './recentTracker.js';
+
+let cachedFolders = [];
 
 export async function getUserFolders() {
   if (!state.currentUser) return [];
@@ -16,34 +19,60 @@ export async function getUserFolders() {
   return data || [];
 }
 
-export async function loadMyFolders() {
-  if (!state.currentUser) return;
+export function renderLibraryFoldersList() {
   const listEl = document.getElementById('folders-list');
   if (!listEl) return;
-  listEl.innerHTML = '<p class="text-gray-500 text-sm">読み込み中...</p>';
 
-  const folders = await getUserFolders();
-  if (folders.length === 0) {
-    listEl.innerHTML = '<p class="text-gray-500 text-sm">まだフォルダはありません。「＋ 新しいフォルダを作成」から科目やテスト範囲ごとにセットをまとめられます。</p>';
+  const sortMode = document.getElementById('lib-folders-sort')?.value || 'recent';
+  const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
+
+  let filtered = keyword
+    ? cachedFolders.filter(f =>
+        (f.title || '').toLowerCase().includes(keyword) ||
+        (f.description || '').toLowerCase().includes(keyword)
+      )
+    : [...cachedFolders];
+
+  if (sortMode === 'name') {
+    filtered.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ja'));
+  } else {
+    filtered = sortByRecentUsage(filtered, 'folders');
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${
+      keyword
+        ? '一致するフォルダが見つかりません。'
+        : 'まだフォルダはありません。上のフォームや「＋」から科目やテスト範囲ごとにセットをまとめられます。'
+    }</p>`;
     return;
   }
 
-  listEl.innerHTML = folders.map(folder => {
+  listEl.innerHTML = filtered.map(folder => {
     const count = (folder.folder_decks || []).length;
     return `
-      <div onclick="window.openFolderPage('${folder.id}')" class="bg-white p-5 rounded-xl shadow border border-amber-100 hover:border-amber-400 hover:shadow-md cursor-pointer transition flex justify-between items-start gap-3">
-        <div>
+      <div onclick="window.openFolderPage('${folder.id}')" class="bg-white p-5 rounded-2xl shadow-2xs border border-amber-200/80 hover:border-amber-400 hover:shadow-md cursor-pointer transition flex justify-between items-start gap-3">
+        <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">📁 フォルダ</span>
             <span class="text-xs text-slate-500 font-semibold">${count} セット</span>
           </div>
-          <h3 class="text-lg font-bold text-slate-800 mt-1.5">${escapeHtml(folder.title)}</h3>
+          <h3 class="text-base font-extrabold text-slate-800 mt-1.5 truncate">${escapeHtml(folder.title)}</h3>
           ${folder.description ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${escapeHtml(folder.description)}</p>` : ''}
         </div>
         <span class="text-xs text-amber-700 font-bold shrink-0">開く →</span>
       </div>
     `;
   }).join('');
+}
+
+export async function loadMyFolders() {
+  if (!state.currentUser) return;
+  const listEl = document.getElementById('folders-list');
+  if (listEl) listEl.innerHTML = '<p class="text-gray-500 text-sm">読み込み中...</p>';
+
+  cachedFolders = await getUserFolders();
+  renderLibraryFoldersList();
 }
 
 export async function openFolderPage(folderId, skipPushState = false) {
@@ -106,7 +135,6 @@ export async function loadFolderDecksAndSelector(folderId) {
   const validRows = (folderRows || []).filter(r => r.decks);
   document.getElementById('folder-decks-count').textContent = validRows.length;
 
-  // フォルダ横断学習用カードと成績を集計
   await loadFolderStudyStats(validRows.map(r => r.decks.id));
 
   if (validRows.length === 0) {
@@ -247,7 +275,6 @@ export function initFolderEvents() {
     else await loadFolderDecksAndSelector(state.currentFolder.id);
   });
 
-  // フォルダ横断学習ボタン（開始時にオプションモーダルを表示）
   document.getElementById('folder-start-all-btn')?.addEventListener('click', () => {
     openStudySetupModal({
       allCards: state.folderAllCards,
@@ -269,24 +296,6 @@ export function initFolderEvents() {
       }
     });
   });
-
-  // フォルダの学習設定トグル（シャッフル / 表裏反転）
-  const folderShuffleChk = document.getElementById('folder-opt-shuffle');
-  const folderReverseChk = document.getElementById('folder-opt-reverse');
-  if (folderShuffleChk) {
-    folderShuffleChk.addEventListener('change', (e) => {
-      state.studyOptions.shuffle = e.target.checked;
-      const deckShuffle = document.getElementById('deck-opt-shuffle');
-      if (deckShuffle) deckShuffle.checked = e.target.checked;
-    });
-  }
-  if (folderReverseChk) {
-    folderReverseChk.addEventListener('change', (e) => {
-      state.studyOptions.reverse = e.target.checked;
-      const deckReverse = document.getElementById('deck-opt-reverse');
-      if (deckReverse) deckReverse.checked = e.target.checked;
-    });
-  }
 
   document.getElementById('edit-folder-btn').addEventListener('click', async () => {
     if (!state.currentFolder) return;
