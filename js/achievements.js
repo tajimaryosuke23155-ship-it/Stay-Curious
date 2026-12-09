@@ -29,21 +29,32 @@ const SOLVED_STEPS = [10, 30, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 300
 const CREATED_CARDS_STEPS = [10, 30, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 30000, 50000];
 const DECK_COUNT_STEPS = [1, 3, 5, 10, 15, 20, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 1000];
 
+// セクションメタ情報（項目ごとの見出し・並び順）
+const BADGE_SECTIONS = [
+  { key: 'learning_milestones', group: 'learning', title: '🎯 学習・はじめて＆達成', subtitle: 'アプリの第一歩と特別な達成記録' },
+  { key: 'streak_days', group: 'streak', title: '🔥 連続学習日数', subtitle: '毎日の継続ストリーク（3日〜1,000日）' },
+  { key: 'streak_weeks', group: 'streak', title: '🗓️ 連続学習週数', subtitle: '週間単位での継続記録（1週〜104週）' },
+  { key: 'total_solved', group: 'cumulative', title: '📖 累計解答数', subtitle: 'これまでに解いた問題の総数（10問〜100,000問）' },
+  { key: 'total_cards', group: 'cumulative', title: '✏️ 作成カード枚数', subtitle: '作成した単語カードの総数（10枚〜50,000枚）' },
+  { key: 'created_decks', group: 'cumulative', title: '📚 作成セット数', subtitle: '作成した単語帳セットの総数（1〜1,000個）' },
+  { key: 'studied_decks', group: 'cumulative', title: '🎓 学習セット数', subtitle: '演習した単語帳セットの種類数（1〜1,000個）' }
+];
+
 export function buildAllBadgesCatalog() {
   const list = [];
 
   // 1. 学習・はじめて＆特別達成（10個）
   const milestones = [
-    { id: 'first_study', group: 'learning', subGroup: 'はじめて', emoji: '🌱', numberText: '初学習', title: '最初の学習', desc: '初めてカードを1問解いた' },
-    { id: 'first_deck', group: 'learning', subGroup: 'はじめて', emoji: '🃏', numberText: '初セット', title: '最初のセット作成', desc: '初めて単語帳セットを作成した' },
-    { id: 'first_test_complete', group: 'learning', subGroup: 'はじめて', emoji: '📝', numberText: '初完走', title: '最初のセット完走・テスト', desc: '1つのセットで5問以上連続演習した' },
-    { id: 'first_folder', group: 'learning', subGroup: 'はじめて', emoji: '📁', numberText: '初フォルダ', title: '最初のフォルダ作成', desc: '初めてフォルダを作成した' },
-    { id: 'first_class_create', group: 'learning', subGroup: 'はじめて', emoji: '🏫', numberText: '初クラス', title: '最初のクラス作成', desc: '初めてクラスを作成した' },
-    { id: 'first_class_join', group: 'learning', subGroup: 'はじめて', emoji: '🤝', numberText: '初参加', title: '最初のクラス参加', desc: '初めて他の人のクラスに参加した' },
-    { id: 'first_saved_deck', group: 'learning', subGroup: 'はじめて', emoji: '⭐', numberText: '初保存', title: '最初のセット保存', desc: '初めて公開セットを保存した' },
-    { id: 'first_daily_goal', group: 'learning', subGroup: '達成', emoji: '🎯', numberText: '100%', title: '最初のデイリー目標達成', desc: '1日の目標問題数を達成した' },
-    { id: 'perfect_session', group: 'learning', subGroup: '達成', emoji: '💯', numberText: '全問正解', title: 'パーフェクト達成', desc: '10問以上のセットで正答率100%を記録' },
-    { id: 'early_bird_study', group: 'learning', subGroup: '習慣', emoji: '🌅', numberText: '朝活', title: '朝活学習デビュー', desc: '朝5時〜9時の間に学習した' }
+    { id: 'first_study', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '🌱', numberText: '初学習', title: '最初の学習', desc: '初めてカードを1問解いた' },
+    { id: 'first_deck', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '🃏', numberText: '初セット', title: '最初のセット作成', desc: '初めて単語帳セットを作成した' },
+    { id: 'first_test_complete', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '📝', numberText: '初完走', title: '最初のセット完走・テスト', desc: '1つのセットで5問以上連続演習した' },
+    { id: 'first_folder', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '📁', numberText: '初フォルダ', title: '最初のフォルダ作成', desc: '初めてフォルダを作成した' },
+    { id: 'first_class_create', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '🏫', numberText: '初クラス', title: '最初のクラス作成', desc: '初めてクラスを作成した' },
+    { id: 'first_class_join', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '🤝', numberText: '初参加', title: '最初のクラス参加', desc: '初めて他の人のクラスに参加した' },
+    { id: 'first_saved_deck', sectionKey: 'learning_milestones', group: 'learning', subGroup: 'はじめて', emoji: '⭐', numberText: '初保存', title: '最初のセット保存', desc: '初めて公開セットを保存した' },
+    { id: 'first_daily_goal', sectionKey: 'learning_milestones', group: 'learning', subGroup: '達成', emoji: '🎯', numberText: '100%', title: '最初のデイリー目標達成', desc: '1日の目標問題数を達成した' },
+    { id: 'perfect_session', sectionKey: 'learning_milestones', group: 'learning', subGroup: '達成', emoji: '💯', numberText: '全問正解', title: 'パーフェクト達成', desc: '10問以上のセットで正答率100%を記録' },
+    { id: 'early_bird_study', sectionKey: 'learning_milestones', group: 'learning', subGroup: '習慣', emoji: '🌅', numberText: '朝活', title: '朝活学習デビュー', desc: '朝5時〜9時の間に学習した' }
   ];
   list.push(...milestones);
 
@@ -51,6 +62,7 @@ export function buildAllBadgesCatalog() {
   STREAK_DAYS_STEPS.forEach(days => {
     list.push({
       id: `streak_days_${days}`,
+      sectionKey: 'streak_days',
       group: 'streak',
       subGroup: '連続日数',
       emoji: '🔥',
@@ -65,6 +77,7 @@ export function buildAllBadgesCatalog() {
   STREAK_WEEKS_STEPS.forEach(weeks => {
     list.push({
       id: `streak_weeks_${weeks}`,
+      sectionKey: 'streak_weeks',
       group: 'streak',
       subGroup: '連続週数',
       emoji: '🗓️',
@@ -80,6 +93,7 @@ export function buildAllBadgesCatalog() {
   SOLVED_STEPS.forEach(cnt => {
     list.push({
       id: `total_solved_${cnt}`,
+      sectionKey: 'total_solved',
       group: 'cumulative',
       subGroup: '解答数',
       emoji: '📖',
@@ -94,6 +108,7 @@ export function buildAllBadgesCatalog() {
   CREATED_CARDS_STEPS.forEach(cnt => {
     list.push({
       id: `total_cards_${cnt}`,
+      sectionKey: 'total_cards',
       group: 'cumulative',
       subGroup: '作成カード',
       emoji: '✏️',
@@ -108,6 +123,7 @@ export function buildAllBadgesCatalog() {
   DECK_COUNT_STEPS.forEach(cnt => {
     list.push({
       id: `created_decks_${cnt}`,
+      sectionKey: 'created_decks',
       group: 'cumulative',
       subGroup: '作成セット',
       emoji: '📚',
@@ -122,6 +138,7 @@ export function buildAllBadgesCatalog() {
   DECK_COUNT_STEPS.forEach(cnt => {
     list.push({
       id: `studied_decks_${cnt}`,
+      sectionKey: 'studied_decks',
       group: 'cumulative',
       subGroup: '学習セット',
       emoji: '🎓',
@@ -337,20 +354,8 @@ export function evaluateAllBadgesWithDates({
   });
 }
 
-/**
- * バッジ一覧のHTML描画（獲得日付付き・ブロンズ等なしの数値メダルデザイン）
- */
-export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all', onlyUnlocked = false) {
-  const filtered = evaluatedBadges.filter(b => {
-    if (filterGroup !== 'all' && b.group !== filterGroup) return false;
-    if (onlyUnlocked && !b.isUnlocked) return false;
-    return true;
-  });
-
-  if (filtered.length === 0) {
-    return `<p class="col-span-full text-xs text-slate-400 py-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">条件に一致するバッジがまだありません。学習を進めてバッジを集めよう！</p>`;
-  }
-
+// 1枚のバッジカードHTML生成ヘルパー
+function renderSingleBadgeCardHtml(b) {
   const groupAccentMap = {
     learning: {
       card: 'bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/60 border-emerald-300',
@@ -369,60 +374,178 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
     }
   };
 
-  return filtered.map(b => {
-    const accent = groupAccentMap[b.group] || groupAccentMap.cumulative;
-    if (b.isUnlocked) {
-      const formattedDate = b.earnedDate.replace(/-/g, '/');
-      return `
-        <div class="p-3.5 rounded-2xl border ${accent.card} shadow-2xs flex flex-col justify-between gap-2.5 transition hover:shadow-md">
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <div class="w-11 h-11 rounded-xl ${accent.medal} flex flex-col items-center justify-center shrink-0 shadow-xs px-1">
-                <span class="text-sm leading-none">${b.emoji}</span>
-                <span class="text-[10px] font-black leading-tight mt-0.5 truncate max-w-full">${escapeHtml(b.numberText)}</span>
-              </div>
-              <div class="min-w-0">
-                <span class="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">${escapeHtml(b.subGroup)}</span>
-                <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
-              </div>
+  const accent = groupAccentMap[b.group] || groupAccentMap.cumulative;
+  if (b.isUnlocked) {
+    const formattedDate = b.earnedDate.replace(/-/g, '/');
+    return `
+      <div class="p-3.5 rounded-2xl border ${accent.card} shadow-2xs flex flex-col justify-between gap-2.5 transition hover:shadow-md">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-11 h-11 rounded-xl ${accent.medal} flex flex-col items-center justify-center shrink-0 shadow-xs px-1">
+              <span class="text-sm leading-none">${b.emoji}</span>
+              <span class="text-[10px] font-black leading-tight mt-0.5 truncate max-w-full">${escapeHtml(b.numberText)}</span>
+            </div>
+            <div class="min-w-0">
+              <span class="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider">${escapeHtml(b.subGroup)}</span>
+              <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
             </div>
           </div>
-          <p class="text-[11px] text-slate-600 leading-snug">${escapeHtml(b.desc)}</p>
-          <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between">
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${accent.datePill}">
-              📅 ${formattedDate} 獲得
-            </span>
-            <span class="text-[10px] font-black text-emerald-600">✓ 達成</span>
-          </div>
         </div>
-      `;
-    }
-
-    return `
-      <div class="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 flex flex-col justify-between gap-2.5 opacity-80">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-11 h-11 rounded-xl bg-slate-200/90 text-slate-500 flex flex-col items-center justify-center shrink-0 px-1 grayscale">
-            <span class="text-sm leading-none">🔒</span>
-            <span class="text-[10px] font-black leading-tight mt-0.5 truncate max-w-full">${escapeHtml(b.numberText)}</span>
-          </div>
-          <div class="min-w-0">
-            <span class="text-[9px] font-bold text-slate-400">${escapeHtml(b.subGroup)}</span>
-            <p class="text-xs font-extrabold text-slate-600 truncate">${escapeHtml(b.title)}</p>
-          </div>
-        </div>
-        <p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(b.desc)}</p>
-        <div class="space-y-1 pt-1">
-          <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-            <div class="h-full bg-slate-400 rounded-full" style="width: ${b.progressPct}%"></div>
-          </div>
-          <div class="flex justify-between text-[10px] font-bold text-slate-400">
-            <span>未獲得</span>
-            <span>${b.threshold ? `${b.currentVal.toLocaleString()} / ${b.threshold.toLocaleString()}` : '条件未達成'}</span>
-          </div>
+        <p class="text-[11px] text-slate-600 leading-snug">${escapeHtml(b.desc)}</p>
+        <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between">
+          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${accent.datePill}">
+            📅 ${formattedDate} 獲得
+          </span>
+          <span class="text-[10px] font-black text-emerald-600">✓ 達成</span>
         </div>
       </div>
     `;
-  }).join('');
+  }
+
+  return `
+    <div class="p-3.5 rounded-2xl border border-slate-200/80 bg-white flex flex-col justify-between gap-2.5 opacity-80">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-11 h-11 rounded-xl bg-slate-200/90 text-slate-500 flex flex-col items-center justify-center shrink-0 px-1 grayscale">
+          <span class="text-sm leading-none">🔒</span>
+          <span class="text-[10px] font-black leading-tight mt-0.5 truncate max-w-full">${escapeHtml(b.numberText)}</span>
+        </div>
+        <div class="min-w-0">
+          <span class="text-[9px] font-bold text-slate-400">${escapeHtml(b.subGroup)}</span>
+          <p class="text-xs font-extrabold text-slate-600 truncate">${escapeHtml(b.title)}</p>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(b.desc)}</p>
+      <div class="space-y-1 pt-1">
+        <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div class="h-full bg-slate-400 rounded-full" style="width: ${b.progressPct}%"></div>
+        </div>
+        <div class="flex justify-between text-[10px] font-bold text-slate-400">
+          <span>未獲得</span>
+          <span>${b.threshold ? `${b.currentVal.toLocaleString()} / ${b.threshold.toLocaleString()}` : '条件未達成'}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// 折りたたみ時に表示するスマートピックアップ（最大4枚：直近の獲得済み＋次の目標）
+function pickPreviewBadges(items, limit = 4) {
+  if (items.length <= limit) return items;
+  const unlocked = items.filter(x => x.isUnlocked);
+  const locked = items.filter(x => !x.isUnlocked);
+
+  if (unlocked.length === 0) {
+    return locked.slice(0, limit);
+  }
+  if (locked.length === 0) {
+    return unlocked.slice(-limit);
+  }
+
+  // 獲得済みの直近3枚 ＋ 次の未獲得1枚（計4枚）
+  const recentUnlocked = unlocked.slice(-(limit - 1));
+  const nextGoal = locked.slice(0, limit - recentUnlocked.length);
+  return [...recentUnlocked, ...nextGoal];
+}
+
+// セクションごとの開閉状態を保持
+const expandedSectionKeys = new Set();
+
+// グローバルから開閉トグルできるように登録
+if (typeof window !== 'undefined') {
+  window.toggleBadgeSectionExpand = function(sectionKey) {
+    const previewEl = document.getElementById(`badge-sec-preview-${sectionKey}`);
+    const fullEl = document.getElementById(`badge-sec-full-${sectionKey}`);
+    const btnEl = document.getElementById(`badge-sec-btn-${sectionKey}`);
+    if (!previewEl || !fullEl || !btnEl) return;
+
+    const isExpanded = expandedSectionKeys.has(sectionKey);
+    if (isExpanded) {
+      expandedSectionKeys.delete(sectionKey);
+      previewEl.classList.remove('hidden');
+      fullEl.classList.add('hidden');
+      btnEl.textContent = `すべて見る（全${btnEl.dataset.totalCount}個） ▼`;
+    } else {
+      expandedSectionKeys.add(sectionKey);
+      previewEl.classList.add('hidden');
+      fullEl.classList.remove('hidden');
+      btnEl.textContent = '折りたたむ ▲';
+    }
+  };
+}
+
+/**
+ * バッジ一覧のHTML描画（項目別セクション整理＋スマート折りたたみ対応）
+ */
+export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all', onlyUnlocked = false) {
+  const targetSections = BADGE_SECTIONS.filter(sec => filterGroup === 'all' || sec.group === filterGroup);
+
+  const sectionsHtml = targetSections.map(sec => {
+    const allInSection = evaluatedBadges.filter(b => b.sectionKey === sec.key);
+    const unlockedCount = allInSection.filter(b => b.isUnlocked).length;
+    const totalCount = allInSection.length;
+    const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
+
+    const visibleItems = onlyUnlocked ? allInSection.filter(b => b.isUnlocked) : allInSection;
+    if (onlyUnlocked && visibleItems.length === 0) return '';
+
+    const PREVIEW_LIMIT = 4;
+    const hasMore = visibleItems.length > PREVIEW_LIMIT;
+    const isExpanded = expandedSectionKeys.has(sec.key);
+    const previewItems = pickPreviewBadges(visibleItems, PREVIEW_LIMIT);
+
+    return `
+      <div class="col-span-full bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 space-y-3.5">
+        <!-- セクションヘッダー -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="text-sm font-extrabold text-slate-900">${escapeHtml(sec.title)}</h4>
+              <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${unlockedCount > 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-600'}">
+                獲得 ${unlockedCount} / ${totalCount}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(sec.subtitle)}</p>
+          </div>
+
+          <div class="flex items-center gap-3 shrink-0">
+            <div class="hidden sm:flex items-center gap-2">
+              <div class="w-24 h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div class="h-full bg-indigo-600 rounded-full transition-all" style="width: ${pct}%"></div>
+              </div>
+              <span class="text-[11px] font-extrabold text-slate-500 w-8 text-right">${pct}%</span>
+            </div>
+            ${hasMore ? `
+              <button type="button"
+                id="badge-sec-btn-${sec.key}"
+                data-total-count="${visibleItems.length}"
+                onclick="window.toggleBadgeSectionExpand('${sec.key}')"
+                class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 text-slate-700 shadow-2xs transition">
+                ${isExpanded ? '折りたたむ ▲' : `すべて見る（全${visibleItems.length}個） ▼`}
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <!-- プレビュー表示（通常時は直近獲得＋次の目標の4枚のみ） -->
+        <div id="badge-sec-preview-${sec.key}" class="${isExpanded ? 'hidden' : ''} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          ${previewItems.map(renderSingleBadgeCardHtml).join('')}
+        </div>
+
+        <!-- 全件展開表示 -->
+        ${hasMore ? `
+          <div id="badge-sec-full-${sec.key}" class="${isExpanded ? '' : 'hidden'} grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            ${visibleItems.map(renderSingleBadgeCardHtml).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).filter(Boolean).join('');
+
+  if (!sectionsHtml) {
+    return `<p class="col-span-full text-xs text-slate-400 py-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">条件に一致するバッジがまだありません。学習を進めてバッジを集めよう！</p>`;
+  }
+
+  return sectionsHtml;
 }
 
 // ==========================================
