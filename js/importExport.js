@@ -2,6 +2,8 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { initGoogleSheetsDirectEvents } from './googleSheetsSync.js';
+import { parseTagsInput } from './studyOptions.js';
+import { invalidateGlobalSearchCache } from './globalSearch.js';
 
 /**
  * RFC4180準拠のCSV/TSVパーサー（セル内の改行・カンマ・ダブルクォーテーションに完全対応）
@@ -86,6 +88,7 @@ export function parseImportedCards(rawText) {
     const col2 = (cells[1] || '').trim();
     const col3 = (cells[2] || '').trim();
     const col4 = (cells[3] || '').trim();
+    const col5 = (cells[4] || '').trim();
 
     if (!col1) return;
 
@@ -95,6 +98,7 @@ export function parseImportedCards(rawText) {
       if (numMatch) pageNumber = parseInt(numMatch[0], 10);
     }
     const questionNumber = col4 || null;
+    const tags = parseTagsInput(col5);
 
     let explicitType = null;
     const tagMatch = col1.match(/^[\[【(（](一問一答|basic|3面|3面カード|three_way|並べ替え|並び替え|order|複数要素|複数|multi|multi_element|穴埋め|cloze)[\]】)）]\s*(.*)$/i);
@@ -119,6 +123,7 @@ export function parseImportedCards(rawText) {
         card_type: 'basic',
         page_number: pageNumber,
         question_number: questionNumber,
+        tags,
         content: { front: col1, back: col2 }
       });
     } else if (cardType === 'three_way') {
@@ -131,6 +136,7 @@ export function parseImportedCards(rawText) {
         card_type: 'three_way',
         page_number: pageNumber,
         question_number: questionNumber,
+        tags,
         content: {
           a: col1,
           b: parts[0],
@@ -148,6 +154,7 @@ export function parseImportedCards(rawText) {
         card_type: 'order',
         page_number: pageNumber,
         question_number: questionNumber,
+        tags,
         content: { prompt: col1, items }
       });
     } else if (cardType === 'multi_element') {
@@ -160,6 +167,7 @@ export function parseImportedCards(rawText) {
         card_type: 'multi_element',
         page_number: pageNumber,
         question_number: questionNumber,
+        tags,
         content: { prompt: col1, answers }
       });
     } else if (cardType === 'cloze') {
@@ -172,6 +180,7 @@ export function parseImportedCards(rawText) {
         card_type: 'cloze',
         page_number: pageNumber,
         question_number: questionNumber,
+        tags,
         content: { text: col1 }
       });
     }
@@ -193,7 +202,7 @@ export function serializeCards(cards, delimiter = '\t') {
   };
 
   const lines = [
-    ['問題・形式', '答え・要素（|区切り）', 'ページ', '問題番号'].map(escapeCell).join(delimiter)
+    ['問題・形式', '答え・要素（|区切り）', 'ページ', '問題番号', 'タグ・区切り'].map(escapeCell).join(delimiter)
   ];
 
   (cards || []).forEach(card => {
@@ -219,7 +228,8 @@ export function serializeCards(cards, delimiter = '\t') {
 
     const col3 = card.page_number !== null && card.page_number !== undefined ? card.page_number : '';
     const col4 = card.question_number || '';
-    lines.push([col1, col2, col3, col4].map(escapeCell).join(delimiter));
+    const col5 = Array.isArray(card.tags) && card.tags.length > 0 ? card.tags.join(', ') : '';
+    lines.push([col1, col2, col3, col4, col5].map(escapeCell).join(delimiter));
   });
 
   return lines.join('\n');
@@ -230,12 +240,12 @@ export function serializeCards(cards, delimiter = '\t') {
  */
 function getTemplateTsv() {
   return [
-    '問題・形式\t答え・要素（|区切り）\tページ\t問題番号',
-    'achieve\t〜を達成する\t12\tNo.1',
-    '[3面] 学而時習之\t学びて時に之を習ふ | 学んだことを機会あるごとに復習する\t24\t問1',
-    '[並べ替え] 以下の出来事を古い順に並べ替えよ\t大化の改新 | 平城京遷都 | 平安京遷都\t45\t問3',
-    '[複数] 日本国憲法の三大原理を3つ挙げよ\t国民主権 | 基本的人権の尊重 | 平和主義\t88\t4',
-    '[穴埋め] 光合成は植物の{{葉緑体}}で行われ、{{デンプン}}と酸素をつくる。\t\t50\t2'
+    '問題・形式\t答え・要素（|区切り）\tページ\t問題番号\tタグ・区切り',
+    'achieve\t〜を達成する\t12\tNo.1\tUnit1, 重要',
+    '[3面] 学而時習之\t学びて時に之を習ふ | 学んだことを機会あるごとに復習する\t24\t問1\t第1章, 論語',
+    '[並べ替え] 以下の出来事を古い順に並べ替えよ\t大化の改新 | 平城京遷都 | 平安京遷都\t45\t問3\t古代史',
+    '[複数] 日本国憲法の三大原理を3つ挙げよ\t国民主権 | 基本的人権の尊重 | 平和主義\t88\t4\t公民, 中間テスト',
+    '[穴埋め] 光合成は植物の{{葉緑体}}で行われ、{{デンプン}}と酸素をつくる。\t\t50\t2\t生物基礎'
   ].join('\n');
 }
 
@@ -351,12 +361,16 @@ export function initImportExportEvents(onCardsImported) {
       else if (c.card_type === 'cloze') { qText = c.content.text; aText = '(空欄自動判定)'; }
 
       const meta = [c.page_number !== null ? `P.${c.page_number}` : '', c.question_number || ''].filter(Boolean).join(' ');
+      const tagsHtml = (c.tags || []).map(t =>
+        `<span class="inline-block text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`
+      ).join(' ');
+
       return `
         <tr class="border-b border-slate-100">
           <td class="py-1.5 px-2 whitespace-nowrap">${typeLabels[c.card_type]}</td>
-          <td class="py-1.5 px-2 font-medium text-slate-800 max-w-[200px] truncate">${escapeHtml(qText)}</td>
-          <td class="py-1.5 px-2 text-slate-600 max-w-[200px] truncate">${escapeHtml(aText)}</td>
-          <td class="py-1.5 px-2 text-slate-400 text-[11px] whitespace-nowrap">${escapeHtml(meta)}</td>
+          <td class="py-1.5 px-2 font-medium text-slate-800 max-w-[180px] truncate">${escapeHtml(qText)}</td>
+          <td class="py-1.5 px-2 text-slate-600 max-w-[180px] truncate">${escapeHtml(aText)}</td>
+          <td class="py-1.5 px-2 text-slate-400 text-[11px] whitespace-nowrap">${escapeHtml(meta)} ${tagsHtml}</td>
         </tr>
       `;
     }).join('');
@@ -387,7 +401,7 @@ export function initImportExportEvents(onCardsImported) {
   textarea.addEventListener('input', updatePreview);
 
   // 6. Googleスプレッドシート直接作成＆マイドライブ読み込み連携
-  initGoogleSheetsDirectEvents((tsvText, fileName) => {
+  initGoogleSheetsDirectEvents((tsvText) => {
     textarea.value = tsvText;
     updatePreview();
     textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -405,6 +419,7 @@ export function initImportExportEvents(onCardsImported) {
       card_type: c.card_type,
       page_number: c.page_number,
       question_number: c.question_number,
+      tags: Array.isArray(c.tags) ? c.tags : [],
       content: c.content
     }));
 
@@ -421,6 +436,7 @@ export function initImportExportEvents(onCardsImported) {
     parsedPreviewCards = [];
     previewArea.innerHTML = '';
     executeBtn.textContent = 'プレビューを確認して一括登録する';
+    invalidateGlobalSearchCache();
     alert(`${count}枚のカードを一括登録しました！`);
 
     if (onCardsImported) {
