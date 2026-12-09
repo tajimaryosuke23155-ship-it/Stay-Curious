@@ -3,12 +3,12 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames, getCurrentUserProfileData } from './auth.js';
 import { openDeck } from './deckDetail.js';
-import { showView, switchDashboardSubView, getInitialRouteFromUrl } from './router.js';
+import { showView, switchDashboardSubView, getInitialRouteFromUrl, updateUrlParams } from './router.js';
 import { sortByRecentUsage, getRecentDeckIdsFromStorage } from './recentTracker.js';
 import { initGlobalSearchEvents, invalidateGlobalSearchCache } from './globalSearch.js';
 import { evaluateAchievements, renderAchievementCardsHtml } from './achievements.js';
-import { loadMyClasses, openClassPage } from './classes.js';
-import { loadMyFolders, openFolderPage } from './folders.js';
+import { loadMyClasses, openClassPage, renderLibraryClassesList } from './classes.js';
+import { loadMyFolders, openFolderPage, renderLibraryFoldersList } from './folders.js';
 import { initDeckMergeEvents } from './deckMerge.js';
 
 let cachedMyDecks = [];
@@ -16,11 +16,23 @@ let cachedSavedDecks = [];
 let cachedPublicDecks = [];
 let cachedDeckLogTimes = {};
 
+// ライブラリ内の現在状態
+let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
+let currentSetFilter = 'mine';        // 'mine' | 'saved' | 'public'
+let currentSetSort = 'last_studied';  // 'last_studied' | 'created_or_edited' | 'name'
+
 const visBadgeMap = {
   private: { text: '🔒 非公開', cls: 'bg-slate-100 text-slate-600' },
   link: { text: '🔗 限定公開', cls: 'bg-amber-100 text-amber-800' },
   public: { text: '🌐 全体公開', cls: 'bg-emerald-100 text-emerald-700' }
 };
+
+function getLocalDateStr(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 function renderDeckCardHtml(deck, options = {}) {
   const { isSaved = false, isPublic = false, badgeLabel = null } = options;
@@ -32,10 +44,17 @@ function renderDeckCardHtml(deck, options = {}) {
       : isPublic
         ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 shrink-0">🌐 公開</span>`
         : `<span class="text-[11px] font-semibold px-2 py-0.5 rounded shrink-0 ${vb.cls}">${vb.text}</span>`;
+
   const creatorName = state.profileCache[deck.user_id] || '作成者';
+  const lastStudiedTs = cachedDeckLogTimes[deck.id];
+  const dateInfo = lastStudiedTs
+    ? `最終学習: ${new Date(lastStudiedTs).toLocaleDateString('ja-JP')}`
+    : `作成日: ${new Date(deck.created_at).toLocaleDateString('ja-JP')}`;
+
   const footerLeft = (isSaved || isPublic)
     ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-600 hover:text-indigo-600 hover:underline font-medium flex items-center gap-1">👤 ${escapeHtml(creatorName)}</button>`
-    : `<span class="text-xs text-slate-400">作成日: ${new Date(deck.created_at).toLocaleDateString('ja-JP')}</span>`;
+    : `<span class="text-xs text-slate-400">${dateInfo}</span>`;
+
   return `
     <div onclick="window.openDeck('${deck.id}')" class="bg-white p-4 md:p-5 rounded-2xl shadow-2xs hover:shadow-md cursor-pointer transition border border-slate-200/80 hover:border-indigo-300 flex flex-col justify-between">
       <div>
@@ -53,184 +72,363 @@ function renderDeckCardHtml(deck, options = {}) {
   `;
 }
 
+/**
+ * セット一覧の並び替えロジック
+ * - last_studied: 自分の最終学習日時（学習ログ → ローカル閲覧順 → 作成日）
+ * - created_or_edited: 作成日（最終編集日 updated_at があれば優先、なければ created_at）
+ * - name: 名前順（日本語ロケール昇順）
+ */
+function sortDecksList(decks, sortMode) {
+  const arr = [...decks];
+  if (sortMode === 'name') {
+    return arr.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ja'));
+  }
+  if (sortMode === 'created_or_edited') {
+    return arr.sort((a, b) => {
+      const ta = new Date(a.updated_at || a.created_at || 0).getTime();
+      const tb = new Date(b.updated_at || b.created_at || 0).getTime();
+      return tb - ta;
+    });
+  }
+  // デフォルト: 自分の最終学習日時（＋直近アクセス履歴をフォールバック）
+  return sortByRecentUsage(arr, 'decks', cachedDeckLogTimes);
+}
+
+/**
+ * ライブラリ「セット」タブの描画
+ */
+export function renderLibrarySetsGrid() {
+  const gridEl = document.getElementById('library-sets-grid');
+  if (!gridEl) return;
+
+  const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
+
+  let sourceList = [];
+  let emptyText = '';
+  let renderOpts = {};
+
+  if (currentSetFilter === 'mine') {
+    sourceList = cachedMyDecks;
+    emptyText = keyword
+      ? '検索条件に一致するマイセットが見つかりません。'
+      : 'まだ作成したセットがありません。右上の「＋」から作成しましょう！';
+    renderOpts = {};
+  } else if (currentSetFilter === 'saved') {
+    sourceList = cachedSavedDecks;
+    emptyText = keyword
+      ? '検索条件に一致する保存済みセットがありません。'
+      : 'まだ保存したセットはありません。「全体公開」から気に入ったセットを保存できます！';
+    renderOpts = { isSaved: true };
+  } else {
+    sourceList = cachedPublicDecks;
+    emptyText = keyword
+      ? '検索条件に一致する全体公開セットがありません。'
+      : '現在公開されている他のユーザーのセットはありません。';
+    renderOpts = { isPublic: true };
+  }
+
+  const filtered = keyword
+    ? sourceList.filter(d =>
+        (d.title || '').toLowerCase().includes(keyword) ||
+        (d.textbook_name || '').toLowerCase().includes(keyword) ||
+        (state.profileCache[d.user_id] || '').toLowerCase().includes(keyword)
+      )
+    : sourceList;
+
+  const sorted = sortDecksList(filtered, currentSetSort);
+
+  if (sorted.length === 0) {
+    gridEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${emptyText}</p>`;
+    return;
+  }
+
+  gridEl.innerHTML = sorted.map(d => renderDeckCardHtml(d, renderOpts)).join('');
+}
+
+/**
+ * ライブラリ内のメインタブ（セット / フォルダ / クラス）とセット内フィルターを切り替え
+ */
+export function switchLibraryTab(tabName = 'sets', setFilterOverride = null) {
+  const validTabs = ['sets', 'folders', 'classes'];
+  currentLibraryTab = validTabs.includes(tabName) ? tabName : 'sets';
+
+  document.querySelectorAll('.lib-main-tab').forEach(btn => {
+    const active = btn.dataset.libTab === currentLibraryTab;
+    btn.className = active
+      ? 'lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-extrabold bg-white text-indigo-700 shadow-2xs transition'
+      : 'lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:text-slate-900 transition';
+  });
+
+  document.querySelectorAll('.lib-pane').forEach(pane => {
+    pane.classList.toggle('hidden', pane.id !== `lib-pane-${currentLibraryTab}`);
+  });
+
+  if (setFilterOverride && ['mine', 'saved', 'public'].includes(setFilterOverride)) {
+    setLibrarySetFilter(setFilterOverride);
+  } else if (currentLibraryTab === 'sets') {
+    renderLibrarySetsGrid();
+  } else if (currentLibraryTab === 'folders') {
+    renderLibraryFoldersList();
+  } else if (currentLibraryTab === 'classes') {
+    renderLibraryClassesList();
+  }
+}
+
+function setLibrarySetFilter(filterMode) {
+  currentSetFilter = filterMode;
+  document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
+    const mode = btn.dataset.setFilter;
+    const active = mode === currentSetFilter;
+    if (active) {
+      const colorCls = mode === 'saved'
+        ? 'bg-amber-500 text-white'
+        : mode === 'public'
+          ? 'bg-emerald-600 text-white'
+          : 'bg-indigo-600 text-white';
+      btn.className = `lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold ${colorCls} transition`;
+    } else {
+      btn.className = 'lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+    }
+  });
+  renderLibrarySetsGrid();
+}
+
 export async function loadDecks() {
   if (!state.currentUser) return;
-  const decksListEl = document.getElementById('decks-list');
   const { data: decks, error } = await supabaseClient
     .from('decks')
     .select('*')
     .eq('user_id', state.currentUser.id)
     .order('created_at', { ascending: false });
+
   if (error) {
-    if (decksListEl) decksListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+    const gridEl = document.getElementById('library-sets-grid');
+    if (gridEl && currentSetFilter === 'mine') {
+      gridEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
+    }
     return;
   }
   cachedMyDecks = decks || [];
-  const currentQuery = document.getElementById('library-search-input')?.value || '';
-  renderFilteredMyDecks(currentQuery);
-}
-
-function renderFilteredMyDecks(keyword = '') {
-  const decksListEl = document.getElementById('decks-list');
-  if (!decksListEl) return;
-  const q = keyword.trim().toLowerCase();
-  const sorted = sortByRecentUsage(cachedMyDecks, 'decks', cachedDeckLogTimes);
-  const filtered = q
-    ? sorted.filter(d => (d.title || '').toLowerCase().includes(q) || (d.textbook_name || '').toLowerCase().includes(q))
-    : sorted;
-  if (filtered.length === 0) {
-    decksListEl.innerHTML = `<p class="text-slate-500 text-sm bg-white p-4 rounded-2xl border border-slate-200/80">${q ? '一致する単語帳が見つかりません。' : 'まだ単語帳がありません。右上の「＋ 新規作成」から作成しましょう！'}</p>`;
-    return;
+  if (currentLibraryTab === 'sets' && currentSetFilter === 'mine') {
+    renderLibrarySetsGrid();
   }
-  decksListEl.innerHTML = filtered.map(d => renderDeckCardHtml(d)).join('');
 }
 
 export async function loadSavedDecks() {
   if (!state.currentUser) return;
-  const savedListEl = document.getElementById('saved-decks-list');
   const { data: rows, error } = await supabaseClient
     .from('saved_decks')
     .select('deck_id, decks(*)')
     .eq('user_id', state.currentUser.id);
-  if (error) {
-    if (savedListEl) savedListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
-    return;
-  }
+
+  if (error) return;
   cachedSavedDecks = (rows || []).map(r => r.decks).filter(Boolean);
   await fetchDisplayNames(cachedSavedDecks.map(d => d.user_id));
-  const currentQuery = document.getElementById('library-search-input')?.value || '';
-  renderFilteredSavedDecks(currentQuery);
-}
-
-function renderFilteredSavedDecks(keyword = '') {
-  const savedListEl = document.getElementById('saved-decks-list');
-  if (!savedListEl) return;
-  const q = keyword.trim().toLowerCase();
-  const sorted = sortByRecentUsage(cachedSavedDecks, 'decks', cachedDeckLogTimes);
-  const filtered = q
-    ? sorted.filter(d => (d.title || '').toLowerCase().includes(q) || (d.textbook_name || '').toLowerCase().includes(q))
-    : sorted;
-  if (filtered.length === 0) {
-    savedListEl.innerHTML = `<p class="text-slate-500 text-sm bg-white p-4 rounded-2xl border border-slate-200/80">${q ? '一致する保存済みセットがありません。' : 'まだ保存したライブラリはありません。'}</p>`;
-    return;
+  if (currentLibraryTab === 'sets' && currentSetFilter === 'saved') {
+    renderLibrarySetsGrid();
   }
-  savedListEl.innerHTML = filtered.map(d => renderDeckCardHtml(d, { isSaved: true })).join('');
 }
 
 export async function loadPublicDecks() {
   if (!state.currentUser) return;
-  const publicListEl = document.getElementById('public-decks-list');
-  const homePublicEl = document.getElementById('home-public-decks-list');
   const { data: decks, error } = await supabaseClient
     .from('decks')
     .select('*')
     .eq('visibility', 'public')
     .neq('user_id', state.currentUser.id)
     .order('created_at', { ascending: false })
-    .limit(30);
-  if (error) {
-    if (publicListEl) publicListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
-    return;
-  }
+    .limit(60);
+
+  if (error) return;
   cachedPublicDecks = decks || [];
   await fetchDisplayNames(cachedPublicDecks.map(d => d.user_id));
-  const currentQuery = document.getElementById('explore-search-input')?.value || '';
-  renderFilteredPublicDecks(currentQuery);
-  if (homePublicEl) {
-    if (cachedPublicDecks.length === 0) {
-      homePublicEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">公開されている単語帳はまだありません。</p>';
-    } else {
-      homePublicEl.innerHTML = cachedPublicDecks.slice(0, 4).map(deck => `
-        <div onclick="window.openDeck('${deck.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-emerald-400 cursor-pointer transition flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-sm font-bold text-slate-800 truncate">${escapeHtml(deck.title)}</p>
-            <p class="text-[11px] text-slate-500 truncate">👤 ${escapeHtml(state.profileCache[deck.user_id] || '作成者')} ${deck.textbook_name ? `・${escapeHtml(deck.textbook_name)}` : ''}</p>
-          </div>
-          <span class="text-xs font-bold text-emerald-600 shrink-0">🌐 →</span>
-        </div>
-      `).join('');
-    }
+  if (currentLibraryTab === 'sets' && currentSetFilter === 'public') {
+    renderLibrarySetsGrid();
   }
 }
 
-function renderFilteredPublicDecks(keyword = '') {
-  const publicListEl = document.getElementById('public-decks-list');
-  if (!publicListEl) return;
-  const q = keyword.trim().toLowerCase();
-  const filtered = q
-    ? cachedPublicDecks.filter(d => (d.title || '').toLowerCase().includes(q) || (d.textbook_name || '').toLowerCase().includes(q))
-    : cachedPublicDecks;
-  if (filtered.length === 0) {
-    publicListEl.innerHTML = `<p class="text-slate-500 text-sm bg-white p-4 rounded-2xl border border-slate-200/80">${q ? '検索条件に一致する公開単語帳がありません。' : '現在公開されている他のユーザーの単語帳はありません。'}</p>`;
+/**
+ * ホーム画面の「〇〇〇〇まであと〇〇日」カウントダウンカードを更新
+ */
+async function renderHomeEventCountdown() {
+  const titleEl = document.getElementById('home-countdown-title');
+  const daysEl = document.getElementById('home-countdown-days');
+  const prefixEl = document.getElementById('home-countdown-prefix');
+  const unitEl = document.getElementById('home-countdown-unit');
+  const dateEl = document.getElementById('home-countdown-date');
+  const badgeEl = document.getElementById('home-countdown-badge');
+  if (!titleEl || !daysEl || !state.currentUser) return;
+
+  const todayStr = getLocalDateStr(new Date());
+  const { data: events } = await supabaseClient
+    .from('calendar_events')
+    .select('*')
+    .gte('end_date', todayStr)
+    .order('start_date', { ascending: true })
+    .limit(10);
+
+  const list = events || [];
+  if (list.length === 0) {
+    badgeEl.textContent = '📅 カレンダー予定';
+    dateEl.textContent = 'タップしてカレンダーを開く';
+    titleEl.textContent = 'テストや目標日を登録しよう';
+    prefixEl.textContent = 'あと';
+    daysEl.textContent = '--';
+    unitEl.textContent = '日';
     return;
   }
-  publicListEl.innerHTML = filtered.map(d => renderDeckCardHtml(d, { isPublic: true })).join('');
+
+  // 定期テスト・模試があれば優先し、なければ一番近い予定を表示
+  const priorityEv = list.find(e => e.category === 'exam' || e.category === 'mock_exam') || list[0];
+  const todayMidnight = new Date(`${todayStr}T00:00:00`);
+  const startMidnight = new Date(`${priorityEv.start_date}T00:00:00`);
+  const diffDays = Math.ceil((startMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+
+  const catLabels = {
+    exam: '📝 定期テスト',
+    mock_exam: '📊 模試',
+    assignment: '📌 課題・提出物',
+    event: '🏫 学校行事',
+    personal: '📘 予定'
+  };
+  badgeEl.textContent = catLabels[priorityEv.category] || '📅 カレンダー予定';
+  dateEl.textContent = priorityEv.end_date !== priorityEv.start_date
+    ? `${priorityEv.start_date} 〜 ${priorityEv.end_date}`
+    : priorityEv.start_date;
+
+  if (diffDays <= 0) {
+    titleEl.textContent = `${priorityEv.title}（期間中・当日！）`;
+    prefixEl.textContent = '';
+    daysEl.textContent = '当日';
+    unitEl.textContent = '';
+  } else {
+    titleEl.textContent = `${priorityEv.title} まで`;
+    prefixEl.textContent = 'あと';
+    daysEl.textContent = String(diffDays);
+    unitEl.textContent = '日';
+  }
 }
 
+/**
+ * ホーム画面のコンパクトサマリー描画
+ * 1. カウントダウンカード
+ * 2. 最近のコンテンツ（セット＋フォルダから合計8件）
+ * 3. 最近のクラス（最大4件）
+ */
 export async function renderHomeCompactSummaries(safeLogs = []) {
   if (!state.currentUser) return;
-  // 1. マイ単語帳（最近使った順・最大4個）
-  const homeMyListEl = document.getElementById('home-my-decks-list');
-  const homeCountEl = document.getElementById('home-my-decks-count');
-  if (homeCountEl) homeCountEl.textContent = `(${cachedMyDecks.length})`;
-  if (homeMyListEl) {
-    const recentMyDecks = sortByRecentUsage(cachedMyDecks, 'decks', cachedDeckLogTimes).slice(0, 4);
-    if (recentMyDecks.length === 0) {
-      homeMyListEl.innerHTML = `
+
+  await renderHomeEventCountdown();
+
+  // フォルダ一覧取得
+  const { data: foldersData } = await supabaseClient
+    .from('folders')
+    .select('id, title, description, created_at, folder_decks(deck_id)')
+    .eq('user_id', state.currentUser.id)
+    .order('created_at', { ascending: false });
+  const folders = foldersData || [];
+
+  // セット候補（閲覧履歴・学習ログ・所有・保存済み）を収集
+  const recentDeckIds = [];
+  const seenDeckIds = new Set();
+  getRecentDeckIdsFromStorage().forEach(id => {
+    if (!seenDeckIds.has(id)) {
+      seenDeckIds.add(id);
+      recentDeckIds.push(id);
+    }
+  });
+  (safeLogs || []).forEach(log => {
+    const dId = log.cards?.deck_id;
+    if (dId && !seenDeckIds.has(dId)) {
+      seenDeckIds.add(dId);
+      recentDeckIds.push(dId);
+    }
+  });
+  [...cachedMyDecks, ...cachedSavedDecks].forEach(d => {
+    if (!seenDeckIds.has(d.id)) {
+      seenDeckIds.add(d.id);
+      recentDeckIds.push(d.id);
+    }
+  });
+
+  const deckMap = new Map();
+  [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks].forEach(d => deckMap.set(d.id, d));
+  const missingIds = recentDeckIds.slice(0, 8).filter(id => !deckMap.has(id));
+  if (missingIds.length > 0) {
+    const { data: fetchedDecks } = await supabaseClient.from('decks').select('*').in('id', missingIds);
+    (fetchedDecks || []).forEach(d => deckMap.set(d.id, d));
+  }
+
+  const orderedDecks = recentDeckIds.map(id => deckMap.get(id)).filter(Boolean);
+  const orderedFolders = sortByRecentUsage(folders, 'folders');
+
+  // セット＋フォルダをタイムスタンプ順で統合し合計8件にする
+  const combinedItems = [];
+  orderedDecks.forEach((deck, idx) => {
+    const ts = cachedDeckLogTimes[deck.id] || new Date(deck.created_at || 0).getTime() - idx;
+    combinedItems.push({ type: 'deck', ts, data: deck });
+  });
+  orderedFolders.forEach((folder, idx) => {
+    const ts = new Date(folder.created_at || 0).getTime() - idx;
+    combinedItems.push({ type: 'folder', ts, data: folder });
+  });
+
+  combinedItems.sort((a, b) => b.ts - a.ts);
+  const top8Contents = combinedItems.slice(0, 8);
+
+  const recentContentsEl = document.getElementById('home-recent-contents-list');
+  if (recentContentsEl) {
+    if (top8Contents.length === 0) {
+      recentContentsEl.innerHTML = `
         <div class="col-span-full bg-white p-6 rounded-2xl border border-dashed border-slate-300 text-center space-y-2">
-          <p class="text-sm font-bold text-slate-600">まだ単語帳がありません</p>
-          <button type="button" onclick="document.getElementById('open-quick-create-btn').click()" class="text-xs bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">＋ 最初の単語帳を作成する</button>
+          <p class="text-sm font-bold text-slate-600">まだセットやフォルダがありません</p>
+          <button type="button" onclick="document.getElementById('open-quick-create-btn').click()" class="text-xs bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">＋ 最初のセットを作成する</button>
         </div>
       `;
     } else {
-      homeMyListEl.innerHTML = recentMyDecks.map(d => renderDeckCardHtml(d)).join('');
-    }
-  }
-  // 2. 保存したライブラリ（最近使った順・最大4個）
-  const homeSavedEl = document.getElementById('home-saved-decks-list');
-  if (homeSavedEl) {
-    const recentSaved = sortByRecentUsage(cachedSavedDecks, 'decks', cachedDeckLogTimes).slice(0, 4);
-    if (recentSaved.length === 0) {
-      homeSavedEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">保存したセットはまだありません。</p>';
-    } else {
-      homeSavedEl.innerHTML = recentSaved.map(deck => `
-        <div onclick="window.openDeck('${deck.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-amber-400 cursor-pointer transition flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-sm font-bold text-slate-800 truncate">${escapeHtml(deck.title)}</p>
-            <p class="text-[11px] text-slate-500 truncate">👤 ${escapeHtml(state.profileCache[deck.user_id] || '作成者')}</p>
-          </div>
-          <span class="text-xs font-bold text-amber-600 shrink-0">⭐ →</span>
-        </div>
-      `).join('');
-    }
-  }
-  // 3. フォルダ（直接取得して最近使った順・最大4個）
-  const homeFoldersEl = document.getElementById('home-folders-list');
-  if (homeFoldersEl) {
-    const { data: folders, error: folderErr } = await supabaseClient
-      .from('folders')
-      .select('id, title, created_at, folder_decks(deck_id)')
-      .eq('user_id', state.currentUser.id)
-      .order('created_at', { ascending: false });
-    if (folderErr || !folders || folders.length === 0) {
-      homeFoldersEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">フォルダはまだありません。</p>';
-    } else {
-      const recentFolders = sortByRecentUsage(folders, 'folders').slice(0, 4);
-      homeFoldersEl.innerHTML = recentFolders.map(f => {
-        const cnt = (f.folder_decks || []).length;
-        return `
-          <div onclick="window.openFolderPage('${f.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-amber-400 cursor-pointer transition flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-sm font-bold text-slate-800 truncate">📁 ${escapeHtml(f.title)}</p>
-              <p class="text-[11px] text-slate-500">${cnt}セット収録</p>
+      recentContentsEl.innerHTML = top8Contents.map(item => {
+        if (item.type === 'folder') {
+          const f = item.data;
+          const cnt = (f.folder_decks || []).length;
+          return `
+            <div onclick="window.openFolderPage('${f.id}')" class="bg-white p-4 rounded-2xl border border-amber-200/80 hover:border-amber-400 hover:shadow-md cursor-pointer transition flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-amber-100 text-amber-800">📁 フォルダ</span>
+                  <span class="text-[11px] font-bold text-slate-400">${cnt}セット</span>
+                </div>
+                <h3 class="text-sm font-extrabold text-slate-800 mt-2 line-clamp-1">${escapeHtml(f.title)}</h3>
+                <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-1">${f.description ? escapeHtml(f.description) : 'セットまとめフォルダ'}</p>
+              </div>
+              <div class="mt-3 pt-2 border-t border-slate-100 flex justify-end">
+                <span class="text-xs font-bold text-amber-600">開く →</span>
+              </div>
             </div>
-            <span class="text-xs font-bold text-amber-600 shrink-0">開く →</span>
+          `;
+        }
+        const d = item.data;
+        const isMine = d.user_id === state.currentUser.id;
+        return `
+          <div onclick="window.openDeck('${d.id}')" class="bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-indigo-400 hover:shadow-md cursor-pointer transition flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded ${isMine ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}">
+                  ${isMine ? '🃏 マイセット' : '⭐ 保存済み'}
+                </span>
+              </div>
+              <h3 class="text-sm font-extrabold text-slate-800 mt-2 line-clamp-1">${escapeHtml(d.title)}</h3>
+              <p class="text-[11px] text-indigo-600 font-semibold mt-0.5 line-clamp-1">${d.textbook_name ? escapeHtml(d.textbook_name) : '教科書未指定'}</p>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-100 flex justify-end">
+              <span class="text-xs font-bold text-indigo-600">学習する →</span>
+            </div>
           </div>
         `;
       }).join('');
     }
   }
-  // 4. クラス（直接取得して最近使った順・最大4個）
+
+  // 最近のクラス（最大4件）
   const homeClassesEl = document.getElementById('home-classes-list');
   if (homeClassesEl) {
     const { data: memberships, error: classErr } = await supabaseClient
@@ -239,69 +437,23 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       .eq('user_id', state.currentUser.id);
     const classes = (memberships || []).map(m => m.classes).filter(Boolean);
     if (classErr || classes.length === 0) {
-      homeClassesEl.innerHTML = '<p class="text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。</p>';
+      homeClassesEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。「＋」またはライブラリから作成・参加できます。</p>';
     } else {
       const recentClasses = sortByRecentUsage(classes, 'classes').slice(0, 4);
       homeClassesEl.innerHTML = recentClasses.map(cls => `
-        <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-3.5 rounded-xl border border-slate-200/80 hover:border-indigo-400 cursor-pointer transition flex items-center justify-between gap-3">
+        <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-indigo-400 hover:shadow-md cursor-pointer transition flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <p class="text-sm font-bold text-slate-800 truncate">🏫 ${escapeHtml(cls.name)}</p>
-            <p class="text-[11px] text-slate-500 truncate">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">🏫 クラス</span>
+              <p class="text-sm font-extrabold text-slate-800 truncate">${escapeHtml(cls.name)}</p>
+            </div>
+            <p class="text-xs text-slate-500 truncate mt-1">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
           </div>
           <span class="text-xs font-bold text-indigo-600 shrink-0">入る →</span>
         </div>
       `).join('');
     }
   }
-  // 5. 最近使ったセット（閲覧履歴・学習ログ・所有セットを統合して新しい順・最大6個）
-  const homeRecentEl = document.getElementById('home-recent-decks-list');
-  if (homeRecentEl) {
-    const recentIds = [];
-    const seen = new Set();
-    getRecentDeckIdsFromStorage().forEach(id => {
-      if (!seen.has(id) && recentIds.length < 6) {
-        seen.add(id);
-        recentIds.push(id);
-      }
-    });
-    (safeLogs || []).forEach(log => {
-      const dId = log.cards?.deck_id;
-      if (dId && !seen.has(dId) && recentIds.length < 6) {
-        seen.add(dId);
-        recentIds.push(dId);
-      }
-    });
-    [...cachedMyDecks, ...cachedSavedDecks].forEach(d => {
-      if (!seen.has(d.id) && recentIds.length < 6) {
-        seen.add(d.id);
-        recentIds.push(d.id);
-      }
-    });
-    if (recentIds.length === 0) {
-      homeRecentEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">単語帳を開いたり学習すると、ここに最近のセットが表示されます。</p>';
-      return;
-    }
-    const deckMap = new Map();
-    [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks].forEach(d => deckMap.set(d.id, d));
-    const missingIds = recentIds.filter(id => !deckMap.has(id));
-    if (missingIds.length > 0) {
-      const { data: fetchedDecks } = await supabaseClient.from('decks').select('*').in('id', missingIds);
-      (fetchedDecks || []).forEach(d => deckMap.set(d.id, d));
-    }
-    const recentDecks = recentIds.map(id => deckMap.get(id)).filter(Boolean).slice(0, 6);
-    await fetchDisplayNames(recentDecks.map(d => d.user_id));
-    homeRecentEl.innerHTML = recentDecks.map(d => {
-      const isMine = d.user_id === state.currentUser.id;
-      return renderDeckCardHtml(d, { isSaved: !isMine, badgeLabel: '🕒 最近' });
-    }).join('');
-  }
-}
-
-function getLocalDateStr(dateObj) {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
 }
 
 export async function loadLearningStats() {
@@ -315,10 +467,12 @@ export async function loadLearningStats() {
     supabaseClient.from('learning_logs').select('card_id, is_correct, reviewed_at, cards(deck_id, decks(title))').eq('user_id', state.currentUser.id).order('reviewed_at', { ascending: false }).limit(25000),
     supabaseClient.from('class_decks').select('deck_id').eq('added_by', state.currentUser.id)
   ]);
+
   const myDecksList = myDecksRows || [];
   const createdCount = myDecksList.length;
-  document.getElementById('stat-created-decks').textContent = createdCount;
-  // 作成したカード総数（実績バッジ用）
+  const statCreatedEl = document.getElementById('stat-created-decks');
+  if (statCreatedEl) statCreatedEl.textContent = createdCount;
+
   let createdCardsCount = 0;
   if (createdCount > 0) {
     const { count: cCnt } = await supabaseClient
@@ -327,16 +481,22 @@ export async function loadLearningStats() {
       .in('deck_id', myDecksList.map(d => d.id));
     createdCardsCount = cCnt || 0;
   }
+
   const safeLogs = logs || [];
   const totalLogs = safeLogs.length;
   const totalCorrect = safeLogs.filter(l => l.is_correct).length;
   const accText = totalLogs > 0 ? `${Math.round((totalCorrect / totalLogs) * 100)}%` : '--%';
-  document.getElementById('stat-total-logs').textContent = totalLogs.toLocaleString();
-  document.getElementById('stat-overall-accuracy').textContent = `正答率 ${accText}`;
+
+  const statTotalEl = document.getElementById('stat-total-logs');
+  const statAccEl = document.getElementById('stat-overall-accuracy');
+  if (statTotalEl) statTotalEl.textContent = totalLogs.toLocaleString();
+  if (statAccEl) statAccEl.textContent = `正答率 ${accText}`;
+
   const homeTotalEl = document.getElementById('home-total-logs');
   const homeAccEl = document.getElementById('home-accuracy');
   if (homeTotalEl) homeTotalEl.textContent = totalLogs.toLocaleString();
   if (homeAccEl) homeAccEl.textContent = accText;
+
   const studiedDeckIds = new Set();
   const activeDatesSet = new Set();
   const logsCountByDate = {};
@@ -344,6 +504,7 @@ export async function loadLearningStats() {
   const deckStatsMap = {};
   const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
   const timeBandCounts = { morning: 0, afternoon: 0, evening: 0, night: 0 };
+
   safeLogs.forEach(log => {
     const dId = log.cards?.deck_id;
     const dTitle = log.cards?.decks?.title;
@@ -354,6 +515,7 @@ export async function loadLearningStats() {
       }
       deckStatsMap[dId].attempts++;
       if (log.is_correct) deckStatsMap[dId].correct++;
+
       if (log.reviewed_at) {
         const ts = new Date(log.reviewed_at).getTime();
         if (!latestLogTimeByDeck[dId] || ts > latestLogTimeByDeck[dId]) {
@@ -361,12 +523,14 @@ export async function loadLearningStats() {
         }
       }
     }
+
     if (log.reviewed_at) {
       const dt = new Date(log.reviewed_at);
       const dateStr = getLocalDateStr(dt);
       activeDatesSet.add(dateStr);
       logsCountByDate[dateStr] = (logsCountByDate[dateStr] || 0) + 1;
       weekdayCounts[dt.getDay()]++;
+
       const h = dt.getHours();
       if (h >= 5 && h < 12) timeBandCounts.morning++;
       else if (h >= 12 && h < 17) timeBandCounts.afternoon++;
@@ -374,8 +538,11 @@ export async function loadLearningStats() {
       else timeBandCounts.night++;
     }
   });
+
   cachedDeckLogTimes = latestLogTimeByDeck;
-  document.getElementById('stat-studied-decks').textContent = studiedDeckIds.size;
+  const statStudiedEl = document.getElementById('stat-studied-decks');
+  if (statStudiedEl) statStudiedEl.textContent = studiedDeckIds.size;
+
   // ストリーク計算
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -383,33 +550,42 @@ export async function loadLearningStats() {
   yesterday.setDate(yesterday.getDate() - 1);
   const todayStr = getLocalDateStr(today);
   const yesterdayStr = getLocalDateStr(yesterday);
+
   let streakDays = 0;
   let checkCursor = null;
   if (activeDatesSet.has(todayStr)) checkCursor = new Date(today);
   else if (activeDatesSet.has(yesterdayStr)) checkCursor = new Date(yesterday);
+
   if (checkCursor) {
     while (activeDatesSet.has(getLocalDateStr(checkCursor))) {
       streakDays++;
       checkCursor.setDate(checkCursor.getDate() - 1);
     }
   }
-  document.getElementById('stat-streak-days').textContent = streakDays;
-  document.getElementById('stat-streak-weeks').textContent = `（${Math.floor(streakDays / 7)}週連続）`;
+
+  const statStreakEl = document.getElementById('stat-streak-days');
+  const statWeeksEl = document.getElementById('stat-streak-weeks');
+  if (statStreakEl) statStreakEl.textContent = streakDays;
+  if (statWeeksEl) statWeeksEl.textContent = `（${Math.floor(streakDays / 7)}週連続）`;
+
   const homeStreakEl = document.getElementById('home-streak-days');
   if (homeStreakEl) homeStreakEl.textContent = streakDays;
-  // 今日の目標ゲージ更新（Home & レポート両方）
+
   const userProf = getCurrentUserProfileData();
   const dailyGoal = userProf.daily_goal || 20;
   const todaySolved = logsCountByDate[todayStr] || 0;
   const goalPct = Math.min(100, Math.round((todaySolved / dailyGoal) * 100));
+
   const homeGoalBar = document.getElementById('home-daily-goal-bar');
   const homeGoalText = document.getElementById('home-daily-goal-text');
   if (homeGoalBar) homeGoalBar.style.width = `${goalPct}%`;
   if (homeGoalText) homeGoalText.textContent = `${todaySolved} / ${dailyGoal}問`;
+
   const statsGoalBar = document.getElementById('stats-daily-goal-bar');
   const statsGoalLabel = document.getElementById('stats-daily-goal-label');
   if (statsGoalBar) statsGoalBar.style.width = `${goalPct}%`;
   if (statsGoalLabel) statsGoalLabel.textContent = `${todaySolved} / ${dailyGoal}問 (${goalPct}%)`;
+
   const badgeEl = document.getElementById('streak-status-badge');
   const homeBadgeEl = document.getElementById('home-streak-badge');
   let badgeText = '🌱 今日から連続記録スタート';
@@ -429,31 +605,32 @@ export async function loadLearningStats() {
     homeBadgeEl.textContent = badgeText;
     homeBadgeEl.className = badgeCls;
   }
-  // 📅 月別学習カレンダー（直近3ヶ月分・マス内に日付＆問題数表示）
+
+  // 月別学習カレンダー（直近3ヶ月分）
   const monthlyCalEl = document.getElementById('monthly-activity-calendars');
   if (monthlyCalEl) {
     const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
     const monthsHtml = [];
-    // 2ヶ月前・先月・今月の3ヶ月分を生成
     for (let mOffset = -2; mOffset <= 0; mOffset++) {
       const targetDate = new Date(today.getFullYear(), today.getMonth() + mOffset, 1);
       const year = targetDate.getFullYear();
-      const month = targetDate.getMonth(); // 0-indexed
+      const month = targetDate.getMonth();
       const firstWeekday = targetDate.getDay();
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       let monthTotalLogs = 0;
       const cells = [];
-      // 月初めの空白セル
+
       for (let blank = 0; blank < firstWeekday; blank++) {
         cells.push(`<div class="h-11 rounded-lg bg-transparent"></div>`);
       }
-      // 1日〜末日までのセル
+
       for (let day = 1; day <= daysInMonth; day++) {
         const dObj = new Date(year, month, day);
         const dStr = getLocalDateStr(dObj);
         const cnt = logsCountByDate[dStr] || 0;
         monthTotalLogs += cnt;
         const isToday = dStr === todayStr;
+
         let cardCls = 'bg-slate-50/80 border-slate-200/70 text-slate-400';
         let countTextCls = 'text-slate-300';
         if (cnt >= 25) {
@@ -466,6 +643,7 @@ export async function loadLearningStats() {
           cardCls = 'bg-emerald-100 border-emerald-300 text-emerald-900';
           countTextCls = 'text-emerald-700';
         }
+
         cells.push(`
           <div class="h-11 rounded-lg border p-1 flex flex-col justify-between items-center transition ${cardCls} ${isToday ? 'ring-2 ring-indigo-500 ring-offset-1' : ''}">
             <span class="text-[10px] font-extrabold leading-none">${day}</span>
@@ -473,6 +651,7 @@ export async function loadLearningStats() {
           </div>
         `);
       }
+
       monthsHtml.push(`
         <div class="bg-slate-50/50 border border-slate-200/80 rounded-2xl p-3 space-y-2">
           <div class="flex justify-between items-center px-1">
@@ -491,7 +670,7 @@ export async function loadLearningStats() {
     monthlyCalEl.innerHTML = monthsHtml.join('');
   }
 
-  // 🏅 段階式実績バッジ（5カテゴリー × 4段階）描画
+  // 実績バッジ
   const achGridEl = document.getElementById('stats-achievements-grid');
   const achCountEl = document.getElementById('stats-total-badges-count');
   if (achGridEl) {
@@ -510,7 +689,8 @@ export async function loadLearningStats() {
     if (achCountEl) achCountEl.textContent = `獲得ランク ${totalLevels} / 20`;
     achGridEl.innerHTML = renderAchievementCardsHtml(evaluated);
   }
-  // 📚 単語帳ごとの習熟度ランキング
+
+  // 単語帳ごとの習熟度
   const masteryEl = document.getElementById('stats-deck-mastery-list');
   if (masteryEl) {
     const deckStatsArr = Object.values(deckStatsMap).sort((a, b) => b.attempts - a.attempts).slice(0, 6);
@@ -534,7 +714,8 @@ export async function loadLearningStats() {
       }).join('');
     }
   }
-  // ⏱️ 曜日別・時間帯別の学習リズム
+
+  // 曜日別・時間帯別の学習リズム
   const weekdayEl = document.getElementById('stats-weekday-chart');
   const timebandEl = document.getElementById('stats-timeband-summary');
   if (weekdayEl) {
@@ -566,6 +747,7 @@ export async function loadLearningStats() {
       </div>
     `).join('');
   }
+
   return safeLogs;
 }
 
@@ -573,16 +755,44 @@ export function initDashboardEvents() {
   const drawerPanel = document.getElementById('nav-drawer-panel');
   const drawerBackdrop = document.getElementById('nav-drawer-backdrop');
   const openDrawer = () => {
-    drawerBackdrop.classList.remove('hidden');
-    drawerPanel.classList.remove('-translate-x-full');
+    drawerBackdrop?.classList.remove('hidden');
+    drawerPanel?.classList.remove('-translate-x-full');
   };
   const closeDrawer = () => {
-    drawerPanel.classList.add('-translate-x-full');
-    drawerBackdrop.classList.add('hidden');
+    drawerPanel?.classList.add('-translate-x-full');
+    drawerBackdrop?.classList.add('hidden');
   };
-  document.getElementById('open-nav-drawer-btn').addEventListener('click', openDrawer);
-  document.getElementById('close-nav-drawer-btn').addEventListener('click', closeDrawer);
-  drawerBackdrop.addEventListener('click', closeDrawer);
+
+  document.getElementById('open-nav-drawer-btn')?.addEventListener('click', openDrawer);
+  document.getElementById('close-nav-drawer-btn')?.addEventListener('click', closeDrawer);
+  drawerBackdrop?.addEventListener('click', closeDrawer);
+
+  // ハンバーガーメニュー内の通知アコーディオン開閉＆未読ドット同期
+  const notifBtn = document.getElementById('open-notif-popover-btn');
+  const notifChevron = document.getElementById('drawer-notif-chevron');
+  const notifBadge = document.getElementById('notif-unread-badge');
+  const menuDot = document.getElementById('header-menu-notif-dot');
+
+  notifBtn?.addEventListener('click', () => {
+    setTimeout(() => {
+      const popover = document.getElementById('notif-popover');
+      const isOpen = popover && !popover.classList.contains('hidden');
+      notifBtn.setAttribute('aria-expanded', String(isOpen));
+      if (notifChevron) notifChevron.textContent = isOpen ? '▲' : '▼';
+    }, 0);
+  });
+
+  if (notifBadge && menuDot) {
+    const syncMenuDot = () => {
+      const hasUnread = !notifBadge.classList.contains('hidden') && Number(notifBadge.textContent || 0) > 0;
+      menuDot.classList.toggle('hidden', !hasUnread);
+    };
+    const obs = new MutationObserver(syncMenuDot);
+    obs.observe(notifBadge, { attributes: true, childList: true, characterData: true });
+    syncMenuDot();
+  }
+
+  // ドロワー各メニュー遷移
   document.querySelectorAll('.nav-drawer-item').forEach(btn => {
     btn.addEventListener('click', async () => {
       const target = btn.dataset.navTarget;
@@ -597,6 +807,8 @@ export function initDashboardEvents() {
       }
     });
   });
+
+  // サブビュー直接遷移（カウントダウンカード→カレンダー、学習レポートなど）
   document.querySelectorAll('[data-go-subview]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const target = btn.dataset.goSubview;
@@ -608,8 +820,54 @@ export function initDashboardEvents() {
     });
   });
 
-  const quickModal = document.getElementById('quick-create-modal');
+  // ホーム「最近のコンテンツ → ライブラリ(セット)」「最近のクラス → ライブラリ(クラス)」
+  document.querySelectorAll('[data-go-library-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const libTab = btn.dataset.goLibraryTab || 'sets';
+      switchDashboardSubView('library', true, false, { libTab });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
 
+  // ライブラリ内のメインタブ切替（セット / フォルダ / クラス）
+  document.querySelectorAll('.lib-main-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.libTab;
+      switchLibraryTab(tab);
+      updateUrlParams(tab === 'sets' ? { tab: 'library' } : { tab: 'library', libTab: tab }, true);
+    });
+  });
+
+  // ライブラリ「セット」内のフィルター切替（自分が作成 / 自分が保存 / 全体公開）
+  document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setLibrarySetFilter(btn.dataset.setFilter);
+    });
+  });
+
+  // ライブラリ「セット」内の並び替え
+  document.getElementById('lib-sets-sort')?.addEventListener('change', (e) => {
+    currentSetSort = e.target.value;
+    renderLibrarySetsGrid();
+  });
+
+  // ライブラリ「フォルダ」「クラス」の並び替え
+  document.getElementById('lib-folders-sort')?.addEventListener('change', () => {
+    renderLibraryFoldersList();
+  });
+  document.getElementById('lib-classes-sort')?.addEventListener('change', () => {
+    renderLibraryClassesList();
+  });
+
+  // ライブラリ上部検索バー（現在のタブに応じて絞り込み）
+  document.getElementById('library-search-input')?.addEventListener('input', () => {
+    if (currentLibraryTab === 'sets') renderLibrarySetsGrid();
+    else if (currentLibraryTab === 'folders') renderLibraryFoldersList();
+    else if (currentLibraryTab === 'classes') renderLibraryClassesList();
+  });
+
+  // クイック新規作成モーダル
+  const quickModal = document.getElementById('quick-create-modal');
   const switchQuickCreateTab = (targetTab = 'deck') => {
     document.querySelectorAll('.quick-create-tab').forEach(btn => {
       const active = btn.dataset.quickCreateTab === targetTab;
@@ -633,35 +891,38 @@ export function initDashboardEvents() {
 
   const openQuickModal = (initialTab = 'deck') => {
     closeDrawer();
-    quickModal.classList.remove('hidden');
+    quickModal?.classList.remove('hidden');
     switchQuickCreateTab(initialTab);
   };
-  const closeQuickModal = () => quickModal.classList.add('hidden');
+  const closeQuickModal = () => quickModal?.classList.add('hidden');
 
-  document.getElementById('open-quick-create-btn').addEventListener('click', () => openQuickModal('deck'));
-  document.getElementById('drawer-quick-create-btn').addEventListener('click', () => openQuickModal('deck'));
-  document.getElementById('close-quick-create-btn').addEventListener('click', closeQuickModal);
+  document.getElementById('open-quick-create-btn')?.addEventListener('click', () => openQuickModal('deck'));
+  document.getElementById('drawer-quick-create-btn')?.addEventListener('click', () => openQuickModal('deck'));
+  document.getElementById('close-quick-create-btn')?.addEventListener('click', closeQuickModal);
   document.querySelectorAll('.cancel-quick-create-btn').forEach(btn => {
     btn.addEventListener('click', closeQuickModal);
   });
 
-  // 1. 単語帳作成
-  document.getElementById('create-deck-btn').addEventListener('click', async () => {
+  // 1. セット作成
+  document.getElementById('create-deck-btn')?.addEventListener('click', async () => {
     const titleInput = document.getElementById('deck-title');
     const textbookInput = document.getElementById('textbook-name');
     const title = titleInput.value.trim();
     const textbookName = textbookInput.value.trim();
-    if (!title) return alert('単語帳タイトルを入力してください');
+    if (!title) return alert('セットタイトルを入力してください');
     if (!state.currentUser) return;
+
     const { data: createdDeck, error } = await supabaseClient
       .from('decks')
       .insert([{ user_id: state.currentUser.id, title, textbook_name: textbookName || null }])
       .select()
       .single();
+
     if (error || !createdDeck) {
       alert(`作成エラー: ${error ? error.message : 'データの取得に失敗しました'}`);
       return;
     }
+
     titleInput.value = '';
     textbookInput.value = '';
     closeQuickModal();
@@ -669,7 +930,7 @@ export function initDashboardEvents() {
     await openDeck(createdDeck.id, null, false, 'add');
   });
 
-  // 2. フォルダ作成（ライブラリ画面の既存フォームは維持しつつモーダルからも作成可能に）
+  // 2. フォルダ作成
   document.getElementById('quick-create-folder-btn')?.addEventListener('click', async () => {
     const titleEl = document.getElementById('quick-folder-title');
     const descEl = document.getElementById('quick-folder-desc');
@@ -677,15 +938,18 @@ export function initDashboardEvents() {
     const desc = descEl.value.trim();
     if (!title) return alert('フォルダ名を入力してください');
     if (!state.currentUser) return;
+
     const { data: created, error } = await supabaseClient
       .from('folders')
       .insert([{ user_id: state.currentUser.id, title, description: desc || null }])
       .select()
       .single();
+
     if (error || !created) {
       alert(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`);
       return;
     }
+
     titleEl.value = '';
     descEl.value = '';
     closeQuickModal();
@@ -693,7 +957,7 @@ export function initDashboardEvents() {
     await openFolderPage(created.id);
   });
 
-  // 3. クラス作成（クラス画面の既存フォームは維持しつつモーダルからも作成可能に）
+  // 3. クラス作成
   document.getElementById('quick-create-class-btn')?.addEventListener('click', async () => {
     const nameEl = document.getElementById('quick-class-name');
     const descEl = document.getElementById('quick-class-desc');
@@ -701,15 +965,18 @@ export function initDashboardEvents() {
     const desc = descEl.value.trim();
     if (!name) return alert('クラス名を入力してください');
     if (!state.currentUser) return;
+
     const { data: created, error } = await supabaseClient
       .from('classes')
       .insert([{ name, description: desc || null, owner_id: state.currentUser.id }])
       .select()
       .single();
+
     if (error || !created) {
       alert(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`);
       return;
     }
+
     await supabaseClient.from('class_members').insert([{ class_id: created.id, user_id: state.currentUser.id, role: 'owner' }]);
     nameEl.value = '';
     descEl.value = '';
@@ -718,23 +985,14 @@ export function initDashboardEvents() {
     await openClassPage(created.id);
   });
 
-  const libSearch = document.getElementById('library-search-input');
-  if (libSearch) {
-    libSearch.addEventListener('input', (e) => {
-      renderFilteredMyDecks(e.target.value);
-      renderFilteredSavedDecks(e.target.value);
-    });
-  }
-  const expSearch = document.getElementById('explore-search-input');
-  if (expSearch) {
-    expSearch.addEventListener('input', (e) => {
-      renderFilteredPublicDecks(e.target.value);
-    });
-  }
   initGlobalSearchEvents();
   initDeckMergeEvents();
+
+  window.switchLibraryTab = switchLibraryTab;
+
   const initialRoute = getInitialRouteFromUrl();
-  switchDashboardSubView(initialRoute.tab || 'home', false);
+  switchDashboardSubView(initialRoute.tab || 'home', false, false, { libTab: initialRoute.libTab || 'sets' });
+
   window.refreshDashboard = async function() {
     invalidateGlobalSearchCache();
     const safeLogs = await loadLearningStats();
@@ -746,5 +1004,6 @@ export function initDashboardEvents() {
       loadPublicDecks()
     ]);
     await renderHomeCompactSummaries(safeLogs);
+    renderLibrarySetsGrid();
   };
 }
