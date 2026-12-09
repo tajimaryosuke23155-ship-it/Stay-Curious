@@ -10,6 +10,7 @@ import { evaluateAchievements, renderAchievementCardsHtml } from './achievements
 import { loadMyClasses, openClassPage, renderLibraryClassesList } from './classes.js';
 import { loadMyFolders, openFolderPage, renderLibraryFoldersList } from './folders.js';
 import { initDeckMergeEvents } from './deckMerge.js';
+import { getPinnedHomeEventId } from './calendar.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
