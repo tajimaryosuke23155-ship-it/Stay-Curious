@@ -334,17 +334,20 @@ async function renderHomeEventCountdown() {
     : priorityEv.start_date;
 
   if (diffDays <= 0) {
-    titleEl.textContent = `${priorityEv.title}（期間中・当日！）`;
+    titleEl.textContent = `${targetEv.title}（期間中・当日！）`;
     prefixEl.textContent = '';
     daysEl.textContent = '当日';
     unitEl.textContent = '';
   } else {
-    titleEl.textContent = `${priorityEv.title} まで`;
+    titleEl.textContent = `${targetEv.title} まで`;
     prefixEl.textContent = 'あと';
     daysEl.textContent = String(diffDays);
     unitEl.textContent = '日';
   }
 }
+
+/**
+ * ホーム画面のコンパクトサマリー描画
 
 /**
  * ホーム画面のコンパクトサマリー描画
