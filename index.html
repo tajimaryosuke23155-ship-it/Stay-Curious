@@ -730,31 +730,92 @@
         </div>
 
         <!-- 3. 連続学習日数 & 今日の目標進捗バナー -->
-        <div class="bg-white p-4 md:p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-xl">🔥</div>
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-base font-extrabold text-slate-900"><span id="home-streak-days">0</span>日連続学習中</span>
-                  <span id="home-streak-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">読み込み中...</span>
+        <!-- 学習モチベーション・サマリーカード（連続記録・今日の目標リング・累計） -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- 1. 連続学習カード -->
+          <div class="bg-gradient-to-br from-orange-50/90 via-white to-amber-50/60 rounded-2xl border border-orange-200/80 p-5 shadow-2xs flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-lg shadow-xs shrink-0">
+                  🔥
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5">累計 <strong id="home-total-logs" class="text-slate-700">0</strong> 問解答 ・ 正答率 <strong id="home-accuracy" class="text-indigo-600">--%</strong></p>
+                <div>
+                  <p class="text-[11px] font-extrabold text-orange-800/80 tracking-wide">連続学習記録</p>
+                  <div class="flex items-baseline gap-1 mt-0.5">
+                    <span id="home-streak-days" class="text-3xl font-black text-slate-900 tracking-tight">0</span>
+                    <span class="text-xs font-extrabold text-slate-600">日連続</span>
+                  </div>
+                </div>
+              </div>
+              <span id="home-streak-badge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 shrink-0">
+                🌱 スタート
+              </span>
+            </div>
+
+            <!-- 直近7日間のミニ達成ドット -->
+            <div class="mt-4 pt-3 border-t border-orange-200/50">
+              <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5">
+                <span>直近7日間の記録</span>
+                <span class="text-orange-600">毎日1問で継続！</span>
+              </div>
+              <div id="home-week-dots" class="grid grid-cols-7 gap-1.5 text-center">
+                <!-- JSで自動描画 -->
               </div>
             </div>
-            <div class="flex items-center gap-2">
-              <button type="button" data-go-subview="stats" class="text-xs font-bold text-indigo-700 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 rounded-xl transition">
-                📊 学習レポート →
-              </button>
+          </div>
+
+          <!-- 2. 今日の目標リングカード -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex items-center justify-between gap-4">
+            <div class="min-w-0 flex-1 space-y-2">
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                <span>🎯 今日のノルマ</span>
+              </div>
+              <div>
+                <p id="home-daily-goal-text" class="text-xl font-black text-slate-900 tracking-tight">0 / 20問</p>
+                <p id="home-daily-goal-sub" class="text-[11px] font-semibold text-slate-500 mt-0.5">あと 20問 で目標達成！</p>
+              </div>
+              <!-- 互換用バー（極細アクセントとして表示） -->
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div id="home-daily-goal-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <!-- 円形プログレスリング -->
+            <div class="relative w-20 h-20 shrink-0 flex items-center justify-center">
+              <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                <circle cx="40" cy="40" r="32" stroke-width="8" stroke="currentColor" fill="transparent" class="text-slate-100" />
+                <circle id="home-daily-goal-ring" cx="40" cy="40" r="32" stroke-width="8" stroke-linecap="round" stroke="currentColor" fill="transparent"
+                  stroke-dasharray="201.06" stroke-dashoffset="201.06"
+                  class="text-indigo-600 transition-all duration-700 ease-out" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="home-daily-goal-pct" class="text-sm font-black text-slate-800 leading-none">0%</span>
+              </div>
             </div>
           </div>
-          <!-- 今日の目標ミニバー -->
-          <div class="pt-2 border-t border-slate-100 flex items-center gap-3">
-            <span class="text-[11px] font-bold text-slate-500 shrink-0">🎯 今日の目標</span>
-            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div id="home-daily-goal-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+
+          <!-- 3. 累計実績＆詳細レポート導線カード -->
+          <div data-go-subview="stats" class="bg-white hover:bg-slate-50/80 rounded-2xl border border-slate-200/80 hover:border-indigo-300 p-5 shadow-2xs cursor-pointer transition flex flex-col justify-between group">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold text-slate-500 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                これまでの学習データ
+              </span>
+              <span class="text-xs font-extrabold text-indigo-600 group-hover:translate-x-0.5 transition-transform">レポート →</span>
             </div>
-            <span id="home-daily-goal-text" class="text-[11px] font-extrabold text-slate-700 shrink-0">0 / 20問</span>
+
+            <div class="grid grid-cols-2 gap-3 my-3">
+              <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400">累計回答数</p>
+                <p class="text-lg font-black text-slate-800 mt-0.5"><span id="home-total-logs">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">問</span></p>
+              </div>
+              <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100">
+                <p class="text-[10px] font-bold text-slate-400">全体正答率</p>
+                <p id="home-accuracy" class="text-lg font-black text-emerald-600 mt-0.5">--%</p>
+              </div>
+            </div>
+
+            <p class="text-[10px] font-semibold text-slate-400 text-right">タップして曜日別・習熟度グラフを見る</p>
           </div>
         </div>
 
