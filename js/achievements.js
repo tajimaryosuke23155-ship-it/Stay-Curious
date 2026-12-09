@@ -429,4 +429,54 @@ export function renderBadgesCollectionHtml(evaluatedBadges, filterGroup = 'all',
       </div>
     `;
   }).join('');
+  // ==========================================
+// 作成者プロフィール画面（creator.js）との後方互換用エクスポート
+// ==========================================
+export function evaluateAchievements(metrics = {}) {
+  const streak = Number(metrics.streak || 0);
+  const solved = Number(metrics.solved || 0);
+  const decks = Number(metrics.decks || 0);
+  const cards = Number(metrics.cards || 0);
+
+  return ALL_BADGES_CATALOG.map(b => {
+    let isUnlocked = false;
+    if (b.id === 'first_study') isUnlocked = solved >= 1;
+    else if (b.id === 'first_deck') isUnlocked = decks >= 1;
+    else if (b.id === 'first_test_complete') isUnlocked = solved >= 5;
+    else if (b.metricKey === 'maxStreakDays') isUnlocked = streak >= b.threshold;
+    else if (b.metricKey === 'maxStreakWeeks') isUnlocked = Math.floor(streak / 7) >= b.threshold;
+    else if (b.metricKey === 'totalSolved') isUnlocked = solved >= b.threshold;
+    else if (b.metricKey === 'totalCreatedCards') isUnlocked = cards >= b.threshold;
+    else if (b.metricKey === 'totalCreatedDecks') isUnlocked = decks >= b.threshold;
+    else if (b.metricKey === 'totalStudiedDecks') isUnlocked = decks >= b.threshold;
+
+    return {
+      ...b,
+      level: isUnlocked ? 1 : 0,
+      isUnlocked,
+      earnedDate: isUnlocked ? '達成済み' : null,
+      currentVal: 0,
+      progressPct: isUnlocked ? 100 : 0
+    };
+  });
+}
+
+export function renderAchievementCardsHtml(evaluatedList = []) {
+  const unlocked = evaluatedList.filter(b => b.isUnlocked);
+  if (unlocked.length === 0) {
+    return `<p class="col-span-full text-xs text-slate-400 py-4 text-center">まだ獲得しているバッジはありません。</p>`;
+  }
+  return unlocked.slice(0, 12).map(b => `
+    <div class="p-3 rounded-2xl border border-indigo-200 bg-indigo-50/40 flex items-center gap-2.5">
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex flex-col items-center justify-center shrink-0 px-1">
+        <span class="text-sm leading-none">${b.emoji}</span>
+        <span class="text-[9px] font-black leading-tight mt-0.5 truncate max-w-full">${escapeHtml(b.numberText)}</span>
+      </div>
+      <div class="min-w-0">
+        <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(b.title)}</p>
+        <p class="text-[10px] text-slate-500 truncate">${escapeHtml(b.desc)}</p>
+      </div>
+    </div>
+  `).join('');
+}
 }
