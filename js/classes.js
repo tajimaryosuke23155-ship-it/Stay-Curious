@@ -2,6 +2,9 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
 import { updateUrlParams, showView } from './router.js';
+import { sortByRecentUsage } from './recentTracker.js';
+
+let cachedClasses = [];
 
 export async function getUserClasses() {
   if (!state.currentUser) return [];
@@ -16,29 +19,57 @@ export async function getUserClasses() {
     .map(m => ({ ...m.classes, myRole: m.role }));
 }
 
-export async function loadMyClasses() {
-  if (!state.currentUser) return;
+export function renderLibraryClassesList() {
   const listEl = document.getElementById('classes-list');
-  listEl.innerHTML = '<p class="text-gray-500 text-sm">読み込み中...</p>';
+  if (!listEl) return;
 
-  const classes = await getUserClasses();
-  if (classes.length === 0) {
-    listEl.innerHTML = '<p class="text-gray-500 text-sm">まだ参加しているクラスはありません。上のフォームから新しいクラスを作成するか、招待コードで参加しましょう。</p>';
+  const sortMode = document.getElementById('lib-classes-sort')?.value || 'recent';
+  const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
+
+  let filtered = keyword
+    ? cachedClasses.filter(c =>
+        (c.name || '').toLowerCase().includes(keyword) ||
+        (c.description || '').toLowerCase().includes(keyword) ||
+        (c.invite_code || '').toLowerCase().includes(keyword)
+      )
+    : [...cachedClasses];
+
+  if (sortMode === 'name') {
+    filtered.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ja'));
+  } else {
+    filtered = sortByRecentUsage(filtered, 'classes');
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${
+      keyword
+        ? '一致するクラスが見つかりません。'
+        : 'まだ参加しているクラスはありません。上のフォームから新しいクラスを作成するか、招待コードで参加しましょう。'
+    }</p>`;
     return;
   }
 
-  listEl.innerHTML = classes.map(cls => `
-    <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-5 rounded-xl shadow hover:shadow-md cursor-pointer transition border border-indigo-100 hover:border-indigo-400">
+  listEl.innerHTML = filtered.map(cls => `
+    <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-5 rounded-2xl shadow-2xs hover:shadow-md cursor-pointer transition border border-indigo-100 hover:border-indigo-400">
       <div class="flex justify-between items-start gap-2">
         <span class="text-xs font-bold px-2 py-0.5 rounded ${cls.myRole === 'owner' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'}">
           ${cls.myRole === 'owner' ? '👑 管理者' : '🎓 メンバー'}
         </span>
         <span class="text-xs font-mono text-slate-400">ID: ${escapeHtml(cls.invite_code)}</span>
       </div>
-      <h3 class="text-lg font-bold text-slate-800 mt-2">${escapeHtml(cls.name)}</h3>
+      <h3 class="text-lg font-extrabold text-slate-800 mt-2">${escapeHtml(cls.name)}</h3>
       <p class="text-xs text-slate-500 mt-1 line-clamp-1">${cls.description ? escapeHtml(cls.description) : '説明なし'}</p>
     </div>
   `).join('');
+}
+
+export async function loadMyClasses() {
+  if (!state.currentUser) return;
+  const listEl = document.getElementById('classes-list');
+  if (listEl) listEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
+
+  cachedClasses = await getUserClasses();
+  renderLibraryClassesList();
 }
 
 export async function openClassPage(classId, skipPushState = false) {
