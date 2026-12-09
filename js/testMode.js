@@ -3,7 +3,14 @@ import { escapeHtml } from './config.js';
 import { state } from './state.js';
 import { showView } from './router.js';
 import { recordLearningLog, exitStudyToOrigin, syncLiveStudySettingsUI } from './study.js';
-import { prepareCardsForStudy, renderStudyResultScreen, getThreeWayLabels, resolveThreeWayCard } from './studyOptions.js';
+import {
+  prepareCardsForStudy,
+  renderStudyResultScreen,
+  getThreeWayLabels,
+  resolveThreeWayCard,
+  collectUniqueTags,
+  filterCardsByRangeAndTags
+} from './studyOptions.js';
 import { cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 import { renderCardImageHtml } from './imageUpload.js';
@@ -17,7 +24,8 @@ let testState = {
   format: 'choice',
   limitVal: 'all',
   context: 'deck',
-  allPoolCards: []
+  allPoolCards: [],
+  rangeFilter: null
 };
 
 function shuffleArray(arr) {
@@ -91,16 +99,74 @@ export function openTestSetupModal(context = 'deck') {
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'test-setup-modal';
-    modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4';
+    modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto';
     document.body.appendChild(modal);
   }
 
-  const totalCount = allCards.length;
-  const weakCount = weakCards.length;
-  const starredCount = allCards.filter(c => state.starredCardIds.has(c.id)).length;
+  const weakIdSet = new Set(weakCards.map(c => c.id));
+  const availableTags = collectUniqueTags(allCards);
+  const hasAnyPage = allCards.some(c => c.page_number !== null && c.page_number !== undefined && c.page_number !== '');
+  const hasAnyQNum = allCards.some(c => Boolean(c.question_number));
+  const hasAnyRangeMeta = hasAnyPage || hasAnyQNum || availableTags.length > 0;
+
+  const pageNums = allCards
+    .map(c => c.page_number)
+    .filter(p => p !== null && p !== undefined && p !== '' && !Number.isNaN(Number(p)))
+    .map(Number);
+  const minPagePlaceholder = pageNums.length > 0 ? `例: ${Math.min(...pageNums)}` : '開始P';
+  const maxPagePlaceholder = pageNums.length > 0 ? `例: ${Math.max(...pageNums)}` : '終了P';
+
   const hasThreeWay = allCards.some(c => c.card_type === 'three_way');
   const labels = getThreeWayLabels(allCards);
   const currentPair = state.studyOptions.threeWayPair || 'ab';
+
+  const rangeSectionHtml = hasAnyRangeMeta ? `
+    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-extrabold text-slate-700">🎯 出題範囲を絞り込む（任意）</span>
+        <button type="button" id="test-reset-range-btn" class="text-[11px] font-bold text-violet-600 hover:underline">条件をリセット</button>
+      </div>
+
+      ${(hasAnyPage || hasAnyQNum) ? `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${hasAnyPage ? `
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">📖 ページ範囲</label>
+              <div class="flex items-center gap-1.5">
+                <input type="number" id="test-page-from" placeholder="${minPagePlaceholder}"
+                  class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
+                <span class="text-xs font-bold text-slate-400">〜</span>
+                <input type="number" id="test-page-to" placeholder="${maxPagePlaceholder}"
+                  class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
+              </div>
+            </div>
+          ` : ''}
+
+          ${hasAnyQNum ? `
+            <div>
+              <label class="block text-[11px] font-bold text-slate-500 mb-1">🔢 問題番号（カンマ区切り可）</label>
+              <input type="text" id="test-qnum-input" placeholder="例: 問1, 問3"
+                class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-violet-500">
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
+
+      ${availableTags.length > 0 ? `
+        <div>
+          <label class="block text-[11px] font-bold text-slate-500 mb-1.5">🏷️ 区切り・タグで絞り込み（複数選択可）</label>
+          <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+            ${availableTags.map(tag => `
+              <button type="button" data-test-tag="${escapeHtml(tag)}"
+                class="test-tag-chip text-[11px] font-bold px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-violet-400 transition">
+                #${escapeHtml(tag)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    </div>
+  ` : '';
 
   const threeWayHtml = hasThreeWay ? `
     <div>
@@ -129,37 +195,40 @@ export function openTestSetupModal(context = 'deck') {
   ` : '';
 
   modal.innerHTML = `
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-100 max-h-[90vh] overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 space-y-4 border border-slate-100 my-auto max-h-[92vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
         <h3 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
           <span>📝 テスト設定</span>
         </h3>
         <button type="button" id="close-test-modal-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
+
       <div class="space-y-4 text-sm">
+        ${rangeSectionHtml}
+
         <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題範囲（対象カード）</label>
+          <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題対象を選択</label>
           <div class="space-y-1.5">
-            <label class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-violet-600 has-[:checked]:bg-violet-50/60 cursor-pointer transition">
+            <label id="test-scope-label-all" class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-violet-600 has-[:checked]:bg-violet-50/60 cursor-pointer transition">
               <div class="flex items-center gap-2">
                 <input type="radio" name="test-scope" value="all" checked class="text-violet-600 focus:ring-violet-500">
-                <span class="text-xs font-bold text-slate-800">📚 すべてのカード</span>
+                <span class="text-xs font-bold text-slate-800">📚 範囲内のすべて</span>
               </div>
-              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${totalCount}枚</span>
+              <span id="test-count-all" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">${allCards.length}枚</span>
             </label>
-            <label class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/60 ${starredCount === 0 ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} transition">
+            <label id="test-scope-label-starred" class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/60 cursor-pointer transition">
               <div class="flex items-center gap-2">
-                <input type="radio" name="test-scope" value="starred" ${starredCount === 0 ? 'disabled' : ''} class="text-amber-500 focus:ring-amber-500">
+                <input type="radio" name="test-scope" value="starred" class="text-amber-500 focus:ring-amber-500">
                 <span class="text-xs font-bold text-slate-800">⭐ 星付きだけ</span>
               </div>
-              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${starredCount}枚</span>
+              <span id="test-count-starred" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">0枚</span>
             </label>
-            <label class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/60 ${weakCount === 0 ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'} transition">
+            <label id="test-scope-label-weak" class="flex items-center justify-between p-2.5 rounded-xl border-2 border-slate-200 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/60 cursor-pointer transition">
               <div class="flex items-center gap-2">
-                <input type="radio" name="test-scope" value="weak" ${weakCount === 0 ? 'disabled' : ''} class="text-rose-500 focus:ring-rose-500">
+                <input type="radio" name="test-scope" value="weak" class="text-rose-500 focus:ring-rose-500">
                 <span class="text-xs font-bold text-slate-800">🔥 苦手だけ</span>
               </div>
-              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">${weakCount}枚</span>
+              <span id="test-count-weak" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">0枚</span>
             </label>
           </div>
         </div>
@@ -223,17 +292,104 @@ export function openTestSetupModal(context = 'deck') {
 
       <div class="flex gap-2 pt-2">
         <button type="button" id="cancel-test-modal-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
-        <button type="button" id="confirm-start-test-btn" class="w-2/3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow transition">
+        <button type="button" id="confirm-start-test-btn" class="w-2/3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:bg-slate-300 text-white text-xs font-bold shadow transition">
           ▶ テストを開始する
         </button>
       </div>
     </div>
   `;
-
   modal.classList.remove('hidden');
+
+  const selectedTagsSet = new Set();
+
+  function getCurrentFilterParams() {
+    return {
+      pageFrom: document.getElementById('test-page-from')?.value ?? '',
+      pageTo: document.getElementById('test-page-to')?.value ?? '',
+      questionQuery: document.getElementById('test-qnum-input')?.value ?? '',
+      selectedTags: [...selectedTagsSet]
+    };
+  }
+
+  function getFilteredPools() {
+    const baseCards = filterCardsByRangeAndTags(allCards, getCurrentFilterParams());
+    const starred = baseCards.filter(c => state.starredCardIds.has(c.id));
+    const weak = baseCards.filter(c => weakIdSet.has(c.id));
+    return { baseCards, starred, weak };
+  }
+
+  function refreshTestModalCounts() {
+    const { baseCards, starred, weak } = getFilteredPools();
+    const countAllEl = document.getElementById('test-count-all');
+    const countStarredEl = document.getElementById('test-count-starred');
+    const countWeakEl = document.getElementById('test-count-weak');
+    if (countAllEl) countAllEl.textContent = `${baseCards.length}枚`;
+    if (countStarredEl) countStarredEl.textContent = `${starred.length}枚`;
+    if (countWeakEl) countWeakEl.textContent = `${weak.length}枚`;
+
+    const allRadio = modal.querySelector('input[name="test-scope"][value="all"]');
+    const starredRadio = modal.querySelector('input[name="test-scope"][value="starred"]');
+    const weakRadio = modal.querySelector('input[name="test-scope"][value="weak"]');
+
+    const toggleRowState = (radio, labelId, count) => {
+      const label = document.getElementById(labelId);
+      if (!radio || !label) return;
+      radio.disabled = count === 0;
+      label.classList.toggle('opacity-45', count === 0);
+      label.classList.toggle('cursor-not-allowed', count === 0);
+      label.classList.toggle('cursor-pointer', count > 0);
+      if (count === 0 && radio.checked && allRadio && baseCards.length > 0) {
+        allRadio.checked = true;
+      }
+    };
+
+    toggleRowState(allRadio, 'test-scope-label-all', baseCards.length);
+    toggleRowState(starredRadio, 'test-scope-label-starred', starred.length);
+    toggleRowState(weakRadio, 'test-scope-label-weak', weak.length);
+
+    const confirmBtn = document.getElementById('confirm-start-test-btn');
+    if (confirmBtn) confirmBtn.disabled = baseCards.length === 0;
+  }
+
+  modal.querySelectorAll('.test-tag-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const tag = chip.dataset.testTag;
+      if (!tag) return;
+      if (selectedTagsSet.has(tag)) {
+        selectedTagsSet.delete(tag);
+        chip.className = 'test-tag-chip text-[11px] font-bold px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-violet-400 transition';
+      } else {
+        selectedTagsSet.add(tag);
+        chip.className = 'test-tag-chip text-[11px] font-bold px-2.5 py-1 rounded-full border border-violet-600 bg-violet-600 text-white shadow-2xs transition';
+      }
+      refreshTestModalCounts();
+    });
+  });
+
+  document.getElementById('test-page-from')?.addEventListener('input', refreshTestModalCounts);
+  document.getElementById('test-page-to')?.addEventListener('input', refreshTestModalCounts);
+  document.getElementById('test-qnum-input')?.addEventListener('input', refreshTestModalCounts);
+
+  document.getElementById('test-reset-range-btn')?.addEventListener('click', () => {
+    const pf = document.getElementById('test-page-from');
+    const pt = document.getElementById('test-page-to');
+    const qi = document.getElementById('test-qnum-input');
+    if (pf) pf.value = '';
+    if (pt) pt.value = '';
+    if (qi) qi.value = '';
+    selectedTagsSet.clear();
+    modal.querySelectorAll('.test-tag-chip').forEach(chip => {
+      chip.className = 'test-tag-chip text-[11px] font-bold px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-violet-400 transition';
+    });
+    refreshTestModalCounts();
+  });
+
+  refreshTestModalCounts();
+
   const closeModal = () => modal.classList.add('hidden');
   document.getElementById('close-test-modal-btn').onclick = closeModal;
   document.getElementById('cancel-test-modal-btn').onclick = closeModal;
+
   document.getElementById('confirm-start-test-btn').onclick = () => {
     const format = modal.querySelector('input[name="test-format"]:checked').value;
     const scope = modal.querySelector('input[name="test-scope"]:checked').value;
@@ -248,18 +404,36 @@ export function openTestSetupModal(context = 'deck') {
     state.studyOptions.threeWayPair = threeWayPair;
     state.studyScope = scope;
 
-    let targetPool = [...allCards];
-    if (scope === 'weak') targetPool = [...weakCards];
-    else if (scope === 'starred') targetPool = allCards.filter(c => state.starredCardIds.has(c.id));
+    const filterParams = getCurrentFilterParams();
+    const { baseCards, starred, weak } = getFilteredPools();
+    let targetPool = baseCards;
+    if (scope === 'weak') targetPool = weak;
+    else if (scope === 'starred') targetPool = starred;
 
-    if (targetPool.length === 0) return alert('対象カードがありません。');
+    if (targetPool.length === 0) return alert('指定した条件に該当するカードがありません。');
+
+    const pf = filterParams.pageFrom.trim();
+    const pt = filterParams.pageTo.trim();
+    const qi = filterParams.questionQuery.trim();
+    const rangeParts = [];
+    if (pf || pt) rangeParts.push(`P.${pf || ''}〜${pt || ''}`);
+    if (qi) rangeParts.push(qi);
+    if (selectedTagsSet.size > 0) rangeParts.push([...selectedTagsSet].map(t => `#${t}`).join(' '));
+    const rangeSummary = rangeParts.join(' / ');
 
     const prepared = prepareCardsForStudy(targetPool, { shuffle, reverse, threeWayPair });
     const limit = limitVal === 'all' ? prepared.length : Math.min(parseInt(limitVal, 10), prepared.length);
     const selectedCards = prepared.slice(0, limit);
 
     closeModal();
-    startTestSession(selectedCards, format, { context, allPoolCards: allCards, limitVal, scope });
+    startTestSession(selectedCards, format, {
+      context,
+      allPoolCards: allCards,
+      limitVal,
+      scope,
+      rangeFilter: filterParams,
+      rangeSummary
+    });
   };
 }
 
@@ -267,10 +441,15 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
   const isFolder = testState.context === 'folder';
   const allCards = isFolder ? (state.folderAllCards || []) : (state.currentCards || []);
   const weakCards = isFolder ? (state.folderWeakCards || []) : (state.weakCards || []);
+  const weakIdSet = new Set(weakCards.map(c => c.id));
 
-  let targetPool = [...allCards];
-  if (newScope === 'weak') targetPool = [...weakCards];
-  else if (newScope === 'starred') targetPool = allCards.filter(c => state.starredCardIds.has(c.id));
+  const baseCards = testState.rangeFilter
+    ? filterCardsByRangeAndTags(allCards, testState.rangeFilter)
+    : [...allCards];
+
+  let targetPool = baseCards;
+  if (newScope === 'weak') targetPool = baseCards.filter(c => weakIdSet.has(c.id));
+  else if (newScope === 'starred') targetPool = baseCards.filter(c => state.starredCardIds.has(c.id));
 
   if (targetPool.length === 0) {
     alert('選択した条件に該当するカードがありません。');
@@ -284,11 +463,14 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
     threeWayPair: state.studyOptions.threeWayPair || 'ab'
   });
   const limit = testState.limitVal === 'all' ? prepared.length : Math.min(parseInt(testState.limitVal, 10), prepared.length);
+
   startTestSession(prepared.slice(0, limit), testState.format, {
     context: testState.context,
     allPoolCards: allCards,
     limitVal: testState.limitVal,
-    scope: newScope
+    scope: newScope,
+    rangeFilter: testState.rangeFilter,
+    rangeSummary: testState.rangeSummary
   });
 }
 
@@ -296,12 +478,12 @@ function startTestSession(cards, format, meta = {}) {
   cleanupFlashcardGestures();
   const context = meta.context || state.studyContext || 'deck';
   const allPoolCards = meta.allPoolCards || (context === 'folder' ? state.folderAllCards : state.currentCards) || [];
-
   state.studyContext = context;
   state.studyActivityType = 'test';
   if (meta.scope) state.studyScope = meta.scope;
 
   const basicLikeCards = allPoolCards.filter(c => c.card_type === 'basic' || c.card_type === 'three_way');
+
   const questions = cards.map(card => {
     let qMode = 'written';
     if (card.card_type === 'basic') {
@@ -323,16 +505,20 @@ function startTestSession(cards, format, meta = {}) {
     return { card, qMode };
   });
 
+  const modeLabel = meta.rangeSummary ? `📝 テスト (${meta.rangeSummary})` : '📝 テスト';
+
   testState = {
     questions,
     currentIndex: 0,
     correctCount: 0,
     wrongCards: [],
-    modeLabel: '📝 テスト',
+    modeLabel,
     format,
     limitVal: meta.limitVal || 'all',
     context,
-    allPoolCards
+    allPoolCards,
+    rangeFilter: meta.rangeFilter || null,
+    rangeSummary: meta.rangeSummary || ''
   };
 
   const modeBadge = document.getElementById('study-mode-badge');
@@ -360,6 +546,7 @@ function renderThreeWayExtraFeedback(card, fontClass) {
 function renderTestQuestion() {
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
+
   if (testState.currentIndex >= total) {
     renderStudyResultScreen(
       container,
@@ -373,13 +560,17 @@ function renderTestQuestion() {
         onRetryWrong: () => {
           startTestSession(shuffleArray(testState.wrongCards), testState.format, {
             context: testState.context,
-            allPoolCards: testState.allPoolCards
+            allPoolCards: testState.allPoolCards,
+            rangeFilter: testState.rangeFilter,
+            rangeSummary: testState.rangeSummary
           });
         },
         onRetryAll: () => {
           startTestSession(shuffleArray(testState.questions.map(q => q.card)), testState.format, {
             context: testState.context,
-            allPoolCards: testState.allPoolCards
+            allPoolCards: testState.allPoolCards,
+            rangeFilter: testState.rangeFilter,
+            rangeSummary: testState.rangeSummary
           });
         },
         onBack: () => exitStudyToOrigin()
@@ -392,16 +583,24 @@ function renderTestQuestion() {
   const { card, qMode } = testState.questions[testState.currentIndex];
   const isStarred = state.starredCardIds.has(card.id);
   const fontClass = getFontClass(card.content?.font);
+
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
+
+  const tagsBadges = Array.isArray(card.tags) && card.tags.length > 0
+    ? card.tags.map(t => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`).join('')
+    : '';
+
   const threeWayBadge = card._threeWayMeta
     ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
     : '';
+
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
       <div class="flex flex-wrap items-center gap-2">
         ${metaBadge}
+        ${tagsBadges}
         ${threeWayBadge}
         ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-violet-50 text-violet-600">⇄ 表裏反転</span>' : ''}
       </div>
