@@ -256,17 +256,18 @@
   </aside>
   
 
-  <!-- カレンダー予定追加モーダル -->
+  <!-- カレンダー予定追加・編集モーダル -->
   <div id="calendar-event-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-100 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-        <h3 class="text-base font-extrabold text-slate-900">📅 新しい予定を登録</h3>
+        <h3 id="cal-ev-modal-title" class="text-base font-extrabold text-slate-900">📅 新しい予定を登録</h3>
         <button type="button" id="close-cal-event-modal-btn" class="text-slate-400 hover:text-slate-700 text-lg font-bold px-2">✕</button>
       </div>
+      <input type="hidden" id="cal-ev-edit-id" value="">
       <div class="space-y-3 text-xs">
         <div>
           <label class="block font-bold text-slate-600 mb-1">タイトル *</label>
-          <input type="text" id="cal-ev-title" placeholder="例: 2学期期末考査 / 全統記述模試 / 英単語1周目" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm">
+          <input type="text" id="cal-ev-title" placeholder="例: 2学期期末考査 / 全統記述模試 / 英単語1周目" class="w-full border border-slate-300 rounded-xl p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
@@ -319,6 +320,19 @@
             </select>
           </div>
         </div>
+
+        <!-- 📌 ホーム画面のカウントダウンに固定するスイッチ -->
+        <label class="flex items-center justify-between p-3 rounded-xl bg-indigo-50/80 border border-indigo-200/80 cursor-pointer select-none hover:bg-indigo-50 transition">
+          <div class="pr-2">
+            <span class="block text-xs font-extrabold text-indigo-950">📌 ホームのカウントダウンに固定表示</span>
+            <span class="block text-[10px] text-indigo-700/80 mt-0.5">ONにするとホーム画面上部の「あと◯日」に最優先で表示されます</span>
+          </div>
+          <div class="relative inline-flex items-center shrink-0">
+            <input type="checkbox" id="cal-ev-pin-home" class="sr-only peer">
+            <div class="w-10 h-6 bg-slate-300 rounded-full peer peer-checked:bg-indigo-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-4 shadow-2xs"></div>
+          </div>
+        </label>
+
         <div>
           <label class="block font-bold text-slate-600 mb-1">📚 対策する単語帳を紐づける（任意）</label>
           <select id="cal-ev-linked-deck" class="w-full border border-slate-300 rounded-xl p-2.5 bg-white"></select>
@@ -334,6 +348,7 @@
     </div>
   </div>
 
+  
   <!-- クイック新規作成モーダル（セット / フォルダ / クラス） -->
   <div id="quick-create-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-100">
