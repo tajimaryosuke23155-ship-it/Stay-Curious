@@ -578,8 +578,60 @@ export async function loadLearningStats() {
 
   const homeGoalBar = document.getElementById('home-daily-goal-bar');
   const homeGoalText = document.getElementById('home-daily-goal-text');
-  if (homeGoalBar) homeGoalBar.style.width = `${goalPct}%`;
+  const homeGoalSub = document.getElementById('home-daily-goal-sub');
+  const homeGoalPct = document.getElementById('home-daily-goal-pct');
+  const homeGoalRing = document.getElementById('home-daily-goal-ring');
+
+  if (homeGoalBar) {
+    homeGoalBar.style.width = `${goalPct}%`;
+    homeGoalBar.className = goalPct >= 100
+      ? 'h-full bg-emerald-500 rounded-full transition-all duration-500'
+      : 'h-full bg-indigo-600 rounded-full transition-all duration-500';
+  }
   if (homeGoalText) homeGoalText.textContent = `${todaySolved} / ${dailyGoal}問`;
+  if (homeGoalPct) homeGoalPct.textContent = `${goalPct}%`;
+  if (homeGoalSub) {
+    const remain = Math.max(0, dailyGoal - todaySolved);
+    homeGoalSub.textContent = remain === 0
+      ? '🎉 本日の目標をクリアしました！'
+      : `あと ${remain}問 で目標達成！`;
+  }
+  if (homeGoalRing) {
+    const circumference = 201.06; // 2 * Math.PI * 32
+    const offset = circumference - (goalPct / 100) * circumference;
+    homeGoalRing.style.strokeDashoffset = String(offset);
+    homeGoalRing.classList.toggle('text-emerald-500', goalPct >= 100);
+    homeGoalRing.classList.toggle('text-indigo-600', goalPct < 100);
+  }
+
+  // 直近7日間のミニ達成ドット描画
+  const weekDotsEl = document.getElementById('home-week-dots');
+  if (weekDotsEl) {
+    const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
+    const dotsHtml = [];
+    for (let offset = -6; offset <= 0; offset++) {
+      const d = new Date(today);
+      d.setDate(d.getDate() + offset);
+      const dStr = getLocalDateStr(d);
+      const done = (logsCountByDate[dStr] || 0) > 0;
+      const isToday = offset === 0;
+      dotsHtml.push(`
+        <div class="flex flex-col items-center gap-1">
+          <span class="text-[9px] font-bold ${isToday ? 'text-orange-600' : 'text-slate-400'}">${dayLabels[d.getDay()]}</span>
+          <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold transition ${
+            done
+              ? 'bg-orange-500 text-white shadow-2xs'
+              : isToday
+                ? 'bg-white border-2 border-dashed border-orange-300 text-orange-400'
+                : 'bg-slate-100 text-slate-300'
+          }">
+            ${done ? '✓' : '・'}
+          </div>
+        </div>
+      `);
+    }
+    weekDotsEl.innerHTML = dotsHtml.join('');
+  }
 
   const statsGoalBar = document.getElementById('stats-daily-goal-bar');
   const statsGoalLabel = document.getElementById('stats-daily-goal-label');
