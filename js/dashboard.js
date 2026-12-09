@@ -754,11 +754,28 @@ export async function loadLearningStats() {
 export function initDashboardEvents() {
   const drawerPanel = document.getElementById('nav-drawer-panel');
   const drawerBackdrop = document.getElementById('nav-drawer-backdrop');
+  const notifPopover = document.getElementById('notif-popover');
+  const notifBtn = document.getElementById('open-notif-popover-btn');
+  const notifChevron = document.getElementById('drawer-notif-chevron');
+
+  const syncNotifBtnState = () => {
+    const isOpen = notifPopover && !notifPopover.classList.contains('hidden');
+    if (notifBtn) {
+      notifBtn.setAttribute('aria-expanded', String(isOpen));
+      notifBtn.className = isOpen
+        ? 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left bg-indigo-50 text-indigo-700 font-extrabold transition'
+        : 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition';
+    }
+    if (notifChevron) notifChevron.textContent = isOpen ? '◀' : '▶';
+  };
+
   const openDrawer = () => {
     drawerBackdrop?.classList.remove('hidden');
     drawerPanel?.classList.remove('-translate-x-full');
   };
   const closeDrawer = () => {
+    notifPopover?.classList.add('hidden');
+    syncNotifBtnState();
     drawerPanel?.classList.add('-translate-x-full');
     drawerBackdrop?.classList.add('hidden');
   };
@@ -767,19 +784,19 @@ export function initDashboardEvents() {
   document.getElementById('close-nav-drawer-btn')?.addEventListener('click', closeDrawer);
   drawerBackdrop?.addEventListener('click', closeDrawer);
 
-  // ハンバーガーメニュー内の通知アコーディオン開閉＆未読ドット同期
-  const notifBtn = document.getElementById('open-notif-popover-btn');
-  const notifChevron = document.getElementById('drawer-notif-chevron');
+  // 通知パネル内の「✕」ボタン
+  document.getElementById('close-notif-side-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    notifPopover?.classList.add('hidden');
+    syncNotifBtnState();
+  });
+
+  // ハンバーガーメニュー内の通知ボタン押下時の状態同期
   const notifBadge = document.getElementById('notif-unread-badge');
   const menuDot = document.getElementById('header-menu-notif-dot');
 
   notifBtn?.addEventListener('click', () => {
-    setTimeout(() => {
-      const popover = document.getElementById('notif-popover');
-      const isOpen = popover && !popover.classList.contains('hidden');
-      notifBtn.setAttribute('aria-expanded', String(isOpen));
-      if (notifChevron) notifChevron.textContent = isOpen ? '▲' : '▼';
-    }, 0);
+    setTimeout(syncNotifBtnState, 0);
   });
 
   if (notifBadge && menuDot) {
