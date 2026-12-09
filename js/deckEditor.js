@@ -15,6 +15,7 @@ import {
 } from './imageUpload.js';
 import { invalidateGlobalSearchCache } from './globalSearch.js';
 import { trackRecentAccess } from './recentTracker.js';
+import { parseTagsInput, collectUniqueTags } from './studyOptions.js';
 
 let draftCards = [];
 let deletedCardIds = [];
@@ -43,7 +44,7 @@ function buildDefaultContent(cardType) {
 }
 
 /**
- * 編集画面上の現在の入力値を draftCards 配列に同期（ドラッグ移動や追加/削除の前に入力が消えないようにする）
+ * 編集画面上の現在の入力値を draftCards 配列に同期
  */
 function syncDraftFromDom() {
   const listEl = document.getElementById('deck-editor-cards-list');
@@ -52,14 +53,15 @@ function syncDraftFromDom() {
   draftCards.forEach((card, idx) => {
     const itemEl = listEl.querySelector(`[data-editor-idx="${idx}"]`);
     if (!itemEl) return;
-
     const uid = card._uid;
     const font = document.getElementById(`ed-font-${uid}`)?.value || card.content?.font || 'sans';
     const pageStr = document.getElementById(`ed-page-${uid}`)?.value ?? '';
     const qNumStr = document.getElementById(`ed-qnum-${uid}`)?.value ?? '';
+    const tagsStr = document.getElementById(`ed-tags-${uid}`)?.value ?? '';
 
     card.page_number = pageStr !== '' ? parseInt(pageStr, 10) : null;
     card.question_number = qNumStr.trim() || null;
+    card.tags = parseTagsInput(tagsStr);
 
     if (card.card_type === 'basic') {
       const frontObj = getRichEditorValue(`ed-front-${uid}`);
@@ -244,13 +246,39 @@ function renderEditorCardsList() {
     return;
   }
 
+  const existingDeckTags = collectUniqueTags(draftCards);
+
   listEl.innerHTML = draftCards.map((card, idx) => {
     const uid = card._uid;
     const currentFont = card.content?.font || 'sans';
+    const cardTags = Array.isArray(card.tags) ? card.tags : [];
+
+    // すでにこの単語帳で使われているタグのクイック追加チップ
+    const tagSuggestionsHtml = existingDeckTags.length > 0
+      ? `
+        <div class="flex flex-wrap items-center gap-1 mt-1">
+          <span class="text-[10px] text-slate-400">既存タグ:</span>
+          ${existingDeckTags.map(t => {
+            const hasTag = cardTags.includes(t);
+            return `
+              <button type="button" data-action="toggle-card-tag" data-idx="${idx}" data-tag="${escapeHtml(t)}"
+                class="text-[10px] font-bold px-2 py-0.5 rounded-full border transition ${
+                  hasTag
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-400'
+                }">
+                ${hasTag ? '✓' : '+'}${escapeHtml(t)}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `
+      : '';
+
     return `
       <div data-editor-idx="${idx}" data-editor-uid="${uid}"
         class="deck-editor-card-row bg-white rounded-2xl border-2 border-slate-200/90 shadow-2xs transition-all">
-        <!-- カード上部バー（ドラッグハンドル・番号・形式・上下移動・削除） -->
+        <!-- カード上部バー -->
         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="drag-handle cursor-grab active:cursor-grabbing select-none px-1.5 py-1 rounded-lg hover:bg-slate-200/80 text-slate-400 hover:text-slate-700 font-bold text-sm"
@@ -285,16 +313,24 @@ function renderEditorCardsList() {
         <!-- カード編集フォーム本体 -->
         <div class="p-4 space-y-3">
           ${renderCardEditorFields(card)}
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
+
+          <!-- ページ番号・問題番号・区切りタグ -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
             <div>
-              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">ページ番号 (任意)</label>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">📖 ページ番号 (任意)</label>
               <input type="number" id="ed-page-${uid}" value="${card.page_number !== null && card.page_number !== undefined ? card.page_number : ''}"
                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" placeholder="例: 42">
             </div>
             <div>
-              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">問題番号 (任意)</label>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">🔢 問題番号 (任意)</label>
               <input type="text" id="ed-qnum-${uid}" value="${card.question_number ? escapeHtml(card.question_number) : ''}"
                 class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" placeholder="例: 問3-(2)">
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">🏷️ 区切り・タグ（カンマやスペース区切りで複数可）</label>
+              <input type="text" id="ed-tags-${uid}" value="${escapeHtml(cardTags.join(', '))}"
+                class="w-full border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" placeholder="例: 第1章, 重要, 中間テスト">
+              ${tagSuggestionsHtml}
             </div>
           </div>
         </div>
@@ -313,12 +349,12 @@ function bindDragAndDropEvents(listEl) {
     const idx = Number(row.dataset.editorIdx);
     const handle = row.querySelector('.drag-handle');
 
-    // ハンドルを掴んだときだけ draggable を有効化（入力欄内のテキスト選択を邪魔しないため）
     if (handle) {
       handle.addEventListener('pointerdown', () => {
         row.setAttribute('draggable', 'true');
       });
     }
+
     row.addEventListener('dragstart', (e) => {
       draggingIndex = idx;
       row.classList.add('opacity-50', 'border-indigo-500');
@@ -327,6 +363,7 @@ function bindDragAndDropEvents(listEl) {
         e.dataTransfer.setData('text/plain', String(idx));
       }
     });
+
     row.addEventListener('dragend', () => {
       row.removeAttribute('draggable');
       row.classList.remove('opacity-50', 'border-indigo-500');
@@ -335,14 +372,17 @@ function bindDragAndDropEvents(listEl) {
       });
       draggingIndex = null;
     });
+
     row.addEventListener('dragover', (e) => {
       e.preventDefault();
       if (draggingIndex === null || draggingIndex === idx) return;
       row.classList.add('ring-2', 'ring-indigo-500');
     });
+
     row.addEventListener('dragleave', () => {
       row.classList.remove('ring-2', 'ring-indigo-500');
     });
+
     row.addEventListener('drop', (e) => {
       e.preventDefault();
       row.classList.remove('ring-2', 'ring-indigo-500');
@@ -427,7 +467,8 @@ async function saveAllEdits() {
       card_type: card.card_type,
       content: card.content,
       page_number: card.page_number ?? null,
-      question_number: card.question_number ?? null
+      question_number: card.question_number ?? null,
+      tags: Array.isArray(card.tags) ? card.tags : []
     }));
 
     // iPad(WebKit)のPATCH通信エラー回避＆高速化のため、RPC(POST)で一括保存
@@ -461,14 +502,13 @@ async function saveAllEdits() {
  */
 export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved = null, onCancel = null } = {}) {
   if (!deck || !state.isDeckOwner) return;
-
   onSavedCallback = onSaved;
   onCancelCallback = onCancel;
   deletedCardIds = [];
-
   draftCards = (cards || []).map((c) => ({
     ...c,
     content: JSON.parse(JSON.stringify(c.content || {})),
+    tags: Array.isArray(c.tags) ? [...c.tags] : [],
     _uid: String(c.id)
   }));
 
@@ -551,7 +591,6 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
 
   renderEditorCardsList();
 
-  // カードリスト内の操作イベント（委譲）
   const listEl = document.getElementById('deck-editor-cards-list');
   listEl?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
@@ -574,9 +613,19 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
         card_type: prevType,
         content: buildDefaultContent(prevType),
         page_number: draftCards[idx]?.page_number ?? null,
-        question_number: null
+        question_number: null,
+        tags: [...(draftCards[idx]?.tags || [])]
       });
       renderEditorCardsList();
+    } else if (action === 'toggle-card-tag') {
+      const tag = btn.dataset.tag;
+      if (tag && draftCards[idx]) {
+        const cur = new Set(draftCards[idx].tags || []);
+        if (cur.has(tag)) cur.delete(tag);
+        else cur.add(tag);
+        draftCards[idx].tags = [...cur];
+        renderEditorCardsList();
+      }
     } else if (action === 'delete') {
       const target = draftCards[idx];
       if (target?.id) deletedCardIds.push(target.id);
@@ -596,31 +645,30 @@ export function openDeckEditMode(deck, cards, { skipPushState = false, onSaved =
     renderEditorCardsList();
   });
 
-  // 末尾にカード追加ボタン
   editContainer.querySelectorAll('.deck-editor-add-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       syncDraftFromDom();
       const type = btn.dataset.addCardType || 'basic';
+      const lastCard = draftCards[draftCards.length - 1];
       draftCards.push({
         id: null,
         _uid: createTempId(),
         card_type: type,
         content: buildDefaultContent(type),
         page_number: null,
-        question_number: null
+        question_number: null,
+        tags: lastCard?.tags ? [...lastCard.tags] : []
       });
       renderEditorCardsList();
-      const lastCard = document.getElementById('deck-editor-cards-list')?.lastElementChild;
-      lastCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const lastEl = document.getElementById('deck-editor-cards-list')?.lastElementChild;
+      lastEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   });
 
-  // 保存ボタン
   editContainer.querySelectorAll('.deck-editor-save-btn').forEach((btn) => {
     btn.addEventListener('click', saveAllEdits);
   });
 
-  // キャンセルボタン
   document.getElementById('deck-editor-cancel-btn')?.addEventListener('click', () => {
     if (!confirm('編集中の内容を破棄して閲覧モードに戻りますか？')) return;
     exitDeckEditMode(false);
@@ -638,7 +686,6 @@ export function exitDeckEditMode(skipPushState = false) {
     editContainer.innerHTML = '';
   }
   document.getElementById('deck-view-mode-container')?.classList.remove('hidden');
-
   if (!skipPushState && state.currentDeck) {
     updateUrlParams({ deck: state.currentDeck.id });
   }
