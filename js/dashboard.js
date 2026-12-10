@@ -44,7 +44,7 @@ function renderDeckCardHtml(deck, options = {}) {
   const { isSaved = false, isPublic = false, badgeLabel = null } = options;
   const vb = visBadgeMap[deck.visibility || 'private'];
   const badgeHtml = badgeLabel
-    ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">${badgeLabel}</span>`
+    ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 shrink-0">${badgeLabel}</span>`
     : isSaved
       ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">⭐ 保存済み</span>`
       : isPublic
@@ -121,7 +121,7 @@ export function renderLibrarySetsGrid() {
       : 'まだ保存したセットはありません。「全体公開」から気に入ったセットを保存できます！';
     renderOpts = { isSaved: true };
   } else {
-    sourceList = cachedPublicDecks;
+    sourceList = cachedPublicDecks.filter(d => d.user_id !== state.currentUser?.id || d.is_featured);
     emptyText = keyword
       ? '検索条件に一致する全体公開セットがありません。'
       : '現在公開されている他のユーザーのセットはありません。';
@@ -136,13 +136,38 @@ export function renderLibrarySetsGrid() {
       )
     : sourceList;
 
+  // 🌟 全体公開タブのときは、運営ピックアップ枠を先頭に特別表示
+  let featuredBannerHtml = '';
+  if (currentSetFilter === 'public') {
+    const featuredItems = filtered
+      .filter(d => d.is_featured)
+      .sort((a, b) => (b.featured_order || 0) - (a.featured_order || 0));
+
+    if (featuredItems.length > 0) {
+      featuredBannerHtml = `
+        <div class="col-span-full bg-gradient-to-br from-amber-50 via-orange-50/70 to-yellow-50 border-2 border-amber-300/90 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-500 text-white text-xs font-extrabold">🌟 運営ピックアップ</span>
+              <span class="text-xs font-bold text-amber-900">おすすめ学習セット</span>
+            </div>
+            <span class="text-[11px] font-bold text-amber-700">${featuredItems.length}セット</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            ${featuredItems.map(d => renderDeckCardHtml(d, { isPublic: true, badgeLabel: '🌟 ピックアップ' })).join('')}
+          </div>
+        </div>
+      `;
+    }
+  }
+
   const sorted = sortDecksList(filtered, currentSetSort);
-  if (sorted.length === 0) {
+  if (sorted.length === 0 && !featuredBannerHtml) {
     gridEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${emptyText}</p>`;
     return;
   }
 
-  gridEl.innerHTML = sorted.map(d => renderDeckCardHtml(d, renderOpts)).join('');
+  gridEl.innerHTML = featuredBannerHtml + sorted.map(d => renderDeckCardHtml(d, renderOpts)).join('');
 }
 
 /**
@@ -220,7 +245,6 @@ export async function loadSavedDecks() {
     .from('saved_decks')
     .select('deck_id, decks(*)')
     .eq('user_id', state.currentUser.id);
-
   if (error) return;
   cachedSavedDecks = (rows || []).map(r => r.decks).filter(Boolean);
   await fetchDisplayNames(cachedSavedDecks.map(d => d.user_id));
@@ -235,10 +259,8 @@ export async function loadPublicDecks() {
     .from('decks')
     .select('*')
     .eq('visibility', 'public')
-    .neq('user_id', state.currentUser.id)
     .order('created_at', { ascending: false })
-    .limit(60);
-
+    .limit(80);
   if (error) return;
   cachedPublicDecks = decks || [];
   await fetchDisplayNames(cachedPublicDecks.map(d => d.user_id));
@@ -329,7 +351,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
 
   const recentDeckIds = [];
   const seenDeckIds = new Set();
-
   getRecentDeckIdsFromStorage().forEach(id => {
     if (!seenDeckIds.has(id)) {
       seenDeckIds.add(id);
@@ -352,7 +373,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
 
   const deckMap = new Map();
   [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks].forEach(d => deckMap.set(d.id, d));
-
   const missingIds = recentDeckIds.slice(0, 8).filter(id => !deckMap.has(id));
   if (missingIds.length > 0) {
     const { data: fetchedDecks } = await supabaseClient.from('decks').select('*').in('id', missingIds);
@@ -432,7 +452,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       .from('class_members')
       .select('class_id, classes(id, name, description, created_at)')
       .eq('user_id', state.currentUser.id);
-
     const classes = (memberships || []).map(m => m.classes).filter(Boolean);
     if (classErr || classes.length === 0) {
       homeClassesEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。「＋」またはライブラリから作成・参加できます。</p>';
@@ -535,7 +554,6 @@ export async function loadLearningStats() {
       }
       deckStatsMap[dId].attempts++;
       if (log.is_correct) deckStatsMap[dId].correct++;
-
       if (log.reviewed_at) {
         const ts = new Date(log.reviewed_at).getTime();
         if (!latestLogTimeByDeck[dId] || ts > latestLogTimeByDeck[dId]) {
@@ -543,14 +561,12 @@ export async function loadLearningStats() {
         }
       }
     }
-
     if (log.reviewed_at) {
       const dt = new Date(log.reviewed_at);
       const dateStr = getLocalDateStr(dt);
       activeDatesSet.add(dateStr);
       logsCountByDate[dateStr] = (logsCountByDate[dateStr] || 0) + 1;
       weekdayCounts[dt.getDay()]++;
-
       const h = dt.getHours();
       if (h >= 5 && h < 12) timeBandCounts.morning++;
       else if (h >= 12 && h < 17) timeBandCounts.afternoon++;
@@ -560,7 +576,6 @@ export async function loadLearningStats() {
   });
 
   cachedDeckLogTimes = latestLogTimeByDeck;
-
   const statStudiedEl = document.getElementById('stat-studied-decks');
   if (statStudiedEl) statStudiedEl.textContent = studiedDeckIds.size;
 
@@ -705,7 +720,6 @@ export async function loadLearningStats() {
         </div>
       `;
     }).join('');
-
     const total14El = document.getElementById('stats-14days-total');
     const avg14El = document.getElementById('stats-14days-avg');
     if (total14El) total14El.textContent = `14日間合計: ${sum14.toLocaleString()}問`;
@@ -717,14 +731,12 @@ export async function loadLearningStats() {
   if (monthlyCalEl) {
     const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
     const monthsHtml = [];
-
     for (let mOffset = -1; mOffset <= 0; mOffset++) {
       const targetDate = new Date(today.getFullYear(), today.getMonth() + mOffset, 1);
       const year = targetDate.getFullYear();
       const month = targetDate.getMonth();
       const firstWeekday = targetDate.getDay();
       const daysInMonth = new Date(year, month + 1, 0).getDate();
-
       let monthTotalLogs = 0;
       const cells = [];
 
@@ -917,21 +929,17 @@ export function initDashboardEvents() {
   document.getElementById('close-nav-drawer-btn')?.addEventListener('click', closeDrawer);
   drawerBackdrop?.addEventListener('click', closeDrawer);
 
-  // 通知パネル内の「✕」ボタン
   document.getElementById('close-notif-side-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     notifPopover?.classList.add('hidden');
     syncNotifBtnState();
   });
 
-  // ハンバーガーメニュー内の通知ボタン押下時の状態同期
   const notifBadge = document.getElementById('notif-unread-badge');
   const menuDot = document.getElementById('header-menu-notif-dot');
-
   notifBtn?.addEventListener('click', () => {
     setTimeout(syncNotifBtnState, 0);
   });
-
   if (notifBadge && menuDot) {
     const syncMenuDot = () => {
       const hasUnread = !notifBadge.classList.contains('hidden') && Number(notifBadge.textContent || 0) > 0;
@@ -942,7 +950,6 @@ export function initDashboardEvents() {
     syncMenuDot();
   }
 
-  // ドロワー各メニュー遷移
   document.querySelectorAll('.nav-drawer-item').forEach(btn => {
     btn.addEventListener('click', async () => {
       const target = btn.dataset.navTarget;
@@ -958,7 +965,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // サブビュー直接遷移（カウントダウンカード→カレンダー、学習レポートなど）
   document.querySelectorAll('[data-go-subview]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const target = btn.dataset.goSubview;
@@ -970,7 +976,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // ホーム「最近のコンテンツ → ライブラリ(セット)」「最近のクラス → ライブラリ(クラス)」
   document.querySelectorAll('[data-go-library-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const libTab = btn.dataset.goLibraryTab || 'sets';
@@ -979,7 +984,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // ライブラリ内のメインタブ切替（セット / フォルダ / クラス）
   document.querySelectorAll('.lib-main-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.libTab;
@@ -988,20 +992,17 @@ export function initDashboardEvents() {
     });
   });
 
-  // ライブラリ「セット」内のフィルター切替（自分が作成 / 自分が保存 / 全体公開）
   document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       setLibrarySetFilter(btn.dataset.setFilter);
     });
   });
 
-  // ライブラリ「セット」内の並び替え
   document.getElementById('lib-sets-sort')?.addEventListener('change', (e) => {
     currentSetSort = e.target.value;
     renderLibrarySetsGrid();
   });
 
-  // ライブラリ「フォルダ」「クラス」の並び替え
   document.getElementById('lib-folders-sort')?.addEventListener('change', () => {
     renderLibraryFoldersList();
   });
@@ -1009,14 +1010,12 @@ export function initDashboardEvents() {
     renderLibraryClassesList();
   });
 
-  // ライブラリ上部検索バー
   document.getElementById('library-search-input')?.addEventListener('input', () => {
     if (currentLibraryTab === 'sets') renderLibrarySetsGrid();
     else if (currentLibraryTab === 'folders') renderLibraryFoldersList();
     else if (currentLibraryTab === 'classes') renderLibraryClassesList();
   });
 
-  // バッジコレクションのカテゴリタブ＆獲得済みフィルター
   document.querySelectorAll('.badge-group-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       currentBadgeFilterGroup = btn.dataset.badgeGroup || 'all';
@@ -1029,7 +1028,6 @@ export function initDashboardEvents() {
       rerenderBadgesCollection();
     });
   });
-
   document.getElementById('badges-only-unlocked-toggle')?.addEventListener('change', (e) => {
     currentBadgeOnlyUnlocked = Boolean(e.target.checked);
     rerenderBadgesCollection();
@@ -1091,7 +1089,6 @@ export function initDashboardEvents() {
       alert(`作成エラー: ${error ? error.message : 'データの取得に失敗しました'}`);
       return;
     }
-
     titleInput.value = '';
     textbookInput.value = '';
     closeQuickModal();
@@ -1118,7 +1115,6 @@ export function initDashboardEvents() {
       alert(`フォルダ作成エラー: ${error ? error.message : '作成に失敗しました'}`);
       return;
     }
-
     titleEl.value = '';
     descEl.value = '';
     closeQuickModal();
@@ -1145,9 +1141,7 @@ export function initDashboardEvents() {
       alert(`クラス作成エラー: ${error ? error.message : '作成に失敗しました'}`);
       return;
     }
-
     await supabaseClient.from('class_members').insert([{ class_id: created.id, user_id: state.currentUser.id, role: 'owner' }]);
-
     nameEl.value = '';
     descEl.value = '';
     closeQuickModal();
