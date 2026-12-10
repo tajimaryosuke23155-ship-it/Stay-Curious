@@ -15,8 +15,8 @@ import { getPinnedHomeEventId } from './calendar.js';
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
 let cachedPublicDecks = [];
+let cachedFeaturedDecks = [];
 let cachedDeckLogTimes = {};
-let cachedFeaturedItems = [];
 
 // ライブラリ内の現在状態
 let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
@@ -113,18 +113,6 @@ export function renderLibrarySetsGrid() {
   let emptyText = '';
   let renderOpts = {};
 
-  // 運営ピックアップの対象デッキマップ
-  const featuredDeckMap = new Map();
-  cachedFeaturedItems.forEach((f, idx) => {
-    if (f.target_type === 'deck' && f.item?.id) {
-      featuredDeckMap.set(f.item.id, {
-        order: idx,
-        label: f.badge_label || '🌟 運営ピックアップ',
-        item: f.item
-      });
-    }
-  });
-
   if (currentSetFilter === 'mine') {
     sourceList = cachedMyDecks;
     emptyText = keyword
@@ -139,10 +127,10 @@ export function renderLibrarySetsGrid() {
     renderOpts = { isSaved: true };
   } else {
     sourceList = [...cachedPublicDecks];
-    // 自分の公開セットやピックアップ対象が未含有なら補完
-    featuredDeckMap.forEach((info, deckId) => {
-      if (!sourceList.some(d => d.id === deckId) && info.item?.visibility === 'public') {
-        sourceList.unshift(info.item);
+    // ピックアップ中の単語帳（自分の公開セット含む）が未含有なら先頭に追加
+    cachedFeaturedDecks.forEach(fd => {
+      if (!sourceList.some(d => d.id === fd.id)) {
+        sourceList.unshift(fd);
       }
     });
     emptyText = keyword
@@ -159,16 +147,16 @@ export function renderLibrarySetsGrid() {
       )
     : sourceList;
 
-  let sorted = sortDecksList(filtered, currentSetSort);
+  const sorted = sortDecksList(filtered, currentSetSort);
 
-  // 全体公開タブでは「運営ピックアップ」を最上部に固定表示
-  if (currentSetFilter === 'public' && featuredDeckMap.size > 0) {
+  // 全体公開タブでは「is_featured = true」を featured_order 降順で最上部に固定
+  if (currentSetFilter === 'public') {
     sorted.sort((a, b) => {
-      const fa = featuredDeckMap.get(a.id);
-      const fb = featuredDeckMap.get(b.id);
+      const fa = Boolean(a.is_featured);
+      const fb = Boolean(b.is_featured);
       if (fa && !fb) return -1;
       if (!fa && fb) return 1;
-      if (fa && fb) return fa.order - fb.order;
+      if (fa && fb) return (b.featured_order || 0) - (a.featured_order || 0);
       return 0;
     });
   }
@@ -179,12 +167,11 @@ export function renderLibrarySetsGrid() {
   }
 
   gridEl.innerHTML = sorted.map(d => {
-    const fInfo = currentSetFilter === 'public' ? featuredDeckMap.get(d.id) : null;
-    if (fInfo) {
+    if (currentSetFilter === 'public' && d.is_featured) {
       return renderDeckCardHtml(d, {
         ...renderOpts,
         isFeatured: true,
-        badgeLabel: fInfo.label
+        badgeLabel: '🌟 運営ピックアップ'
       });
     }
     return renderDeckCardHtml(d, renderOpts);
@@ -279,99 +266,40 @@ export async function loadSavedDecks() {
 
 export async function loadPublicDecks() {
   if (!state.currentUser) return;
-  const { data: decks, error } = await supabaseClient
-    .from('decks')
-    .select('*')
-    .eq('visibility', 'public')
-    .neq('user_id', state.currentUser.id)
-    .order('created_at', { ascending: false })
-    .limit(60);
+
+  const [{ data: decks, error }, { data: featuredRows }] = await Promise.all([
+    supabaseClient
+      .from('decks')
+      .select('*')
+      .eq('visibility', 'public')
+      .neq('user_id', state.currentUser.id)
+      .order('created_at', { ascending: false })
+      .limit(60),
+    supabaseClient
+      .from('decks')
+      .select('*')
+      .eq('visibility', 'public')
+      .eq('is_featured', true)
+      .order('featured_order', { ascending: false })
+      .order('created_at', { ascending: false })
+  ]);
 
   if (!error) {
     cachedPublicDecks = decks || [];
-    await fetchDisplayNames(cachedPublicDecks.map(d => d.user_id));
   }
+  cachedFeaturedDecks = featuredRows || [];
 
-  // 🌟 運営ピックアップ（featured_contents）の読み込み
-  await loadFeaturedContents();
+  const creatorIds = [
+    ...cachedPublicDecks.map(d => d.user_id),
+    ...cachedFeaturedDecks.map(d => d.user_id)
+  ];
+  await fetchDisplayNames(creatorIds);
+
+  renderHomeFeaturedSection();
 
   if (currentLibraryTab === 'sets' && currentSetFilter === 'public') {
     renderLibrarySetsGrid();
   }
-}
-
-async function loadFeaturedContents() {
-  try {
-    const { data: rows, error } = await supabaseClient
-      .from('featured_contents')
-      .select('*')
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: false });
-
-    if (error || !rows || rows.length === 0) {
-      cachedFeaturedItems = [];
-      renderHomeFeaturedSection();
-      return;
-    }
-
-    const deckMap = new Map();
-    [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks].forEach(d => {
-      if (d?.id) deckMap.set(d.id, d);
-    });
-
-    const missingDeckIds = rows
-      .filter(r => r.target_type === 'deck' && !deckMap.has(r.target_id))
-      .map(r => r.target_id);
-
-    if (missingDeckIds.length > 0) {
-      const { data: extraDecks } = await supabaseClient
-        .from('decks')
-        .select('*')
-        .in('id', missingDeckIds);
-      (extraDecks || []).forEach(d => deckMap.set(d.id, d));
-    }
-
-    const folderIds = rows
-      .filter(r => r.target_type === 'folder')
-      .map(r => r.target_id);
-
-    const folderMap = new Map();
-    if (folderIds.length > 0) {
-      const { data: folders } = await supabaseClient
-        .from('folders')
-        .select('id, user_id, title, description, created_at, folder_decks(deck_id)')
-        .in('id', folderIds);
-      (folders || []).forEach(f => folderMap.set(f.id, f));
-    }
-
-    const creatorIds = [];
-    rows.forEach(r => {
-      const target = r.target_type === 'deck' ? deckMap.get(r.target_id) : folderMap.get(r.target_id);
-      if (target?.user_id) creatorIds.push(target.user_id);
-    });
-    if (creatorIds.length > 0) {
-      await fetchDisplayNames(creatorIds);
-    }
-
-    cachedFeaturedItems = rows
-      .map(r => {
-        if (r.target_type === 'deck') {
-          const item = deckMap.get(r.target_id);
-          return item ? { ...r, item } : null;
-        }
-        if (r.target_type === 'folder') {
-          const item = folderMap.get(r.target_id);
-          return item ? { ...r, item } : null;
-        }
-        return null;
-      })
-      .filter(Boolean);
-  } catch {
-    cachedFeaturedItems = [];
-  }
-
-  renderHomeFeaturedSection();
 }
 
 function renderHomeFeaturedSection() {
@@ -379,34 +307,26 @@ function renderHomeFeaturedSection() {
   const listEl = document.getElementById('home-featured-decks-list');
   if (!section || !listEl) return;
 
-  if (!cachedFeaturedItems || cachedFeaturedItems.length === 0) {
+  if (!cachedFeaturedDecks || cachedFeaturedDecks.length === 0) {
     section.classList.add('hidden');
     listEl.innerHTML = '';
     return;
   }
 
   section.classList.remove('hidden');
-  listEl.innerHTML = cachedFeaturedItems.map(entry => {
-    const isDeck = entry.target_type === 'deck';
-    const item = entry.item;
-    const badgeText = escapeHtml(entry.badge_label || '🌟 運営ピックアップ');
-    const title = escapeHtml(item.title || '無題');
-    const creatorName = escapeHtml(state.profileCache[item.user_id] || '公式・運営');
-    const subText = isDeck
-      ? (item.textbook_name ? escapeHtml(item.textbook_name) : 'おすすめ単語帳')
-      : (item.description ? escapeHtml(item.description) : `${(item.folder_decks || []).length}セット収録`);
-    const onclickAttr = isDeck
-      ? `onclick="window.openDeck('${item.id}')"`
-      : `onclick="window.openFolderPage('${item.id}')"`;
+  listEl.innerHTML = cachedFeaturedDecks.map(deck => {
+    const title = escapeHtml(deck.title || '無題');
+    const creatorName = escapeHtml(state.profileCache[deck.user_id] || '公式・運営');
+    const subText = deck.textbook_name ? escapeHtml(deck.textbook_name) : 'おすすめ単語帳';
 
     return `
-      <div ${onclickAttr} class="bg-white hover:bg-amber-50/40 rounded-2xl border-2 border-amber-300/80 hover:border-amber-400 p-4 shadow-2xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-3 group">
+      <div onclick="window.openDeck('${deck.id}')" class="bg-white hover:bg-amber-50/40 rounded-2xl border-2 border-amber-300/80 hover:border-amber-400 p-4 shadow-2xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-3 group">
         <div class="space-y-1.5">
           <div class="flex items-center justify-between gap-1.5">
             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-2xs truncate">
-              ${badgeText}
+              🌟 運営ピックアップ
             </span>
-            <span class="text-[11px] font-extrabold text-slate-400 shrink-0">${isDeck ? '🃏 セット' : '📁 フォルダ'}</span>
+            <span class="text-[11px] font-extrabold text-slate-400 shrink-0">🃏 セット</span>
           </div>
           <h3 class="text-sm font-extrabold text-slate-900 group-hover:text-indigo-700 line-clamp-2 leading-snug">
             ${title}
@@ -415,7 +335,7 @@ function renderHomeFeaturedSection() {
         </div>
         <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
           <span class="truncate">👤 ${creatorName}</span>
-          <span class="font-extrabold text-indigo-600 shrink-0">開く →</span>
+          <span class="font-extrabold text-indigo-600 shrink-0">学習する →</span>
         </div>
       </div>
     `;
@@ -529,7 +449,7 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
   });
 
   const deckMap = new Map();
-  [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks].forEach(d => deckMap.set(d.id, d));
+  [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks, ...cachedFeaturedDecks].forEach(d => deckMap.set(d.id, d));
   const missingIds = recentDeckIds.slice(0, 8).filter(id => !deckMap.has(id));
   if (missingIds.length > 0) {
     const { data: fetchedDecks } = await supabaseClient.from('decks').select('*').in('id', missingIds);
