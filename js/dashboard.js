@@ -1,4 +1,4 @@
-import { supabase, state, setState } from './config.js';
+import { supabase, state } from './config.js';
 
 // JSTの今日の日付 (YYYY-MM-DD) を返すヘルパー
 function getTodayJST() {
@@ -206,7 +206,7 @@ export async function loadDashboardData() {
       folders || []
     );
 
-    setState({
+    Object.assign(state, {
       myDecks: myDecks || [],
       savedDecks,
       publicDecks: publicDecks || [],
