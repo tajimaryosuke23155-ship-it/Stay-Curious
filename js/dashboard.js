@@ -7,15 +7,12 @@ function getTodayJST() {
   return jst.toISOString().slice(0, 10);
 }
 
-// HTMLエスケープ用ヘルパー
+// コピペ時のエスケープ破損を防ぐ安全なHTMLエスケープ関数
 function escapeHtml(str) {
   if (str == null) return '';
-  return String(str)
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, ''');
+  const div = document.createElement('div');
+  div.textContent = String(str);
+  return div.innerHTML;
 }
 
 function showScreen(screenId) {
