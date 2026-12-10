@@ -1,5 +1,25 @@
 import { supabase, state, setState, getTodayJST } from './config.js';
-import { escapeHtml, stripHtml, showScreen, copyToClipboard } from './utils.js';
+
+// utils.js が存在しない環境向けのフォールバック関数
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showScreen(screenId) {
+  if (typeof window.showScreen === 'function') {
+    window.showScreen(screenId);
+    return;
+  }
+  document.querySelectorAll('[data-screen]').forEach((el) => {
+    el.classList.toggle('hidden', el.dataset.screen !== screenId);
+  });
+}
 
 let currentDashboardSubview = 'home'; // 'home' | 'library' | 'stats' | 'calendar' | 'feedback'
 let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
@@ -174,7 +194,13 @@ export async function loadDashboardData() {
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: false });
 
-    cachedFeaturedItems = await hydrateFeaturedItems(featuredRows || [], myDecks || [], savedDecks, publicDecks || [], folders || []);
+    cachedFeaturedItems = await hydrateFeaturedItems(
+      featuredRows || [],
+      myDecks || [],
+      savedDecks,
+      publicDecks || [],
+      folders || []
+    );
 
     setState({
       myDecks: myDecks || [],
@@ -614,7 +640,6 @@ export function renderLibrarySets() {
         order: idx,
         label: f.badge_label || '🌟 運営ピックアップ',
       });
-      // publicタブでまだリストに含まれていなければ先頭に追加
       if (currentSetFilter === 'public' && !list.some((d) => d.id === f.item.id)) {
         list.unshift(f.item);
       }
