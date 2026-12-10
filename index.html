@@ -1190,7 +1190,7 @@
                 <span id="like-deck-icon">🤍</span>
                 <span id="like-deck-count">0</span>
               </button>
-              <button id="duplicate-deck-btn" type="button" class="border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-xl font-bold text-xs shadow-2xs transition">
+              <button id="duplicate-deck-btn" type="button" onclick="window.handleDuplicateDeck?.()" class="border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-xl font-bold text-xs shadow-2xs transition">
                 📋 複製
               </button>
               <button id="toggle-save-deck-btn" type="button" class="hidden border-2 border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3.5 py-2 rounded-xl font-bold text-xs shadow-2xs transition">
@@ -1607,8 +1607,8 @@
       </div>
     </div>
   </div>
-  <script type="module" src="js/feedback.js?v=20261211"></script>
-<script type="module" src="js/main.js?v=20261211"></script>
+  <script type="module" src="js/feedback.js?v=20261212"></script>
+<script type="module" src="js/main.js?v=20261212"></script>
   <script>
     window.addEventListener('error', (e) => {
       if (confirm('エラーが発生しました: ' + e.message + '\n\nこのエラーを開発者に報告しますか？')) {
