@@ -1,14 +1,21 @@
-import { supabase, state, setState, getTodayJST } from './config.js';
+import { supabase, state, setState } from './config.js';
 
-// utils.js が存在しない環境向けのフォールバック関数
+// JSTの今日の日付 (YYYY-MM-DD) を返すヘルパー
+function getTodayJST() {
+  const now = new Date();
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  return jst.toISOString().slice(0, 10);
+}
+
+// HTMLエスケープ用ヘルパー
 function escapeHtml(str) {
   if (str == null) return '';
   return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, ''');
 }
 
 function showScreen(screenId) {
