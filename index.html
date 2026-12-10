@@ -1186,7 +1186,7 @@
               </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <button id="toggle-like-deck-btn" type="button" class="border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 px-3 py-2 rounded-xl font-bold text-xs shadow-2xs transition flex items-center gap-1">
+              <button id="toggle-like-deck-btn" type="button" onclick="window.handleToggleLikeDeck?.()" class="border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 px-3 py-2 rounded-xl font-bold text-xs shadow-2xs transition flex items-center gap-1">
                 <span id="like-deck-icon">🤍</span>
                 <span id="like-deck-count">0</span>
               </button>
@@ -1607,8 +1607,8 @@
       </div>
     </div>
   </div>
-  <script type="module" src="js/feedback.js?v=20260405"></script>
-  <script type="module" src="js/main.js?v=20260405"></script>
+  <script type="module" src="js/feedback.js?v=20261211"></script>
+<script type="module" src="js/main.js?v=20261211"></script>
   <script>
     window.addEventListener('error', (e) => {
       if (confirm('エラーが発生しました: ' + e.message + '\n\nこのエラーを開発者に報告しますか？')) {
