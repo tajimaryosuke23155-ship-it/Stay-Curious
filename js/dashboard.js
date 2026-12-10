@@ -1,10 +1,5 @@
 import { supabaseClient as supabase, escapeHtml } from './config.js';
-
-// state 参照ヘルパー（window.state 優先、未定義時はローカル保持）
-const localState = {};
-function getState() {
-  return window.state || localState;
-}
+import { state } from './state.js';
 
 // JSTの今日の日付 (YYYY-MM-DD) を返すヘルパー
 function getTodayJST() {
@@ -27,6 +22,16 @@ function showScreen(screenId) {
   document.querySelectorAll('[data-screen]').forEach((el) => {
     el.classList.toggle('hidden', el.dataset.screen !== screenId);
   });
+}
+
+async function resolveUserId() {
+  if (state.currentUser?.id) return state.currentUser.id;
+  const { data: authData } = await supabase.auth.getUser();
+  if (authData?.user?.id) {
+    state.currentUser = authData.user;
+    return authData.user.id;
+  }
+  return null;
 }
 
 let currentDashboardSubview = 'home'; // 'home' | 'library' | 'stats' | 'calendar' | 'feedback'
@@ -122,123 +127,146 @@ export function openNavDrawer() {
 }
 
 // ==========================================
-// 2. ダッシュボード全体のデータ読み込み
+// 2. 個別データローダー（auth.js 等から呼ばれるエクスポート関数群）
 // ==========================================
-export async function loadDashboardData() {
-  const st = getState();
-  let uid = st.currentUser?.id;
-
-  if (!uid) {
-    const { data: authData } = await supabase.auth.getUser();
-    uid = authData?.user?.id;
-    if (uid && !st.currentUser) {
-      st.currentUser = authData.user;
-    }
+export async function loadDecks() {
+  const uid = await resolveUserId();
+  if (!uid) return [];
+  const { data } = await supabase
+    .from('decks')
+    .select('*, cards(count)')
+    .eq('user_id', uid)
+    .order('updated_at', { ascending: false });
+  state.myDecks = data || [];
+  if (currentDashboardSubview === 'library' && currentLibraryTab === 'sets' && currentSetFilter === 'mine') {
+    renderLibrarySets();
   }
+  return state.myDecks;
+}
+
+export async function loadSavedDecks() {
+  const uid = await resolveUserId();
+  if (!uid) return [];
+  const { data: savedRows } = await supabase
+    .from('saved_decks')
+    .select('deck_id, created_at, decks(*, cards(count))')
+    .eq('user_id', uid);
+  state.savedDecks = (savedRows || []).map((r) => r.decks).filter(Boolean);
+  if (currentDashboardSubview === 'library' && currentLibraryTab === 'sets' && currentSetFilter === 'saved') {
+    renderLibrarySets();
+  }
+  return state.savedDecks;
+}
+
+export async function loadPublicDecks() {
+  const { data: publicDecks } = await supabase
+    .from('decks')
+    .select('*, cards(count)')
+    .eq('visibility', 'public')
+    .order('updated_at', { ascending: false })
+    .limit(100);
+  state.publicDecks = publicDecks || [];
+
+  // 運営ピックアップも同時に取得・補完
+  const { data: featuredRows } = await supabase
+    .from('featured_contents')
+    .select('*')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: false });
+
+  cachedFeaturedItems = await hydrateFeaturedItems(
+    featuredRows || [],
+    state.myDecks || [],
+    state.savedDecks || [],
+    state.publicDecks,
+    state.myFolders || []
+  );
+  state.featuredItems = cachedFeaturedItems;
+
+  if (currentDashboardSubview === 'home') {
+    renderHomeFeaturedSection();
+  } else if (currentDashboardSubview === 'library' && currentLibraryTab === 'sets' && currentSetFilter === 'public') {
+    renderLibrarySets();
+  }
+  return state.publicDecks;
+}
+
+export async function loadLearningStats() {
+  const uid = await resolveUserId();
+  if (!uid) return [];
+  const { data: logs } = await supabase
+    .from('study_logs')
+    .select('*')
+    .eq('user_id', uid)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  state.studyLogs = logs || [];
+
+  // カレンダー予定もあわせて最新化
+  const classes = state.myClasses || [];
+  const classIds = classes.map((c) => c.id).filter(Boolean);
+  let evQuery = supabase
+    .from('calendar_events')
+    .select('*')
+    .order('start_date', { ascending: true });
+
+  if (classIds.length > 0) {
+    evQuery = evQuery.or(`user_id.eq.${uid},visibility.eq.public,class_id.in.(${classIds.join(',')})`);
+  } else {
+    evQuery = evQuery.or(`user_id.eq.${uid},visibility.eq.public`);
+  }
+  const { data: calEvents } = await evQuery;
+  state.calendarEvents = calEvents || [];
+
+  return state.studyLogs;
+}
+
+export async function renderHomeCompactSummaries(logsOverride) {
+  if (Array.isArray(logsOverride)) {
+    state.studyLogs = logsOverride;
+  }
+  renderHomeView();
+  if (currentDashboardSubview === 'stats') {
+    renderStatsReportView();
+  } else if (currentDashboardSubview === 'calendar') {
+    renderCalendarView();
+  }
+}
+
+export async function loadDashboardData() {
+  const uid = await resolveUserId();
   if (!uid) return;
 
   try {
-    // 1. 自分の作成セット
-    const { data: myDecks } = await supabase
-      .from('decks')
-      .select('*, cards(count)')
-      .eq('user_id', uid)
-      .order('updated_at', { ascending: false });
+    const safeLogs = await loadLearningStats();
+    await Promise.all([
+      loadDecks(),
+      loadSavedDecks(),
+      loadPublicDecks(),
+      (async () => {
+        const { data: folders } = await supabase
+          .from('folders')
+          .select('*, folder_decks(deck_id)')
+          .eq('user_id', uid)
+          .order('updated_at', { ascending: false });
+        state.myFolders = folders || [];
+      })(),
+      (async () => {
+        const { data: memberRows } = await supabase
+          .from('class_members')
+          .select('class_id, classes(*)')
+          .eq('user_id', uid);
+        state.myClasses = (memberRows || []).map((r) => r.classes).filter(Boolean);
+      })(),
+    ]);
 
-    // 2. 保存した他人のセット
-    const { data: savedRows } = await supabase
-      .from('saved_decks')
-      .select('deck_id, created_at, decks(*, cards(count))')
-      .eq('user_id', uid);
-
-    const savedDecks = (savedRows || [])
-      .map((r) => r.decks)
-      .filter(Boolean);
-
-    // 3. 全体公開セット（最新100件 + 運営ピックアップ対象を含む）
-    const { data: publicDecks } = await supabase
-      .from('decks')
-      .select('*, cards(count)')
-      .eq('visibility', 'public')
-      .order('updated_at', { ascending: false })
-      .limit(100);
-
-    // 4. フォルダ一覧
-    const { data: folders } = await supabase
-      .from('folders')
-      .select('*, folder_decks(deck_id)')
-      .eq('user_id', uid)
-      .order('updated_at', { ascending: false });
-
-    // 5. 参加クラス一覧
-    const { data: memberRows } = await supabase
-      .from('class_members')
-      .select('class_id, classes(*)')
-      .eq('user_id', uid);
-
-    const classes = (memberRows || [])
-      .map((r) => r.classes)
-      .filter(Boolean);
-
-    // 6. 学習ログ（直近1000件）
-    const { data: logs } = await supabase
-      .from('study_logs')
-      .select('*')
-      .eq('user_id', uid)
-      .order('created_at', { ascending: false })
-      .limit(1000);
-
-    // 7. カレンダー予定（自分・参加クラス・全体公開）
-    const classIds = classes.map((c) => c.id);
-    let evQuery = supabase
-      .from('calendar_events')
-      .select('*')
-      .order('start_date', { ascending: true });
-
-    if (classIds.length > 0) {
-      evQuery = evQuery.or(`user_id.eq.${uid},visibility.eq.public,class_id.in.(${classIds.join(',')})`);
-    } else {
-      evQuery = evQuery.or(`user_id.eq.${uid},visibility.eq.public`);
-    }
-    const { data: calEvents } = await evQuery;
-
-    // 8. 🌟 運営ピックアップ（featured_contents）取得
-    const { data: featuredRows } = await supabase
-      .from('featured_contents')
-      .select('*')
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: false });
-
-    cachedFeaturedItems = await hydrateFeaturedItems(
-      featuredRows || [],
-      myDecks || [],
-      savedDecks,
-      publicDecks || [],
-      folders || []
-    );
-
-    Object.assign(st, {
-      myDecks: myDecks || [],
-      savedDecks,
-      publicDecks: publicDecks || [],
-      myFolders: folders || [],
-      myClasses: classes,
-      studyLogs: logs || [],
-      calendarEvents: calEvents || [],
-      featuredItems: cachedFeaturedItems,
-    });
-
-    // 現在のサブビューを再描画
+    await renderHomeCompactSummaries(safeLogs);
     switchDashboardSubview(currentDashboardSubview);
   } catch (err) {
     console.error('loadDashboardData error:', err);
   }
 }
-
-// auth.js 等からの呼び出し用互換エイリアス
-export const loadDecks = loadDashboardData;
-export const loadUserData = loadDashboardData;
 
 // 運営ピックアップの実体データ（タイトル・説明・カード数など）を補完する
 async function hydrateFeaturedItems(rows, myDecks, savedDecks, publicDecks, myFolders) {
@@ -291,7 +319,7 @@ async function hydrateFeaturedItems(rows, myDecks, savedDecks, publicDecks, myFo
   if (userIds.size > 0) {
     const { data: profs } = await supabase
       .from('profiles')
-      .select('id, username, avatar_emoji')
+      .select('id, display_name, username, avatar_emoji')
       .in('id', Array.from(userIds));
     (profs || []).forEach((p) => profileMap.set(p.id, p));
   }
@@ -333,7 +361,7 @@ export function renderHomeView() {
 }
 
 function renderHomeCountdown() {
-  const events = getState().calendarEvents || [];
+  const events = state.calendarEvents || [];
   const today = getTodayJST();
   const upcoming = events
     .filter((e) => (e.end_date || e.start_date) >= today)
@@ -384,10 +412,9 @@ function renderHomeCountdown() {
 }
 
 function renderHomeMotivationStats() {
-  const st = getState();
-  const logs = st.studyLogs || [];
+  const logs = state.studyLogs || [];
   const today = getTodayJST();
-  const dailyGoal = Number(st.userProfile?.daily_goal || 20);
+  const dailyGoal = Number(state.userProfile?.daily_goal || 20);
 
   // 今日の回答数
   const todayLogs = logs.filter((l) => (l.created_at || '').slice(0, 10) === today);
@@ -500,7 +527,8 @@ function buildFeaturedCardHtml(entry) {
   const countLabel = isDeck
     ? `${item.cards?.[0]?.count ?? 0}枚`
     : `${item.folder_decks?.length ?? 0}セット`;
-  const creatorName = entry.creator?.username ? safeEscape(entry.creator.username) : '公式・運営';
+  const rawName = entry.creator?.display_name || entry.creator?.username;
+  const creatorName = rawName ? safeEscape(rawName) : '公式・運営';
   const creatorEmoji = entry.creator?.avatar_emoji || '🦉';
   const actionAttr = isDeck
     ? `data-open-deck-id="${safeEscape(item.id)}"`
@@ -533,10 +561,9 @@ function renderHomeRecentContents() {
   const container = document.getElementById('home-recent-contents-list');
   if (!container) return;
 
-  const st = getState();
-  const decks = [...(st.myDecks || []), ...(st.savedDecks || [])];
+  const decks = [...(state.myDecks || []), ...(state.savedDecks || [])];
   const uniqueDecks = Array.from(new Map(decks.map((d) => [d.id, d])).values());
-  const folders = st.myFolders || [];
+  const folders = state.myFolders || [];
 
   const merged = [
     ...uniqueDecks.map((d) => ({ type: 'deck', updatedAt: d.updated_at || d.created_at || '', data: d })),
@@ -598,7 +625,7 @@ function renderHomeClasses() {
   const container = document.getElementById('home-classes-list');
   if (!container) return;
 
-  const classes = (getState().myClasses || []).slice(0, 4);
+  const classes = (state.myClasses || []).slice(0, 4);
   if (classes.length === 0) {
     container.innerHTML = `
       <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
@@ -642,17 +669,16 @@ export function renderLibrarySets() {
   const grid = document.getElementById('library-sets-grid');
   if (!grid) return;
 
-  const st = getState();
   const query = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('lib-sets-sort')?.value || 'last_studied';
 
   let list = [];
   if (currentSetFilter === 'mine') {
-    list = [...(st.myDecks || [])];
+    list = [...(state.myDecks || [])];
   } else if (currentSetFilter === 'saved') {
-    list = [...(st.savedDecks || [])];
+    list = [...(state.savedDecks || [])];
   } else {
-    list = [...(st.publicDecks || [])];
+    list = [...(state.publicDecks || [])];
   }
 
   // ピックアップ対象IDマップを作成（順番とラベルを保持）
@@ -679,7 +705,7 @@ export function renderLibrarySets() {
 
   // 最終学習日時マップ
   const lastStudiedMap = new Map();
-  (st.studyLogs || []).forEach((l) => {
+  (state.studyLogs || []).forEach((l) => {
     if (l.deck_id && !lastStudiedMap.has(l.deck_id)) {
       lastStudiedMap.set(l.deck_id, l.created_at || '');
     }
@@ -761,7 +787,7 @@ export function renderLibraryFolders() {
   const query = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('lib-folders-sort')?.value || 'recent';
 
-  let folders = [...(getState().myFolders || [])];
+  let folders = [...(state.myFolders || [])];
   if (query) {
     folders = folders.filter(
       (f) =>
@@ -811,7 +837,7 @@ export function renderLibraryClasses() {
   const query = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('lib-classes-sort')?.value || 'recent';
 
-  let classes = [...(getState().myClasses || [])];
+  let classes = [...(state.myClasses || [])];
   if (query) {
     classes = classes.filter(
       (c) =>
@@ -858,11 +884,10 @@ export function renderLibraryClasses() {
 // 5. 📊 学習レポートの描画
 // ==========================================
 export function renderStatsReportView() {
-  const st = getState();
-  const logs = st.studyLogs || [];
-  const myDecks = st.myDecks || [];
+  const logs = state.studyLogs || [];
+  const myDecks = state.myDecks || [];
   const today = getTodayJST();
-  const dailyGoal = Number(st.userProfile?.daily_goal || 20);
+  const dailyGoal = Number(state.userProfile?.daily_goal || 20);
 
   const todayCount = logs.filter((l) => (l.created_at || '').slice(0, 10) === today).length;
   const pct = Math.min(100, Math.round((todayCount / Math.max(1, dailyGoal)) * 100));
@@ -949,7 +974,7 @@ export function renderCalendarView() {
   const gridEl = document.getElementById('calendar-days-grid');
   if (!gridEl) return;
 
-  const events = (getState().calendarEvents || []).filter((e) =>
+  const events = (state.calendarEvents || []).filter((e) =>
     currentCalCatFilter === 'all' ? true : e.category === currentCalCatFilter
   );
 
@@ -1027,7 +1052,7 @@ function renderSelectedCalendarEvents() {
   if (labelEl) labelEl.textContent = `${selectedCalendarDate.replace(/-/g, '/')} の予定`;
   if (!listEl) return;
 
-  const dayEvents = (getState().calendarEvents || []).filter(
+  const dayEvents = (state.calendarEvents || []).filter(
     (e) => e.start_date <= selectedCalendarDate && (e.end_date || e.start_date) >= selectedCalendarDate
   );
 
