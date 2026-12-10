@@ -236,6 +236,10 @@ export async function loadDashboardData() {
   }
 }
 
+// auth.js 等からの呼び出し用互換エイリアス
+export const loadDecks = loadDashboardData;
+export const loadUserData = loadDashboardData;
+
 // 運営ピックアップの実体データ（タイトル・説明・カード数など）を補完する
 async function hydrateFeaturedItems(rows, myDecks, savedDecks, publicDecks, myFolders) {
   if (!rows || rows.length === 0) return [];
