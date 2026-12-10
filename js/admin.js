@@ -1,6 +1,6 @@
 /**
  * js/admin.js
- * Stay Curious! 開発者専用管理コンソール ロジック（完全修正版）
+ * Stay Curious! 開発者専用管理コンソール ロジック（フィードバック管理 ＋ フルスクリーンお知らせ配信）
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -26,6 +26,72 @@ const CATEGORY_META = {
   other:   { label: '💬 その他・感想',   badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' }
 };
 
+// ワンクリックHTMLテンプレート集
+const ANNOUNCEMENT_TEMPLATES = {
+  newyear: {
+    title: '🎍 Happy New Year! 新年のご挨拶',
+    html: `<div class="bg-gradient-to-br from-rose-600 via-amber-500 to-yellow-400 text-white p-8 sm:p-10 text-center space-y-4">
+  <div class="text-6xl animate-bounce">🎍🌅🐍</div>
+  <p class="inline-block px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold tracking-widest uppercase">
+    HAPPY NEW YEAR!
+  </p>
+  <h2 class="text-3xl sm:text-4xl font-black tracking-tight drop-shadow-xs">
+    あけましておめでとうございます！
+  </h2>
+  <p class="text-sm sm:text-base text-white/95 font-medium max-w-md mx-auto leading-relaxed">
+    今年も Stay Curious! と一緒に、毎日の積み重ねで目標を達成しましょう！<br>
+    新しい1年もあなたの学びを全力で応援します🦉✨
+  </p>
+</div>`
+  },
+  celebration: {
+    title: '🎉 季節イベント・お祝いメッセージ',
+    html: `<div class="bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 text-white p-8 sm:p-10 text-center space-y-4">
+  <div class="text-6xl">🎉✨🎊</div>
+  <h2 class="text-2xl sm:text-3xl font-black tracking-tight">
+    いつも学習お疲れさまです！
+  </h2>
+  <p class="text-sm sm:text-base text-indigo-100 max-w-md mx-auto leading-relaxed">
+    テスト期間や受験シーズンに向けて、今日解いた1問が必ず力になります。<br>
+    まずは今日のノルマ達成を目指してスタートしよう！🔥
+  </p>
+</div>`
+  },
+  feature: {
+    title: '🚀 新機能アップデートのお知らせ',
+    html: `<div class="p-7 sm:p-9 space-y-5 text-left">
+  <div class="flex items-center gap-3">
+    <span class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xl">🚀</span>
+    <div>
+      <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-600 text-white">NEW UPDATE</span>
+      <h2 class="text-xl sm:text-2xl font-black text-slate-900 mt-1">新機能がリリースされました！</h2>
+    </div>
+  </div>
+  <p class="text-sm text-slate-600 leading-relaxed">
+    いつも Stay Curious! をご利用いただきありがとうございます。より快適に学習を進められる新機能を追加しました！
+  </p>
+  <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs text-slate-700">
+    <p class="font-extrabold text-slate-900">✨ アップデート内容</p>
+    <ul class="list-disc list-inside space-y-1">
+      <li>学習レポートのグラフと獲得バッジコレクションを大幅強化</li>
+      <li>ホーム画面からすべてのコンテンツを横断検索可能に</li>
+    </ul>
+  </div>
+</div>`
+  },
+  notice: {
+    title: '📢 運営からのお知らせ',
+    html: `<div class="p-8 text-center space-y-4">
+  <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-800 flex items-center justify-center text-3xl mx-auto">🦉</div>
+  <h2 class="text-2xl font-black text-slate-900">運営からのお知らせ</h2>
+  <p class="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+    ここに伝えたいメッセージを入力してください。<br>
+    Tailwind CSSのクラスを使って自由に装飾できます。
+  </p>
+</div>`
+  }
+};
+
 let supabase = null;
 let allFeedbacks = [];
 let voteCounts = {};
@@ -33,6 +99,7 @@ let profilesMap = {};
 let catFilter = 'all';
 let statusFilter = 'unfinished';
 let sortBy = 'newest';
+let allAnnouncements = [];
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -41,8 +108,24 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+function sanitizeAnnouncementHtml(rawHtml) {
+  if (window.DOMPurify) {
+    return window.DOMPurify.sanitize(rawHtml || '', {
+      ALLOWED_TAGS: ['div', 'span', 'p', 'br', 'strong', 'b', 'em', 'i', 'u', 'a', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'img', 'hr'],
+      ALLOWED_ATTR: ['class', 'href', 'target', 'rel', 'src', 'alt', 'style']
+    });
+  }
+  return rawHtml || '';
+}
+
+function toLocalDatetimeInputValue(isoStr) {
+  const d = isoStr ? new Date(isoStr) : new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 // ==========================================================================
-// 1. 管理者権限チェック（is_admin = true 以外は即座に index.html へ弾く）
+// 1. 管理者権限チェック
 // ==========================================================================
 async function initAdminConsole() {
   const guardMsg = document.getElementById('admin-guard-msg');
@@ -69,12 +152,12 @@ async function initAdminConsole() {
       return;
     }
 
-    // 認証成功：管理画面を表示
     document.getElementById('admin-guard-screen').classList.add('hidden');
     document.getElementById('admin-app').classList.remove('hidden');
 
     bindEvents();
-    await loadAllData();
+    resetAnnouncementForm();
+    await Promise.all([loadAllData(), loadAnnouncements()]);
   } catch (err) {
     console.error(err);
     guardMsg.textContent = 'エラー: ' + err.message;
@@ -82,8 +165,26 @@ async function initAdminConsole() {
 }
 
 function bindEvents() {
-  document.getElementById('admin-refresh-btn').addEventListener('click', loadAllData);
+  document.getElementById('admin-refresh-btn').addEventListener('click', async () => {
+    await Promise.all([loadAllData(), loadAnnouncements()]);
+  });
 
+  // メインセクション切り替え（フィードバック vs フルスクリーンお知らせ）
+  document.querySelectorAll('.admin-main-section-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.adminSection;
+      document.querySelectorAll('.admin-main-section-tab').forEach((b) => {
+        const active = b.dataset.adminSection === target;
+        b.className = active
+          ? 'admin-main-section-tab py-2.5 px-4 rounded-xl text-xs md:text-sm font-extrabold bg-slate-900 text-white transition'
+          : 'admin-main-section-tab py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:bg-slate-100 transition';
+      });
+      document.getElementById('admin-pane-feedback').classList.toggle('hidden', target !== 'feedback');
+      document.getElementById('admin-pane-announcements').classList.toggle('hidden', target !== 'announcements');
+    });
+  });
+
+  // フィードバックフィルター
   document.querySelectorAll('.admin-cat-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       catFilter = btn.dataset.catFilter;
@@ -106,10 +207,247 @@ function bindEvents() {
     sortBy = e.target.value;
     renderList();
   });
+
+  // お知らせスタジオ：テンプレート挿入
+  document.querySelectorAll('.ann-tpl-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tpl = ANNOUNCEMENT_TEMPLATES[btn.dataset.annTpl];
+      if (!tpl) return;
+      const titleInput = document.getElementById('ann-title-input');
+      if (!titleInput.value.trim()) titleInput.value = tpl.title;
+      document.getElementById('ann-html-input').value = tpl.html;
+      updateAnnouncementLivePreview();
+    });
+  });
+
+  // お知らせスタジオ：リアルタイムプレビュー更新
+  document.getElementById('ann-html-input').addEventListener('input', updateAnnouncementLivePreview);
+
+  // お知らせスタジオ：全画面テスト表示
+  document.getElementById('ann-fullscreen-test-btn').addEventListener('click', () => {
+    const rawHtml = document.getElementById('ann-html-input').value;
+    document.getElementById('admin-ann-test-body').innerHTML = sanitizeAnnouncementHtml(rawHtml);
+    document.getElementById('admin-ann-test-modal').classList.remove('hidden');
+  });
+  document.getElementById('close-admin-ann-test-btn').addEventListener('click', () => {
+    document.getElementById('admin-ann-test-modal').classList.add('hidden');
+  });
+
+  // お知らせスタジオ：新規作成モードへリセット
+  document.getElementById('ann-reset-form-btn').addEventListener('click', resetAnnouncementForm);
+
+  // お知らせスタジオ：保存
+  document.getElementById('ann-save-btn').addEventListener('click', saveAnnouncement);
 }
 
 // ==========================================================================
-// 2. データ取得（フィードバック全件・投票数・送信者名）
+// 2. フルスクリーンお知らせ配信スタジオ ロジック
+// ==========================================================================
+function updateAnnouncementLivePreview() {
+  const rawHtml = document.getElementById('ann-html-input').value;
+  document.getElementById('ann-live-preview-body').innerHTML = sanitizeAnnouncementHtml(rawHtml);
+}
+
+function resetAnnouncementForm() {
+  document.getElementById('ann-edit-id').value = '';
+  document.getElementById('ann-form-heading').textContent = '✨ 新しいフルスクリーンお知らせを作成';
+  document.getElementById('ann-reset-form-btn').classList.add('hidden');
+  document.getElementById('ann-title-input').value = '';
+  document.getElementById('ann-html-input').value = ANNOUNCEMENT_TEMPLATES.newyear.html;
+  document.getElementById('ann-starts-at').value = toLocalDatetimeInputValue();
+  document.getElementById('ann-ends-at').value = '';
+  document.getElementById('ann-is-active').checked = true;
+  updateAnnouncementLivePreview();
+}
+
+async function loadAnnouncements() {
+  const listEl = document.getElementById('admin-announcements-list');
+  if (!listEl) return;
+  const { data, error } = await supabase
+    .from('system_announcements')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    listEl.innerHTML = `<p class="text-xs text-rose-600">取得エラー: ${escapeHtml(error.message)}（SQLで system_announcements テーブルを作成したか確認してください）</p>`;
+    return;
+  }
+
+  allAnnouncements = data || [];
+  renderAnnouncementsList();
+}
+
+function renderAnnouncementsList() {
+  const listEl = document.getElementById('admin-announcements-list');
+  if (allAnnouncements.length === 0) {
+    listEl.innerHTML = `<div class="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200">まだ登録されたお知らせはありません</div>`;
+    return;
+  }
+
+  const now = Date.now();
+  listEl.innerHTML = allAnnouncements.map((item) => {
+    const startMs = new Date(item.starts_at).getTime();
+    const endMs = item.ends_at ? new Date(item.ends_at).getTime() : null;
+
+    let statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800">🟢 公開中</span>`;
+    if (!item.is_active) {
+      statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-200 text-slate-700">⏸️ 非公開（停止中）</span>`;
+    } else if (startMs > now) {
+      statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800">🕒 公開予約中</span>`;
+    } else if (endMs && endMs < now) {
+      statusBadge = `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-500">🏁 公開期間終了</span>`;
+    }
+
+    const periodText = `${new Date(item.starts_at).toLocaleString('ja-JP')} 〜 ${item.ends_at ? new Date(item.ends_at).toLocaleString('ja-JP') : '無期限'}`;
+
+    return `
+      <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1 min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            ${statusBadge}
+            <span class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(item.title)}</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-500">配信Ver.${item.reset_version || 1}</span>
+          </div>
+          <p class="text-xs text-slate-500">期間: ${periodText}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-ann-preview="${item.id}" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700">
+            👁️ 表示確認
+          </button>
+          <button type="button" data-ann-edit="${item.id}" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold">
+            ✎ 編集
+          </button>
+          <button type="button" data-ann-repush="${item.id}" title="すでに閉じたユーザーにもう一度表示させます"
+            class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">
+            🔄 全員に再表示
+          </button>
+          <button type="button" data-ann-toggle="${item.id}" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700">
+            ${item.is_active ? '⏸️ 停止' : '▶️ 公開'}
+          </button>
+          <button type="button" data-ann-delete="${item.id}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold">
+            削除
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // 一覧内ボタンイベント
+  listEl.querySelectorAll('[data-ann-preview]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = allAnnouncements.find((a) => a.id === btn.dataset.annPreview);
+      if (!target) return;
+      document.getElementById('admin-ann-test-body').innerHTML = sanitizeAnnouncementHtml(target.html_content);
+      document.getElementById('admin-ann-test-modal').classList.remove('hidden');
+    });
+  });
+
+  listEl.querySelectorAll('[data-ann-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = allAnnouncements.find((a) => a.id === btn.dataset.annEdit);
+      if (!target) return;
+      document.getElementById('ann-edit-id').value = target.id;
+      document.getElementById('ann-form-heading').textContent = `✎ お知らせを編集中: ${target.title}`;
+      document.getElementById('ann-reset-form-btn').classList.remove('hidden');
+      document.getElementById('ann-title-input').value = target.title;
+      document.getElementById('ann-html-input').value = target.html_content;
+      document.getElementById('ann-starts-at').value = toLocalDatetimeInputValue(target.starts_at);
+      document.getElementById('ann-ends-at').value = target.ends_at ? toLocalDatetimeInputValue(target.ends_at) : '';
+      document.getElementById('ann-is-active').checked = Boolean(target.is_active);
+      updateAnnouncementLivePreview();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  listEl.querySelectorAll('[data-ann-repush]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = allAnnouncements.find((a) => a.id === btn.dataset.annRepush);
+      if (!target) return;
+      if (!confirm('すでに「閉じる」を押したユーザーにも、次回アクセス時に再度この画面を表示させますか？')) return;
+      const nextVer = (target.reset_version || 1) + 1;
+      const { error } = await supabase
+        .from('system_announcements')
+        .update({ reset_version: nextVer, is_active: true })
+        .eq('id', target.id);
+      if (error) return alert('更新エラー: ' + error.message);
+      alert(`配信バージョンを Ver.${nextVer} に更新しました！全ユーザーに再表示されます。`);
+      await loadAnnouncements();
+    });
+  });
+
+  listEl.querySelectorAll('[data-ann-toggle]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const target = allAnnouncements.find((a) => a.id === btn.dataset.annToggle);
+      if (!target) return;
+      const { error } = await supabase
+        .from('system_announcements')
+        .update({ is_active: !target.is_active })
+        .eq('id', target.id);
+      if (error) return alert('切替エラー: ' + error.message);
+      await loadAnnouncements();
+    });
+  });
+
+  listEl.querySelectorAll('[data-ann-delete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('このお知らせを完全に削除しますか？')) return;
+      const { error } = await supabase
+        .from('system_announcements')
+        .delete()
+        .eq('id', btn.dataset.annDelete);
+      if (error) return alert('削除エラー: ' + error.message);
+      await loadAnnouncements();
+    });
+  });
+}
+
+async function saveAnnouncement() {
+  const editId = document.getElementById('ann-edit-id').value.trim();
+  const title = document.getElementById('ann-title-input').value.trim();
+  const htmlContent = document.getElementById('ann-html-input').value.trim();
+  const startsVal = document.getElementById('ann-starts-at').value;
+  const endsVal = document.getElementById('ann-ends-at').value;
+  const isActive = document.getElementById('ann-is-active').checked;
+
+  if (!title) return alert('管理用タイトルを入力してください');
+  if (!htmlContent) return alert('HTMLコードを入力してください');
+  if (!startsVal) return alert('公開開始日時を指定してください');
+
+  const payload = {
+    title,
+    html_content: htmlContent,
+    starts_at: new Date(startsVal).toISOString(),
+    ends_at: endsVal ? new Date(endsVal).toISOString() : null,
+    is_active: isActive
+  };
+
+  const btn = document.getElementById('ann-save-btn');
+  btn.disabled = true;
+  btn.textContent = '保存中...';
+
+  try {
+    if (editId) {
+      const { error } = await supabase.from('system_announcements').update(payload).eq('id', editId);
+      if (error) throw error;
+      alert('お知らせを更新しました！');
+    } else {
+      const { error } = await supabase.from('system_announcements').insert([payload]);
+      if (error) throw error;
+      alert('新しいお知らせを登録しました！');
+    }
+    resetAnnouncementForm();
+    await loadAnnouncements();
+  } catch (err) {
+    alert('保存エラー: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🚀 保存して配信設定を反映する';
+  }
+}
+
+// ==========================================================================
+// 3. 既存：フィードバックデータ取得＆一覧描画
 // ==========================================================================
 async function loadAllData() {
   const listEl = document.getElementById('admin-feedback-list');
@@ -150,9 +488,6 @@ function updateKpis() {
   document.getElementById('kpi-resolved-total').textContent = allFeedbacks.filter((f) => f.status === 'resolved').length;
 }
 
-// ==========================================================================
-// 3. 一覧描画＆アクション（ステータス更新・返信・単語帳の強制非公開化）
-// ==========================================================================
 function renderList() {
   const listEl = document.getElementById('admin-feedback-list');
   let filtered = [...allFeedbacks];
@@ -231,7 +566,6 @@ function renderList() {
           </details>
         ` : ''}
 
-        <!-- 開発者返信フォーム（保存すると相手の通知ベルへ自動通知） -->
         <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
           <input type="text" id="reply-input-${item.id}" value="${escapeHtml(item.admin_reply || '')}"
             placeholder="送信者への返信コメント（保存すると相手の通知ベルに届きます）"
@@ -245,12 +579,9 @@ function renderList() {
     `;
   }).join('');
 
-  // イベント紐付け
   document.querySelectorAll('.admin-status-select').forEach((sel) => {
-    sel.addEventListener('change', async (e) => {
-      const id = sel.dataset.statusId;
-      const newStatus = e.target.value;
-      await updateFeedback(id, { status: newStatus });
+    sel.addEventListener('change', async () => {
+      await updateFeedback(sel.dataset.statusId, { status: sel.value });
     });
   });
 
