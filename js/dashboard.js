@@ -1,16 +1,6 @@
-// config.js が名前付きエクスポートを持たない環境向けの安全な Supabase クライアント取得ヘルパー
-function getSupabase() {
-  const client =
-    window.supabaseClient ||
-    window.sb ||
-    (window.supabase && typeof window.supabase.from === 'function' ? window.supabase : null);
-  if (!client) {
-    console.error('Supabaseクライアントが見つかりません。config.jsの変数名を確認してください。');
-  }
-  return client;
-}
+import { supabaseClient as supabase, escapeHtml } from './config.js';
 
-// config.js に state がエクスポートされていない環境向けの安全な状態参照ヘルパー
+// state 参照ヘルパー（window.state 優先、未定義時はローカル保持）
 const localState = {};
 function getState() {
   return window.state || localState;
@@ -23,12 +13,10 @@ function getTodayJST() {
   return jst.toISOString().slice(0, 10);
 }
 
-// コピペ時のエスケープ破損を防ぐ安全なHTMLエスケープ関数
-function escapeHtml(str) {
-  if (str == null) return '';
-  const div = document.createElement('div');
-  div.textContent = String(str);
-  return div.innerHTML;
+// 数値やnullが渡されても安全にエスケープするラッパー
+function safeEscape(val) {
+  if (val == null) return '';
+  return escapeHtml(String(val));
 }
 
 function showScreen(screenId) {
@@ -44,7 +32,6 @@ function showScreen(screenId) {
 let currentDashboardSubview = 'home'; // 'home' | 'library' | 'stats' | 'calendar' | 'feedback'
 let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
 let currentSetFilter = 'mine';        // 'mine' | 'saved' | 'public'
-let currentBadgeGroup = 'all';        // 'all' | 'learning' | 'streak' | 'cumulative'
 let currentCalCatFilter = 'all';      // 'all' | 'exam' | 'mock_exam' | 'assignment' | 'personal'
 let selectedCalendarDate = getTodayJST();
 let currentCalMonthDate = new Date();
@@ -138,9 +125,6 @@ export function openNavDrawer() {
 // 2. ダッシュボード全体のデータ読み込み
 // ==========================================
 export async function loadDashboardData() {
-  const supabase = getSupabase();
-  if (!supabase) return;
-
   const st = getState();
   let uid = st.currentUser?.id;
 
@@ -254,8 +238,7 @@ export async function loadDashboardData() {
 
 // 運営ピックアップの実体データ（タイトル・説明・カード数など）を補完する
 async function hydrateFeaturedItems(rows, myDecks, savedDecks, publicDecks, myFolders) {
-  const supabase = getSupabase();
-  if (!supabase || !rows || rows.length === 0) return [];
+  if (!rows || rows.length === 0) return [];
 
   const allKnownDecks = new Map();
   [...myDecks, ...savedDecks, ...publicDecks].forEach((d) => {
@@ -505,19 +488,19 @@ function renderHomeFeaturedSection() {
 function buildFeaturedCardHtml(entry) {
   const isDeck = entry.target_type === 'deck';
   const item = entry.item;
-  const badgeText = escapeHtml(entry.badge_label || '🌟 運営ピックアップ');
-  const title = escapeHtml(item.title || '無題');
+  const badgeText = safeEscape(entry.badge_label || '🌟 運営ピックアップ');
+  const title = safeEscape(item.title || '無題');
   const subText = isDeck
-    ? escapeHtml(item.textbook_name || 'おすすめ単語帳')
-    : escapeHtml(item.description || 'おすすめフォルダ');
+    ? safeEscape(item.textbook_name || 'おすすめ単語帳')
+    : safeEscape(item.description || 'おすすめフォルダ');
   const countLabel = isDeck
     ? `${item.cards?.[0]?.count ?? 0}枚`
     : `${item.folder_decks?.length ?? 0}セット`;
-  const creatorName = entry.creator?.username ? escapeHtml(entry.creator.username) : '公式・運営';
+  const creatorName = entry.creator?.username ? safeEscape(entry.creator.username) : '公式・運営';
   const creatorEmoji = entry.creator?.avatar_emoji || '🦉';
   const actionAttr = isDeck
-    ? `data-open-deck-id="${escapeHtml(item.id)}"`
-    : `data-open-folder-id="${escapeHtml(item.id)}"`;
+    ? `data-open-deck-id="${safeEscape(item.id)}"`
+    : `data-open-folder-id="${safeEscape(item.id)}"`;
 
   return `
     <div ${actionAttr} role="button" tabindex="0"
@@ -573,15 +556,15 @@ function renderHomeRecentContents() {
         const f = entry.data;
         const cnt = f.folder_decks?.length ?? 0;
         return `
-          <div data-open-folder-id="${escapeHtml(f.id)}" role="button" tabindex="0"
+          <div data-open-folder-id="${safeEscape(f.id)}" role="button" tabindex="0"
             class="bg-white hover:bg-amber-50/40 rounded-2xl border border-slate-200/90 hover:border-amber-300 p-4 shadow-2xs cursor-pointer transition flex flex-col justify-between gap-2.5">
             <div class="space-y-1">
               <div class="flex items-center justify-between">
                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-100 text-amber-800">📁 フォルダ</span>
                 <span class="text-[11px] font-bold text-slate-400">${cnt}セット</span>
               </div>
-              <h3 class="text-sm font-extrabold text-slate-900 line-clamp-1">${escapeHtml(f.title || '無題のフォルダ')}</h3>
-              <p class="text-[11px] text-slate-500 line-clamp-1">${escapeHtml(f.description || 'セットまとめ')}</p>
+              <h3 class="text-sm font-extrabold text-slate-900 line-clamp-1">${safeEscape(f.title || '無題のフォルダ')}</h3>
+              <p class="text-[11px] text-slate-500 line-clamp-1">${safeEscape(f.description || 'セットまとめ')}</p>
             </div>
             <div class="text-[11px] font-bold text-amber-700 text-right">開く →</div>
           </div>
@@ -590,15 +573,15 @@ function renderHomeRecentContents() {
       const d = entry.data;
       const cardCount = d.cards?.[0]?.count ?? 0;
       return `
-        <div data-open-deck-id="${escapeHtml(d.id)}" role="button" tabindex="0"
+        <div data-open-deck-id="${safeEscape(d.id)}" role="button" tabindex="0"
           class="bg-white hover:bg-indigo-50/40 rounded-2xl border border-slate-200/90 hover:border-indigo-300 p-4 shadow-2xs cursor-pointer transition flex flex-col justify-between gap-2.5">
           <div class="space-y-1">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">🃏 セット</span>
               <span class="text-[11px] font-bold text-slate-400">${cardCount}枚</span>
             </div>
-            <h3 class="text-sm font-extrabold text-slate-900 line-clamp-1">${escapeHtml(d.title || '無題のセット')}</h3>
-            <p class="text-[11px] text-slate-500 line-clamp-1">${escapeHtml(d.textbook_name || 'マイ単語帳')}</p>
+            <h3 class="text-sm font-extrabold text-slate-900 line-clamp-1">${safeEscape(d.title || '無題のセット')}</h3>
+            <p class="text-[11px] text-slate-500 line-clamp-1">${safeEscape(d.textbook_name || 'マイ単語帳')}</p>
           </div>
           <div class="text-[11px] font-bold text-indigo-600 text-right">学習する →</div>
         </div>
@@ -624,12 +607,12 @@ function renderHomeClasses() {
   container.innerHTML = classes
     .map(
       (c) => `
-      <div data-open-class-id="${escapeHtml(c.id)}" role="button" tabindex="0"
+      <div data-open-class-id="${safeEscape(c.id)}" role="button" tabindex="0"
         class="bg-white hover:bg-indigo-50/40 rounded-2xl border border-slate-200/90 hover:border-indigo-300 p-4 shadow-2xs cursor-pointer transition flex items-center justify-between gap-3">
         <div class="min-w-0">
           <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">🏫 クラス</span>
-          <h3 class="text-sm font-extrabold text-slate-900 truncate mt-1">${escapeHtml(c.name || 'クラス')}</h3>
-          <p class="text-[11px] text-slate-500 truncate">${escapeHtml(c.description || '共有クラス')}</p>
+          <h3 class="text-sm font-extrabold text-slate-900 truncate mt-1">${safeEscape(c.name || 'クラス')}</h3>
+          <p class="text-[11px] text-slate-500 truncate">${safeEscape(c.description || '共有クラス')}</p>
         </div>
         <span class="text-xs font-extrabold text-indigo-600 shrink-0">開く →</span>
       </div>
@@ -739,7 +722,7 @@ export function renderLibrarySets() {
         : 'border border-slate-200/90 bg-white hover:border-indigo-300';
 
       const badgeHtml = isFeaturedPublic
-        ? `<span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-2xs">${escapeHtml(featuredInfo.label)}</span>`
+        ? `<span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-2xs">${safeEscape(featuredInfo.label)}</span>`
         : d.visibility === 'public'
         ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">🌐 全体公開</span>`
         : d.visibility === 'link'
@@ -747,15 +730,15 @@ export function renderLibrarySets() {
         : `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">🔒 非公開</span>`;
 
       return `
-        <div data-open-deck-id="${escapeHtml(d.id)}" role="button" tabindex="0"
+        <div data-open-deck-id="${safeEscape(d.id)}" role="button" tabindex="0"
           class="${borderClass} rounded-2xl p-5 shadow-2xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-3">
           <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-2">
               ${badgeHtml}
               <span class="text-xs font-extrabold text-slate-500">🃏 ${cardCount}枚</span>
             </div>
-            <h3 class="text-base font-extrabold text-slate-900 line-clamp-1">${escapeHtml(d.title || '無題のセット')}</h3>
-            <p class="text-xs text-slate-500 line-clamp-1">${escapeHtml(d.textbook_name || 'カテゴリ未設定')}</p>
+            <h3 class="text-base font-extrabold text-slate-900 line-clamp-1">${safeEscape(d.title || '無題のセット')}</h3>
+            <p class="text-xs text-slate-500 line-clamp-1">${safeEscape(d.textbook_name || 'カテゴリ未設定')}</p>
           </div>
           <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
             <span class="text-slate-400 font-semibold">${(d.updated_at || d.created_at || '').slice(0, 10)}</span>
@@ -800,15 +783,15 @@ export function renderLibraryFolders() {
   listEl.innerHTML = folders
     .map(
       (f) => `
-      <div data-open-folder-id="${escapeHtml(f.id)}" role="button" tabindex="0"
+      <div data-open-folder-id="${safeEscape(f.id)}" role="button" tabindex="0"
         class="bg-white hover:bg-amber-50/40 rounded-2xl border border-slate-200/90 hover:border-amber-300 p-5 shadow-2xs cursor-pointer transition flex flex-col justify-between gap-3">
         <div class="space-y-1">
           <div class="flex items-center justify-between">
             <span class="text-xs font-extrabold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800">📁 フォルダ</span>
             <span class="text-xs font-bold text-slate-500">${f.folder_decks?.length ?? 0}セット</span>
           </div>
-          <h3 class="text-base font-extrabold text-slate-900 line-clamp-1">${escapeHtml(f.title || '無題のフォルダ')}</h3>
-          <p class="text-xs text-slate-500 line-clamp-1">${escapeHtml(f.description || '説明なし')}</p>
+          <h3 class="text-base font-extrabold text-slate-900 line-clamp-1">${safeEscape(f.title || '無題のフォルダ')}</h3>
+          <p class="text-xs text-slate-500 line-clamp-1">${safeEscape(f.description || '説明なし')}</p>
         </div>
         <div class="text-xs font-extrabold text-amber-700 text-right">フォルダを開く →</div>
       </div>
@@ -850,15 +833,15 @@ export function renderLibraryClasses() {
   listEl.innerHTML = classes
     .map(
       (c) => `
-      <div data-open-class-id="${escapeHtml(c.id)}" role="button" tabindex="0"
+      <div data-open-class-id="${safeEscape(c.id)}" role="button" tabindex="0"
         class="bg-white hover:bg-indigo-50/40 rounded-2xl border border-slate-200/90 hover:border-indigo-300 p-5 shadow-2xs cursor-pointer transition flex flex-col justify-between gap-3">
         <div class="space-y-1">
           <div class="flex items-center justify-between">
             <span class="text-xs font-extrabold px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-700">🏫 クラス</span>
-            <code class="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(c.invite_code || '')}</code>
+            <code class="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${safeEscape(c.invite_code || '')}</code>
           </div>
-          <h3 class="text-base font-extrabold text-slate-900 line-clamp-1">${escapeHtml(c.name || 'クラス')}</h3>
-          <p class="text-xs text-slate-500 line-clamp-1">${escapeHtml(c.description || '説明なし')}</p>
+          <h3 class="text-base font-extrabold text-slate-900 line-clamp-1">${safeEscape(c.name || 'クラス')}</h3>
+          <p class="text-xs text-slate-500 line-clamp-1">${safeEscape(c.description || '説明なし')}</p>
         </div>
         <div class="text-xs font-extrabold text-indigo-600 text-right">クラスを開く →</div>
       </div>
@@ -1011,7 +994,7 @@ export function renderCalendarView() {
                     .slice(0, 2)
                     .map(
                       (ev) =>
-                        `<div class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 truncate">${escapeHtml(
+                        `<div class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 truncate">${safeEscape(
                           ev.title
                         )}</div>`
                     )
@@ -1054,12 +1037,12 @@ function renderSelectedCalendarEvents() {
       (ev) => `
       <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
         <div>
-          <p class="text-sm font-extrabold text-slate-900">${escapeHtml(ev.title)}</p>
-          ${ev.description ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(ev.description)}</p>` : ''}
+          <p class="text-sm font-extrabold text-slate-900">${safeEscape(ev.title)}</p>
+          ${ev.description ? `<p class="text-xs text-slate-500 mt-0.5">${safeEscape(ev.description)}</p>` : ''}
         </div>
         ${
           ev.linked_deck_id
-            ? `<button type="button" data-open-deck-id="${escapeHtml(
+            ? `<button type="button" data-open-deck-id="${safeEscape(
                 ev.linked_deck_id
               )}" class="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shrink-0">対策セットを開く →</button>`
             : ''
