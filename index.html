@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <!-- Google Identity Services (Googleスプレッドシート直接連携用) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -1733,6 +1734,18 @@
         <button type="button" id="execute-merge-decks-btn" disabled
           class="px-5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:text-slate-500 text-white shadow-sm transition">
           ✨ 新しい単語帳として統合する
+        </button>
+      </div>
+    </div>
+  </div>
+  <!-- 📢 Admin配信・フルスクリーンお知らせモーダル -->
+  <div id="system-announcement-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/20 flex flex-col max-h-[90vh] animate-[fadeIn_0.25s_ease-out]">
+      <div id="system-announcement-body" class="overflow-y-auto flex-1"></div>
+      <div class="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex justify-center shrink-0">
+        <button type="button" id="close-system-announcement-btn"
+          class="w-full sm:w-auto min-w-[220px] px-8 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-sm font-extrabold shadow-md transition">
+          閉じる
         </button>
       </div>
     </div>
