@@ -263,6 +263,8 @@ export async function handleInitialRouting() {
       await renderHomeCompactSummaries(safeLogs);
     }
   }
+  // handleInitialRouting() の一番最後に追加
+  await checkAndShowSystemAnnouncement();
 }
 
 async function refreshAccountSecurityUI() {
@@ -949,4 +951,70 @@ export function initAuthSession() {
       }
     }
   });
+}
+
+// ==========================================================================
+// 📢 Admin配信・フルスクリーンお知らせの表示＆既読管理
+// ==========================================================================
+const READ_ANNOUNCEMENTS_KEY = 'sc_read_announcements_v1';
+
+function getReadAnnouncementTokens() {
+  try {
+    return JSON.parse(localStorage.getItem(READ_ANNOUNCEMENTS_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function markAnnouncementAsRead(token) {
+  try {
+    const list = getReadAnnouncementTokens();
+    if (!list.includes(token)) {
+      list.push(token);
+      localStorage.setItem(READ_ANNOUNCEMENTS_KEY, JSON.stringify(list));
+    }
+  } catch {}
+}
+
+export async function checkAndShowSystemAnnouncement() {
+  const modal = document.getElementById('system-announcement-modal');
+  const bodyEl = document.getElementById('system-announcement-body');
+  const closeBtn = document.getElementById('close-system-announcement-btn');
+  if (!modal || !bodyEl || !closeBtn) return;
+
+  const nowIso = new Date().toISOString();
+  const { data, error } = await supabaseClient
+    .from('system_announcements')
+    .select('*')
+    .eq('is_active', true)
+    .lte('starts_at', nowIso)
+    .or(`ends_at.is.null,ends_at.gte.${nowIso}`)
+    .order('created_at', { ascending: false });
+
+  if (error || !data || data.length === 0) return;
+
+  const readTokens = getReadAnnouncementTokens();
+  // 未読の最新1件を取得（id + reset_version の組み合わせで既読判定）
+  const unread = data.find((ann) => {
+    const token = `${ann.id}:v${ann.reset_version || 1}`;
+    return !readTokens.includes(token);
+  });
+
+  if (!unread) return;
+
+  const cleanHtml = window.DOMPurify
+    ? window.DOMPurify.sanitize(unread.html_content || '', {
+        ALLOWED_TAGS: ['div', 'span', 'p', 'br', 'strong', 'b', 'em', 'i', 'u', 'a', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'img', 'hr'],
+        ALLOWED_ATTR: ['class', 'href', 'target', 'rel', 'src', 'alt', 'style']
+      })
+    : unread.html_content || '';
+
+  bodyEl.innerHTML = cleanHtml;
+  modal.classList.remove('hidden');
+
+  const currentToken = `${unread.id}:v${unread.reset_version || 1}`;
+  closeBtn.onclick = () => {
+    markAnnouncementAsRead(currentToken);
+    modal.classList.add('hidden');
+  };
 }
