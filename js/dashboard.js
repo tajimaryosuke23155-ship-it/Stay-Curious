@@ -21,7 +21,7 @@ let cachedDeckLogTimes = {};
 // ライブラリ内の現在状態
 let currentLibraryTab = 'sets';       // 'sets' | 'folders' | 'classes'
 let currentSetFilter = 'mine';        // 'mine' | 'saved' | 'public'
-let currentSetSort = 'last_studied';  // 'last_studied' | 'created_or_edited' | 'name'
+let currentSetSort = 'last_studied';  // 'last_studied' | 'likes' | 'created_or_edited' | 'name'
 
 // バッジコレクションの現在フィルター状態
 let cachedEvaluatedBadges = [];
@@ -58,6 +58,11 @@ function renderDeckCardHtml(deck, options = {}) {
     ? `最終学習: ${new Date(lastStudiedTs).toLocaleDateString('ja-JP')}`
     : `作成日: ${new Date(deck.created_at).toLocaleDateString('ja-JP')}`;
 
+  const likesCount = Number(deck.likes_count || 0);
+  const likesBadge = (isPublic || likesCount > 0)
+    ? `<span class="text-[11px] font-bold text-rose-500">❤️ ${likesCount}</span>`
+    : '';
+
   const footerLeft = (isSaved || isPublic)
     ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-600 hover:text-indigo-600 hover:underline font-medium flex items-center gap-1">👤 ${escapeHtml(creatorName)}</button>`
     : `<span class="text-xs text-slate-400">${dateInfo}</span>`;
@@ -77,7 +82,10 @@ function renderDeckCardHtml(deck, options = {}) {
       </div>
       <div class="flex justify-between items-center mt-4 pt-2.5 border-t border-slate-100">
         ${footerLeft}
-        <span class="text-xs text-indigo-600 font-bold">開く →</span>
+        <div class="flex items-center gap-2.5">
+          ${likesBadge}
+          <span class="text-xs text-indigo-600 font-bold">開く →</span>
+        </div>
       </div>
     </div>
   `;
@@ -88,6 +96,9 @@ function renderDeckCardHtml(deck, options = {}) {
  */
 function sortDecksList(decks, sortMode) {
   const arr = [...decks];
+  if (sortMode === 'likes') {
+    return arr.sort((a, b) => Number(b.likes_count || 0) - Number(a.likes_count || 0));
+  }
   if (sortMode === 'name') {
     return arr.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ja'));
   }
@@ -127,7 +138,6 @@ export function renderLibrarySetsGrid() {
     renderOpts = { isSaved: true };
   } else {
     sourceList = [...cachedPublicDecks];
-    // ピックアップ中の単語帳（自分の公開セット含む）が未含有なら先頭に追加
     cachedFeaturedDecks.forEach(fd => {
       if (!sourceList.some(d => d.id === fd.id)) {
         sourceList.unshift(fd);
@@ -318,6 +328,7 @@ function renderHomeFeaturedSection() {
     const title = escapeHtml(deck.title || '無題');
     const creatorName = escapeHtml(state.profileCache[deck.user_id] || '公式・運営');
     const subText = deck.textbook_name ? escapeHtml(deck.textbook_name) : 'おすすめ単語帳';
+    const likesCount = Number(deck.likes_count || 0);
 
     return `
       <div onclick="window.openDeck('${deck.id}')" class="bg-white hover:bg-amber-50/40 rounded-2xl border-2 border-amber-300/80 hover:border-amber-400 p-4 shadow-2xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-3 group">
@@ -326,7 +337,7 @@ function renderHomeFeaturedSection() {
             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-2xs truncate">
               🌟 運営ピックアップ
             </span>
-            <span class="text-[11px] font-extrabold text-slate-400 shrink-0">🃏 セット</span>
+            <span class="text-[11px] font-bold text-rose-500 shrink-0">❤️ ${likesCount}</span>
           </div>
           <h3 class="text-sm font-extrabold text-slate-900 group-hover:text-indigo-700 line-clamp-2 leading-snug">
             ${title}
