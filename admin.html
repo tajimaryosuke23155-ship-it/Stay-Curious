@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Stay Curious! 開発者管理コンソール</title>
+  <link rel="icon" type="image/png" href="./Logo.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -24,7 +25,7 @@
           <span class="w-8 h-8 rounded-xl bg-indigo-600 flex items-center justify-center text-base">🛠️</span>
           <div>
             <h1 class="text-base md:text-lg font-extrabold tracking-tight">Stay Curious! 開発者コンソール</h1>
-            <p class="text-[10px] text-slate-400">フィードバック管理・フルスクリーンお知らせ配信</p>
+            <p class="text-[10px] text-slate-400">フィードバック・お知らせ配信・ピックアップ・サービス統計</p>
           </div>
         </div>
         <div class="flex items-center gap-2">
@@ -39,15 +40,23 @@
     </header>
 
     <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
-      <!-- メインモード切り替えタブ -->
-      <div class="grid grid-cols-2 gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs">
+      <!-- メインモード切り替えタブ（4タブ） -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs">
         <button type="button" data-admin-section="feedback"
-          class="admin-main-section-tab py-2.5 px-4 rounded-xl text-xs md:text-sm font-extrabold bg-slate-900 text-white transition">
-          🛠️ フィードバック・通報管理
+          class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition">
+          🛠️ フィードバック管理
         </button>
         <button type="button" data-admin-section="announcements"
-          class="admin-main-section-tab py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:bg-slate-100 transition">
-          📢 フルスクリーンお知らせ配信
+          class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
+          📢 全画面お知らせ配信
+        </button>
+        <button type="button" data-admin-section="featured"
+          class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
+          🌟 運営ピックアップ
+        </button>
+        <button type="button" data-admin-section="analytics"
+          class="admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">
+          📊 サービス全体統計
         </button>
       </div>
 
@@ -107,7 +116,6 @@
       <!-- ============================================================== -->
       <section id="admin-pane-announcements" class="hidden space-y-6">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <!-- 左：作成・編集フォーム（6カラム） -->
           <div class="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
@@ -121,7 +129,6 @@
 
             <input type="hidden" id="ann-edit-id" value="">
 
-            <!-- ワンクリックHTMLテンプレート -->
             <div class="space-y-1.5">
               <label class="block text-xs font-extrabold text-slate-700">🎨 ワンクリックHTMLテンプレート挿入</label>
               <div class="flex flex-wrap gap-1.5">
@@ -155,7 +162,6 @@
                 class="w-full border border-slate-300 rounded-xl p-3 text-xs font-mono bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"></textarea>
             </div>
 
-            <!-- 公開期間設定 -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
               <div>
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">🕒 公開開始日時 *</label>
@@ -185,14 +191,12 @@
             </div>
           </div>
 
-          <!-- 右：リアルタイムプレビュー枠（6カラム） -->
           <div class="lg:col-span-6 bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col space-y-3">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 class="text-sm font-extrabold text-slate-800">👁️ リアルタイムプレビュー（ユーザー画面の見え方）</h3>
               <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">自動サニタイズ済</span>
             </div>
 
-            <!-- 実際のフルスクリーン背景を模したプレビュー領域 -->
             <div class="flex-1 min-h-[420px] rounded-2xl bg-slate-900/85 p-5 flex flex-col items-center justify-center relative overflow-hidden">
               <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-white/20 flex flex-col">
                 <div id="ann-live-preview-body" class="overflow-y-auto max-h-[340px]"></div>
@@ -206,10 +210,80 @@
           </div>
         </div>
 
-        <!-- 配信済み・予約中一覧 -->
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
           <h3 class="text-base font-extrabold text-slate-900">📋 登録済みのお知らせ一覧</h3>
           <div id="admin-announcements-list" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- [セクション 3] 🌟 運営ピックアップ単語帳管理 -->
+      <!-- ============================================================== -->
+      <section id="admin-pane-featured" class="hidden space-y-6">
+        <div class="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 p-5 rounded-2xl space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-extrabold text-amber-950">🌟 現在の運営ピックアップ単語帳（<span id="featured-count-badge">0</span>件）</h2>
+              <p class="text-xs text-amber-800 mt-0.5">ここでONにした全体公開単語帳は、ユーザーのライブラリ「🌐 全体公開」の最上部に特別枠で表示されます。</p>
+            </div>
+          </div>
+          <div id="admin-featured-active-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-base font-extrabold text-slate-900">🌐 全体公開中の単語帳から選ぶ</h3>
+            <input type="text" id="admin-featured-search-input" placeholder="🔍 タイトル・教科書・作成者で検索..."
+              class="w-full sm:w-72 border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div id="admin-public-decks-catalog" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ============================================================== -->
+      <!-- [セクション 4] 📊 サービス全体統計（アナリティクス） -->
+      <!-- ============================================================== -->
+      <section id="admin-pane-analytics" class="hidden space-y-6">
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <p class="text-[11px] font-bold text-slate-500">👥 総登録ユーザー</p>
+            <p id="stat-svc-users" class="text-2xl font-black text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-emerald-200 shadow-2xs">
+            <p class="text-[11px] font-bold text-emerald-700">🔥 今日のアクティブ (DAU)</p>
+            <p id="stat-svc-dau" class="text-2xl font-black text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-indigo-200 shadow-2xs">
+            <p class="text-[11px] font-bold text-indigo-700">📅 週間アクティブ (WAU)</p>
+            <p id="stat-svc-wau" class="text-2xl font-black text-indigo-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-amber-200 shadow-2xs">
+            <p class="text-[11px] font-bold text-amber-700">🌐 全体公開セット数</p>
+            <p id="stat-svc-public-decks" class="text-2xl font-black text-amber-600 mt-1">0</p>
+          </div>
+          <div class="col-span-2 md:col-span-1 bg-white p-4 rounded-2xl border border-violet-200 shadow-2xs">
+            <p class="text-[11px] font-bold text-violet-700">✅ サービス累計解答数</p>
+            <p id="stat-svc-total-logs" class="text-2xl font-black text-violet-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">📈 直近14日間のサービス全体・日別解答数推移</h3>
+              <p class="text-xs text-slate-500 mt-0.5">全ユーザーが1日に解いた合計問題数（棒の上にアクティブ人数も表示）</p>
+            </div>
+            <span id="stat-svc-14d-summary" class="text-xs font-extrabold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700">14日間合計: 0問</span>
+          </div>
+          <div id="stat-svc-14d-chart" class="grid grid-cols-14 gap-1.5 items-end h-48 pt-6 border-b border-slate-100 pb-2"></div>
+        </div>
+
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">🏆 よく学習されている単語帳ランキング TOP10</h3>
+            <p class="text-xs text-slate-500 mt-0.5">全ユーザーの演習回数が多いセットです（全体公開セットはそのままピックアップ指定できます）</p>
+          </div>
+          <div id="stat-svc-top-decks" class="space-y-2.5"></div>
         </div>
       </section>
     </main>
@@ -228,6 +302,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/admin.js?v=3"></script>
+  <script type="module" src="js/admin.js?v=4"></script>
 </body>
 </html>
