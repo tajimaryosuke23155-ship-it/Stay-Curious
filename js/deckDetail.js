@@ -33,6 +33,90 @@ import { openDeckEditMode, exitDeckEditMode } from './deckEditor.js';
 
 let latestStatsByCard = {};
 let activeCardFilterMode = 'all';
+let isCurrentDeckLiked = false;
+let currentDeckLikesCount = 0;
+
+function updateLikeButtonUI() {
+  const btn = document.getElementById('toggle-like-deck-btn');
+  const icon = document.getElementById('like-deck-icon');
+  const countEl = document.getElementById('like-deck-count');
+  if (!btn || !icon || !countEl) return;
+
+  icon.textContent = isCurrentDeckLiked ? '❤️' : '🤍';
+  countEl.textContent = String(currentDeckLikesCount);
+  btn.title = isCurrentDeckLiked ? '高評価を取り消す' : 'この単語帳に高評価する';
+  btn.className = isCurrentDeckLiked
+    ? 'border-2 border-rose-400 bg-rose-100 hover:bg-rose-200 text-rose-800 px-3 py-2 rounded-xl font-extrabold text-xs shadow-2xs transition flex items-center gap-1'
+    : 'border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 px-3 py-2 rounded-xl font-bold text-xs shadow-2xs transition flex items-center gap-1';
+}
+
+// ❤️ 高評価トグル（ファイル読み込み直後にグローバル登録）
+window.handleToggleLikeDeck = async function() {
+  if (!state.currentUser) {
+    alert('ログインが必要です');
+    return;
+  }
+  if (!state.currentDeck) return;
+
+  const btn = document.getElementById('toggle-like-deck-btn');
+  if (btn) btn.disabled = true;
+
+  try {
+    const { data, error } = await supabaseClient.rpc('toggle_deck_like', {
+      p_deck_id: state.currentDeck.id
+    });
+    if (error) throw error;
+    if (data) {
+      isCurrentDeckLiked = Boolean(data.liked);
+      currentDeckLikesCount = Number(data.likes_count || 0);
+      state.currentDeck.likes_count = currentDeckLikesCount;
+      updateLikeButtonUI();
+    }
+  } catch (err) {
+    console.error('Like error:', err);
+    alert('高評価の更新に失敗しました: ' + (err.message || err));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+
+// 📋 複製して自分用にする（ファイル読み込み直後にグローバル登録）
+window.handleDuplicateDeck = async function() {
+  if (!state.currentUser) {
+    alert('ログインが必要です');
+    return;
+  }
+  if (!state.currentDeck) return;
+
+  const defaultTitle = `${state.currentDeck.title}（コピー）`;
+  const newTitle = prompt('自分の単語帳として複製します。新しいタイトルを入力してください:', defaultTitle);
+  if (newTitle === null) return;
+
+  const btn = document.getElementById('duplicate-deck-btn');
+  const origText = btn ? btn.textContent : '📋 複製';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '複製中...';
+  }
+  try {
+    const { data: newDeckId, error } = await supabaseClient.rpc('duplicate_deck', {
+      p_source_deck_id: state.currentDeck.id,
+      p_new_title: newTitle.trim() || defaultTitle
+    });
+    if (error) throw error;
+    invalidateGlobalSearchCache();
+    alert('自分の単語帳として複製しました！編集画面を開きます。');
+    await openDeck(newDeckId, 'edit', false);
+  } catch (err) {
+    console.error('Duplicate error:', err);
+    alert('複製に失敗しました: ' + (err.message || err));
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+};
 
 function setDeckToolsDrawerState(isOpen, targetTab = null) {
   const drawer = document.getElementById('deck-tools-drawer');
@@ -149,8 +233,11 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
     if (enterEditBtn) enterEditBtn.classList.add('hidden');
   }
 
-  await checkAndRenderSaveButton(deck.id);
-  await renderDeckFolderToggles(deck.id);
+  await Promise.all([
+    checkAndRenderLikeButton(deck),
+    checkAndRenderSaveButton(deck.id),
+    renderDeckFolderToggles(deck.id)
+  ]);
 
   if (initialToolTab && state.isDeckOwner) {
     setDeckToolsDrawerState(true, initialToolTab);
@@ -170,6 +257,24 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   } else {
     showView('detail');
   }
+}
+
+async function checkAndRenderLikeButton(deck) {
+  const btn = document.getElementById('toggle-like-deck-btn');
+  if (!btn) return;
+  currentDeckLikesCount = Number(deck.likes_count || 0);
+  isCurrentDeckLiked = false;
+
+  if (state.currentUser) {
+    const { data } = await supabaseClient
+      .from('deck_likes')
+      .select('deck_id')
+      .eq('deck_id', deck.id)
+      .eq('user_id', state.currentUser.id)
+      .maybeSingle();
+    isCurrentDeckLiked = Boolean(data);
+  }
+  updateLikeButtonUI();
 }
 
 function updateFilterChipUI() {
@@ -230,9 +335,9 @@ async function renderDeckClassShareToggles(deckId) {
   toggles.innerHTML = userClasses.map(cls => {
     const isShared = sharedSet.has(cls.id);
     return `
-      <button type="button" onclick="window.toggleDeckClassShare('${deckId}', '${cls.id}', ${isShared})"
+      <button type="button" onclick="window.toggleDeckClassShare('${deckId}','${cls.id}', ${isShared})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${isShared ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'}">
-        ${isShared ? '✓ ' : '+ '}${escapeHtml(cls.name)}
+        ${isShared ? '✓' : '+'}${escapeHtml(cls.name)}
       </button>
     `;
   }).join('');
@@ -251,9 +356,9 @@ async function renderDeckFolderToggles(deckId) {
   toggles.innerHTML = folders.map(folder => {
     const inFolder = (folder.folder_decks || []).some(fd => fd.deck_id === deckId);
     return `
-      <button type="button" onclick="window.toggleDeckFolder('${deckId}', '${folder.id}', ${inFolder})"
+      <button type="button" onclick="window.toggleDeckFolder('${deckId}','${folder.id}', ${inFolder})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${inFolder ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-300 hover:border-amber-400'}">
-        ${inFolder ? '✓ 📁 ' : '+ 📁 '}${escapeHtml(folder.title)}
+        ${inFolder ? '✓📁' : '+📁'}${escapeHtml(folder.title)}
       </button>
     `;
   }).join('');
@@ -263,14 +368,12 @@ export async function loadCardsAndStats(deckId) {
   const cardsListEl = document.getElementById('cards-list');
   cardsListEl.innerHTML = '<p class="text-slate-500 text-sm">カードと学習履歴を読み込み中...</p>';
   await loadUserStarredCards();
-
   let { data: cards, error } = await supabaseClient
     .from('cards')
     .select('*')
     .eq('deck_id', deckId)
     .order('position', { ascending: true })
     .order('created_at', { ascending: true });
-
   if (error && String(error.message || '').includes('position')) {
     const fallback = await supabaseClient
       .from('cards')
@@ -280,21 +383,17 @@ export async function loadCardsAndStats(deckId) {
     cards = fallback.data;
     error = fallback.error;
   }
-
   if (error) {
     cardsListEl.innerHTML = `<p class="text-rose-500 text-sm">読み込みエラー: ${escapeHtml(error.message)}</p>`;
     return;
   }
-
   state.currentCards = (cards || []).map(c => ({
     ...c,
     tags: Array.isArray(c.tags) ? c.tags : []
   }));
-
   document.getElementById('cards-count').textContent = state.currentCards.length;
   document.getElementById('stat-total-cards').textContent = `${state.currentCards.length}枚`;
   updateDeckStarCountUI();
-
   if (state.currentCards.length === 0) {
     state.weakCards = [];
     latestStatsByCard = {};
@@ -308,7 +407,6 @@ export async function loadCardsAndStats(deckId) {
     document.getElementById('empty-deck-open-edit-btn')?.addEventListener('click', () => enterEditModeFromDetail(false));
     return;
   }
-
   const cardIds = state.currentCards.map(c => c.id);
   const { data: logs } = await supabaseClient
     .from('learning_logs')
@@ -316,7 +414,6 @@ export async function loadCardsAndStats(deckId) {
     .eq('user_id', state.currentUser.id)
     .in('card_id', cardIds)
     .order('reviewed_at', { ascending: false });
-
   const statsByCard = {};
   let totalAttempts = 0;
   let totalCorrect = 0;
@@ -328,13 +425,11 @@ export async function loadCardsAndStats(deckId) {
     if (log.is_correct) statsByCard[log.card_id].correct++;
   });
   latestStatsByCard = statsByCard;
-
   state.weakCards = state.currentCards.filter(card => {
     const st = statsByCard[card.id];
     if (!st || st.attempts === 0) return false;
     return st.lastResult === false || (st.correct / st.attempts) < 0.7;
   });
-
   updateStatsUI(totalAttempts, totalCorrect, state.weakCards.length);
   renderFilteredCardsList();
 }
@@ -342,14 +437,12 @@ export async function loadCardsAndStats(deckId) {
 export function renderFilteredCardsList() {
   const cardsListEl = document.getElementById('cards-list');
   if (!cardsListEl) return;
-
   const rawQuery = document.getElementById('deck-card-search-input')?.value.trim().toLowerCase() || '';
   const filteredCards = state.currentCards.filter(card => {
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
     if (activeCardFilterMode === 'weak' && !isWeak) return false;
     if (activeCardFilterMode === 'starred' && !isStarred) return false;
-
     if (rawQuery) {
       const plain = extractCardPlainText(card).toLowerCase();
       const meta = `${card.page_number !== null && card.page_number !== undefined ? `p.${card.page_number} ${card.page_number}` : ''} ${card.question_number || ''}`.toLowerCase();
@@ -358,12 +451,10 @@ export function renderFilteredCardsList() {
     }
     return true;
   });
-
   if (filteredCards.length === 0) {
     cardsListEl.innerHTML = '<p class="text-slate-500 text-xs bg-white p-4 rounded-xl border border-slate-200/80 text-center">条件に一致するカードがありません。</p>';
     return;
   }
-
   const typeBadgeMap = {
     basic: { label: '一問一答', color: 'bg-blue-100 text-blue-700' },
     three_way: { label: '3面カード', color: 'bg-teal-100 text-teal-800' },
@@ -371,21 +462,18 @@ export function renderFilteredCardsList() {
     multi_element: { label: '複数要素', color: 'bg-purple-100 text-purple-700' },
     cloze: { label: '穴埋め', color: 'bg-emerald-100 text-emerald-700' }
   };
-
   cardsListEl.innerHTML = filteredCards.map((card, idx) => {
     const badge = typeBadgeMap[card.card_type] || { label: card.card_type, color: 'bg-slate-100 text-slate-700' };
     const st = latestStatsByCard[card.id];
     const isWeak = state.weakCards.some(w => w.id === card.id);
     const isStarred = state.starredCardIds.has(card.id);
     const fontClass = getFontClass(card.content?.font);
-
     let accuracyHtml = '<span class="text-xs text-slate-400">未学習</span>';
     if (st && st.attempts > 0) {
       const pct = Math.round((st.correct / st.attempts) * 100);
       const rateColor = pct >= 80 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600';
       accuracyHtml = `<span class="text-xs font-semibold ${rateColor}">正答率 ${pct}%(${st.correct}/${st.attempts})</span>`;
     }
-
     let summaryHtml = '';
     if (card.card_type === 'basic') {
       summaryHtml = `
@@ -437,16 +525,13 @@ export function renderFilteredCardsList() {
         ${renderCardImageHtml(card.content.image, 'max-h-28')}
       `;
     }
-
     const metaText = [
       card.page_number !== null && card.page_number !== undefined ? `P.${card.page_number}` : '',
       card.question_number || ''
     ].filter(Boolean).join(' / ');
-
     const tagsHtml = (card.tags || []).map(t =>
       `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`
     ).join('');
-
     return `
       <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-2xs border ${isWeak ? 'border-rose-200' : 'border-slate-200/80'} space-y-3">
         <div class="flex justify-between items-start gap-3">
@@ -527,7 +612,6 @@ export function initDeckDetailEvents() {
       cardSearchInput.focus();
     });
   }
-
   document.querySelectorAll('.card-filter-chip').forEach(btn => {
     btn.addEventListener('click', () => {
       activeCardFilterMode = btn.dataset.cardFilter || 'all';
@@ -551,7 +635,6 @@ export function initDeckDetailEvents() {
 
   document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
     if (!state.currentDeck || !state.isDeckOwner) return;
-    // iPad(WebKit)のPATCH通信エラー回避のためRPC(POST)で更新
     const { data, error } = await supabaseClient.rpc('update_deck_settings', {
       p_deck_id: state.currentDeck.id,
       p_visibility: e.target.value
@@ -579,7 +662,6 @@ export function initDeckDetailEvents() {
   });
 
   initImportExportEvents(loadCardsAndStats);
-
   window.openDeck = openDeck;
 
   window.toggleDeckClassShare = async function(deckId, classId, currentlyShared) {
@@ -602,7 +684,6 @@ export function initDeckDetailEvents() {
     await renderDeckFolderToggles(deckId);
   };
 
-  // 閲覧モードでの個別カード削除
   window.deleteCard = async function(cardId) {
     if (!state.isDeckOwner || !confirm('このカードを削除しますか？')) return;
     const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
@@ -613,7 +694,6 @@ export function initDeckDetailEvents() {
     }
   };
 
-  // 個別編集フォーム内での既存タグワンタップ追加/解除
   window.toggleInlineEditTag = function(cardId, tag) {
     const input = document.getElementById(`edit-tags-${cardId}`);
     if (!input) return;
@@ -623,18 +703,15 @@ export function initDeckDetailEvents() {
     input.value = [...cur].join(', ');
   };
 
-  // 閲覧モードでの個別カード編集フォーム展開
   window.openEditCard = function(cardId) {
     if (!state.isDeckOwner) return;
     const card = state.currentCards.find(c => c.id === cardId);
     const formBox = document.getElementById(`card-edit-form-${cardId}`);
     if (!card || !formBox) return;
-
     if (!formBox.classList.contains('hidden')) {
       formBox.classList.add('hidden');
       return;
     }
-
     const currentFont = card.content?.font || 'sans';
     const fontSelectHtml = `
       <div class="flex items-center justify-end gap-2">
@@ -644,7 +721,6 @@ export function initDeckDetailEvents() {
         </select>
       </div>
     `;
-
     let fieldsHtml = '';
     if (card.card_type === 'basic') {
       fieldsHtml = `
@@ -719,7 +795,6 @@ export function initDeckDetailEvents() {
         </div>
       `;
     }
-
     const existingDeckTags = collectUniqueTags(state.currentCards);
     const cardTags = Array.isArray(card.tags) ? card.tags : [];
     const tagQuickChips = existingDeckTags.length > 0
@@ -727,7 +802,7 @@ export function initDeckDetailEvents() {
         <div class="flex flex-wrap items-center gap-1 mt-1">
           <span class="text-[10px] text-slate-400">既存タグ:</span>
           ${existingDeckTags.map(t => `
-            <button type="button" onclick="window.toggleInlineEditTag('${cardId}', '${escapeHtml(t)}')"
+            <button type="button" onclick="window.toggleInlineEditTag('${cardId}','${escapeHtml(t)}')"
               class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-300 bg-white text-slate-600 hover:border-indigo-400">
               +${escapeHtml(t)}
             </button>
@@ -735,7 +810,6 @@ export function initDeckDetailEvents() {
         </div>
       `
       : '';
-
     formBox.innerHTML = `
       ${fontSelectHtml}
       ${fieldsHtml}
@@ -764,15 +838,12 @@ export function initDeckDetailEvents() {
     bindImagePickers(formBox);
   };
 
-  // 閲覧モードでの個別カード保存
   window.saveEditedCard = async function(cardId) {
     if (!state.isDeckOwner || !state.currentDeck) return;
     const card = state.currentCards.find(c => c.id === cardId);
     if (!card) return;
-
     const font = document.getElementById(`edit-font-${cardId}`)?.value || 'sans';
     let newContent = null;
-
     if (card.card_type === 'basic') {
       const frontObj = getRichEditorValue(`edit-front-${cardId}`);
       const backObj = getRichEditorValue(`edit-back-${cardId}`);
@@ -823,13 +894,10 @@ export function initDeckDetailEvents() {
       if (!clozeObj.text || [...clozeObj.text.matchAll(/\{\{(.+?)\}\}/g)].length === 0) return alert('空欄部分を {{答え}} で囲んでください');
       newContent = { text: clozeObj.html, image, font };
     }
-
     const pageStr = document.getElementById(`edit-page-${cardId}`).value;
     const pageVal = pageStr !== '' ? parseInt(pageStr, 10) : null;
     const qNumVal = document.getElementById(`edit-qnum-${cardId}`).value.trim() || null;
     const tagsVal = parseTagsInput(document.getElementById(`edit-tags-${cardId}`)?.value || '');
-
-    // iPad(WebKit)のPATCH通信エラー回避のためRPC(POST)で更新
     const { error } = await supabaseClient.rpc('update_card_item', {
       p_card_id: cardId,
       p_content: newContent,
@@ -837,7 +905,6 @@ export function initDeckDetailEvents() {
       p_question_number: qNumVal,
       p_tags: tagsVal
     });
-
     if (error) alert(`カード更新エラー: ${error.message}`);
     else {
       trackRecentAccess('decks', state.currentDeck.id);
