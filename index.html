@@ -112,14 +112,12 @@
           <img src="./Logo.png" alt="Stay Curious!" class="h-8 sm:h-9 w-auto object-contain">
         </div>
       </div>
-
       <!-- 右：＋新規作成 / プロフィールアイコン / ログアウト -->
       <div id="user-status" class="hidden flex items-center gap-2 sm:gap-2.5">
         <button id="open-quick-create-btn" type="button" title="新規作成（単語帳・フォルダ・クラス）" aria-label="新規作成"
           class="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-lg font-extrabold shadow-xs transition flex items-center justify-center shrink-0">
           ＋
         </button>
-
         <!-- プロフィールアイコン（押すとマイプロフィール画面へ移動） -->
         <button id="header-my-profile-btn" type="button" title="マイプロフィールを見る"
           class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200/80 transition">
@@ -128,7 +126,6 @@
         </button>
         <!-- 既存auth.js互換用の非表示トリガー（マイプロフィール画面内の編集ボタンから連動） -->
         <button id="edit-profile-btn" type="button" class="hidden" aria-hidden="true"></button>
-
         <button id="logout-btn" type="button" title="ログアウト"
           class="text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 px-2.5 py-2 rounded-xl font-bold transition shrink-0">
           ログアウト
@@ -136,7 +133,6 @@
       </div>
     </div>
   </header>
-
   <!-- 左スライド・ドロワーメニュー -->
   <div id="nav-drawer-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
   <aside id="nav-drawer-panel" class="fixed top-0 left-0 bottom-0 z-50 w-72 sm:w-80 max-w-[82vw] bg-white border-r border-slate-200 shadow-2xl -translate-x-full flex flex-col justify-between overflow-visible">
@@ -145,7 +141,6 @@
         <img src="./Logo.png" alt="Stay Curious!" class="h-10 w-auto object-contain">
         <button id="close-nav-drawer-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">✕</button>
       </div>
-
       <!-- メインナビゲーション -->
       <nav class="space-y-1 text-sm font-bold">
         <!-- 1. ホーム -->
@@ -153,13 +148,11 @@
           <span class="text-base">🏠</span>
           <span>ホーム</span>
         </button>
-
         <!-- 2. ライブラリ -->
         <button type="button" data-nav-target="library" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition">
           <span class="text-base">📚</span>
           <span>ライブラリ</span>
         </button>
-
         <!-- 3. 通知（ボタンを押すと右横に画面の半分幅で展開） -->
         <div>
           <button id="open-notif-popover-btn" type="button" aria-expanded="false"
@@ -174,7 +167,6 @@
             </span>
           </button>
         </div>
-
         <!-- 4. カレンダー -->
         <button type="button" data-nav-target="calendar" class="nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition">
           <span class="flex items-center gap-3">
@@ -183,13 +175,11 @@
           </span>
           <span id="drawer-calendar-badge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">0</span>
         </button>
-
         <!-- 5. 学習レポート -->
         <button type="button" data-nav-target="stats" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition">
           <span class="text-base">📊</span>
           <span>学習レポート</span>
         </button>
-
         <!-- 6. ご意見・リクエスト -->
         <button type="button" id="drawer-feedback-btn" data-nav-target="feedback" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900">
           <span class="text-base">💡</span>
@@ -197,13 +187,11 @@
         </button>
       </nav>
     </div>
-
     <div class="p-4 border-t border-slate-100 shrink-0">
       <button id="drawer-quick-create-btn" type="button" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl shadow-xs transition">
         ＋ 新規作成（セット・フォルダ・クラス）
       </button>
     </div>
-
     <!-- 通知センター展開パネル（ドロワーのすぐ右横・画面の約半分サイズ） -->
     <div id="notif-popover"
       class="hidden fixed md:absolute top-4 md:top-3 left-4 md:left-[calc(100%+12px)] z-50 w-[calc(100vw-2rem)] md:w-[50vw] max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
@@ -215,7 +203,6 @@
           <button type="button" id="close-notif-side-btn" title="閉じる" class="text-xs px-2 py-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 font-bold transition">✕</button>
         </div>
       </div>
-
       <!-- 通知一覧ペイン -->
       <div id="notif-list-pane" class="p-4 space-y-3 overflow-y-auto flex-1">
         <div class="flex gap-1.5">
@@ -225,7 +212,6 @@
         </div>
         <div id="notif-list-container" class="max-h-[62vh] overflow-y-auto space-y-2 pr-1"></div>
       </div>
-
       <!-- 通知設定ペイン -->
       <div id="notif-settings-pane" class="hidden p-4 space-y-3 text-xs bg-white overflow-y-auto flex-1">
         <p class="font-extrabold text-slate-800 text-sm">⚙️ 通知・リマインド設定</p>
@@ -256,7 +242,6 @@
     </div>
   </aside>
   
-
   <!-- カレンダー予定追加・編集モーダル -->
   <div id="calendar-event-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-100 max-h-[90vh] overflow-y-auto">
@@ -321,7 +306,6 @@
             </select>
           </div>
         </div>
-
         <!-- 📌 ホーム画面のカウントダウンに固定するスイッチ -->
         <label class="flex items-center justify-between p-3 rounded-xl bg-indigo-50/80 border border-indigo-200/80 cursor-pointer select-none hover:bg-indigo-50 transition">
           <div class="pr-2">
@@ -333,7 +317,6 @@
             <div class="w-10 h-6 bg-slate-300 rounded-full peer peer-checked:bg-indigo-600 transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-4 shadow-2xs"></div>
           </div>
         </label>
-
         <div>
           <label class="block font-bold text-slate-600 mb-1">📚 対策する単語帳を紐づける（任意）</label>
           <select id="cal-ev-linked-deck" class="w-full border border-slate-300 rounded-xl p-2.5 bg-white"></select>
@@ -348,7 +331,6 @@
       </button>
     </div>
   </div>
-
   
   <!-- クイック新規作成モーダル（セット / フォルダ / クラス） -->
   <div id="quick-create-modal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
@@ -419,7 +401,6 @@
       </form>
     </div>
   </div>
-
   <!-- リッチ・プロフィール＆アカウント管理モーダル -->
   <div id="profile-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden">
@@ -480,7 +461,6 @@
             </div>
           </div>
         </div>
-
         <div id="prof-panel-account" class="hidden space-y-5">
           <div id="account-feedback-banner" class="hidden text-xs p-3 rounded-xl font-semibold"></div>
           <div class="border border-slate-200 rounded-2xl p-4 space-y-2.5">
@@ -544,7 +524,6 @@
       </div>
     </div>
   </div>
-
   <!-- メインコンテンツ領域 -->
   <main class="max-w-5xl w-full mx-auto px-4 py-6 flex-1">
     <!-- 1. 認証画面（未ログイン時） -->
@@ -707,7 +686,6 @@
         </form>
       </div>
     </section>
-
     <!-- 2. ダッシュボード（ホーム / ライブラリ / 学習レポート / カレンダー / ご意見・リクエスト 統合ビュー） -->
     <section id="dashboard-section" class="hidden space-y-8">
       <!-- [サブビュー A] 🏠 ホーム -->
@@ -725,7 +703,6 @@
           </div>
           <div id="home-global-search-results" class="hidden mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 space-y-4"></div>
         </div>
-
         <!-- 2. 「〇〇〇〇まであと〇〇日」大強調カウントダウンカード（タップでカレンダーへ） -->
         <div id="home-event-countdown-card" data-go-subview="calendar" role="button" tabindex="0"
           class="bg-gradient-to-r from-indigo-600 via-indigo-700 to-violet-700 text-white p-5 md:p-6 rounded-2xl shadow-md hover:shadow-lg hover:brightness-105 cursor-pointer transition flex flex-wrap items-center justify-between gap-4">
@@ -744,7 +721,6 @@
             <span id="home-countdown-unit" class="text-sm md:text-base font-extrabold text-white">日</span>
           </div>
         </div>
-
         <!-- 3. 連続学習日数 & 今日の目標進捗バナー -->
         <!-- 学習モチベーション・サマリーカード（連続記録・今日の目標リング・累計） -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -767,7 +743,6 @@
                 🌱 スタート
               </span>
             </div>
-
             <!-- 直近7日間のミニ達成ドット -->
             <div class="mt-4 pt-3 border-t border-orange-200/50">
               <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5">
@@ -779,7 +754,6 @@
               </div>
             </div>
           </div>
-
           <!-- 2. 今日の目標リングカード -->
           <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex items-center justify-between gap-4">
             <div class="min-w-0 flex-1 space-y-2">
@@ -795,7 +769,6 @@
                 <div id="home-daily-goal-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 0%"></div>
               </div>
             </div>
-
             <!-- 円形プログレスリング -->
             <div class="relative w-20 h-20 shrink-0 flex items-center justify-center">
               <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
@@ -809,7 +782,6 @@
               </div>
             </div>
           </div>
-
           <!-- 3. 累計実績＆詳細レポート導線カード -->
           <div data-go-subview="stats" class="bg-white hover:bg-slate-50/80 rounded-2xl border border-slate-200/80 hover:border-indigo-300 p-5 shadow-2xs cursor-pointer transition flex flex-col justify-between group">
             <div class="flex items-center justify-between">
@@ -819,7 +791,6 @@
               </span>
               <span class="text-xs font-extrabold text-indigo-600 group-hover:translate-x-0.5 transition-transform">レポート →</span>
             </div>
-
             <div class="grid grid-cols-2 gap-3 my-3">
               <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100">
                 <p class="text-[10px] font-bold text-slate-400">累計回答数</p>
@@ -830,12 +801,21 @@
                 <p id="home-accuracy" class="text-lg font-black text-emerald-600 mt-0.5">--%</p>
               </div>
             </div>
-
             <p class="text-[10px] font-semibold text-slate-400 text-right">タップして曜日別・習熟度グラフを見る</p>
           </div>
         </div>
-
-        <!-- 4. 🕒 最近のコンテンツ（セット＋フォルダから合計8件 → ライブラリのセットタブへ遷移） -->
+        <!-- 4. 🌟 運営ピックアップ（Admin画面から指定されたおすすめ単語帳・フォルダ） -->
+        <div id="home-featured-decks-section" class="hidden space-y-3 bg-gradient-to-br from-amber-50/80 via-white to-indigo-50/40 p-4 md:p-5 rounded-2xl border border-amber-200/80 shadow-2xs">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <span>🌟 運営ピックアップ</span>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">おすすめ教材</span>
+            </h2>
+            <button type="button" id="home-go-public-library-btn" class="text-xs font-bold text-indigo-600 hover:underline">全体公開セットを見る →</button>
+          </div>
+          <div id="home-featured-decks-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+        </div>
+        <!-- 5. 🕒 最近のコンテンツ（セット＋フォルダから合計8件 → ライブラリのセットタブへ遷移） -->
         <div class="space-y-3">
           <div class="flex justify-between items-center">
             <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
@@ -846,8 +826,7 @@
           </div>
           <div id="home-recent-contents-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
         </div>
-
-        <!-- 5. 🏫 最近のクラス（最大4件 → ライブラリのクラスタブへ遷移） -->
+        <!-- 6. 🏫 最近のクラス（最大4件 → ライブラリのクラスタブへ遷移） -->
         <div class="space-y-3">
           <div class="flex justify-between items-center">
             <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
@@ -858,7 +837,6 @@
           <div id="home-classes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
         </div>
       </div>
-
       <!-- [サブビュー B] 📚 統合ライブラリ（セット / フォルダ / クラス） -->
       <div id="dash-subview-library" class="hidden space-y-6">
         <!-- ライブラリヘッダー＆3大タブ切り替え -->
@@ -879,7 +857,6 @@
               </div>
             </div>
           </div>
-
           <!-- メインタブ：セット / フォルダ / クラス -->
           <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1.5 rounded-2xl">
             <button type="button" data-lib-tab="sets"
@@ -896,7 +873,6 @@
             </button>
           </div>
         </div>
-
         <!-- [ライブラリタブ 1] 🃏 セット -->
         <div id="lib-pane-sets" class="lib-pane space-y-4">
           <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
@@ -915,7 +891,6 @@
                 🌐 全体公開
               </button>
             </div>
-
             <!-- 並び替え（自分の最終学習日時 / 作成日（最終編集日） / 名前） -->
             <div class="flex items-center gap-2 ml-auto">
               <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
@@ -926,10 +901,8 @@
               </select>
             </div>
           </div>
-
           <div id="library-sets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
-
         <!-- [ライブラリタブ 2] 📁 フォルダ -->
         <div id="lib-pane-folders" class="lib-pane hidden space-y-4">
           <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
@@ -942,16 +915,13 @@
               </select>
             </div>
           </div>
-
           <form id="create-folder-form" class="bg-white p-4 rounded-2xl border border-slate-200/80 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
             <input type="text" id="new-folder-title" class="border border-slate-300 rounded-xl p-2.5 text-xs" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
             <input type="text" id="new-folder-desc" class="border border-slate-300 rounded-xl p-2.5 text-xs" placeholder="メモ・説明 (任意)">
             <button id="create-folder-btn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition">＋ フォルダを作成</button>
           </form>
-
           <div id="folders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
-
         <!-- [ライブラリタブ 3] 🏫 クラス -->
         <div id="lib-pane-classes" class="lib-pane hidden space-y-4">
           <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
@@ -964,7 +934,6 @@
               </select>
             </div>
           </div>
-
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <form id="create-class-form" class="bg-white p-5 rounded-2xl border border-slate-200/80 space-y-3" onsubmit="return false;">
               <h3 class="text-sm font-extrabold text-slate-800">＋ 新しいクラスを作成</h3>
@@ -983,11 +952,9 @@
               </div>
             </form>
           </div>
-
           <div id="classes-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
       </div>
-
       <!-- [サブビュー C] 📊 学習レポート＆実績バッジ -->
       <div id="dash-subview-stats" class="hidden space-y-6">
         <!-- 1. トップサマリー＆今日のノルマ -->
@@ -1006,7 +973,6 @@
               </button>
             </div>
           </div>
-
           <div class="bg-gradient-to-r from-indigo-50 via-purple-50/60 to-emerald-50/60 border border-indigo-200/80 p-4 rounded-2xl space-y-2">
             <div class="flex justify-between items-center">
               <span class="text-xs font-extrabold text-indigo-950">🎯 今日の学習目標進捗</span>
@@ -1016,7 +982,6 @@
               <div id="stats-daily-goal-bar" class="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
             </div>
           </div>
-
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div class="bg-gradient-to-br from-orange-50 to-amber-50 border border-amber-200 p-4 rounded-2xl text-center">
               <p class="text-xs font-bold text-amber-800">🔥 現在の連続記録</p>
@@ -1048,7 +1013,6 @@
             </div>
           </div>
         </div>
-
         <!-- 2. 直近14日間の推移グラフ ＆ 直近2ヶ月カレンダー -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <!-- 直近14日間グラフ（5カラム） -->
@@ -1063,7 +1027,6 @@
               <span id="stats-14days-avg" class="text-indigo-600">1日平均: 0問</span>
             </div>
           </div>
-
           <!-- 2ヶ月学習カレンダー（7カラム） -->
           <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
             <div class="flex flex-wrap justify-between items-center gap-2">
@@ -1085,7 +1048,6 @@
             <div id="monthly-activity-calendars" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
           </div>
         </div>
-
         <!-- 3. 苦手セットTOP3 ＆ 単語帳ごとの習熟度 ＆ 学習リズム -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
@@ -1097,13 +1059,11 @@
               <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700">弱点克服</span>
             </div>
             <div id="stats-weak-decks-list" class="space-y-2.5"></div>
-
             <div class="pt-3 border-t border-slate-100 space-y-3">
               <h4 class="text-xs font-extrabold text-slate-700">📚 よく学習しているセットの習熟度</h4>
               <div id="stats-deck-mastery-list" class="space-y-2.5"></div>
             </div>
           </div>
-
           <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between space-y-4">
             <div>
               <h3 class="text-base font-extrabold text-slate-900">⏱️ 曜日別・時間帯別の学習傾向</h3>
@@ -1113,7 +1073,6 @@
             <div id="stats-timeband-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-100 text-center"></div>
           </div>
         </div>
-
         <!-- 4. 本格バッジコレクション（全132個・獲得日付付き） -->
         <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
           <div class="flex flex-wrap justify-between items-center gap-3">
@@ -1129,7 +1088,6 @@
               <span id="stats-total-badges-count" class="text-xs font-extrabold px-3 py-1.5 rounded-full bg-indigo-600 text-white">獲得 0 / 132</span>
             </div>
           </div>
-
           <!-- カテゴリ切り替えタブ -->
           <div class="flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
             <button type="button" data-badge-group="all" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition">すべて</button>
@@ -1137,11 +1095,9 @@
             <button type="button" data-badge-group="streak" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700 transition">🔥 連続学習記録</button>
             <button type="button" data-badge-group="cumulative" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition">🏆 通算マイルストーン</button>
           </div>
-
           <div id="stats-achievements-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
         </div>
       </div>
-
       <!-- [サブビュー D] 📅 カレンダー -->
       <div id="dash-subview-calendar" class="hidden space-y-6">
         <!-- ヘッダー -->
@@ -1155,7 +1111,6 @@
             <span>＋ 予定を追加する</span>
           </button>
         </div>
-
         <!-- 直近カウントダウンバナー -->
         <div class="space-y-2">
           <div class="flex items-center justify-between">
@@ -1164,7 +1119,6 @@
           </div>
           <div id="calendar-upcoming-banner" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
         </div>
-
         <!-- メイン月間カレンダー -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
           <!-- 月切り替えバー＆カテゴリフィルター -->
@@ -1175,7 +1129,6 @@
               <button type="button" id="cal-next-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition">翌月 ▶</button>
               <button type="button" id="cal-today-btn" class="ml-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold transition">今日</button>
             </div>
-
             <!-- カテゴリフィルター -->
             <div class="flex flex-wrap items-center gap-1">
               <button type="button" data-cal-cat-filter="all" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-800 text-white transition">すべて</button>
@@ -1185,16 +1138,13 @@
               <button type="button" data-cal-cat-filter="personal" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-sky-50 transition">📘 個人</button>
             </div>
           </div>
-
           <!-- 曜日ヘッダー -->
           <div class="grid grid-cols-7 bg-slate-50/90 border-b border-slate-200 text-center text-[11px] font-extrabold text-slate-500 py-2">
             <span class="text-rose-500">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-indigo-600">土</span>
           </div>
-
           <!-- 週単位・一続きスパンバー対応カレンダー本体 -->
           <div id="calendar-days-grid" class="divide-y divide-slate-200/80"></div>
         </div>
-
         <!-- 選択日の詳細リスト -->
         <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
@@ -1212,7 +1162,6 @@
         <div id="sc-feedback-view-container"></div>
       </div>
     </section>
-
     <!-- 3. 単語帳詳細 & カード一覧画面 -->
     <section id="deck-detail-section" class="hidden space-y-5">
       <div id="deck-view-mode-container" class="space-y-5">
@@ -1255,7 +1204,6 @@
             </button>
           </div>
         </div>
-
         <div id="deck-tools-drawer" class="hidden bg-white rounded-2xl shadow-md border-2 border-indigo-200/90 overflow-hidden">
           <div class="bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap gap-2">
@@ -1372,7 +1320,6 @@
             </div>
           </div>
         </div>
-
         <div class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-base font-extrabold text-slate-800">登録済みカード (<span id="cards-count">0</span>枚)</h3>
@@ -1391,10 +1338,8 @@
           <div id="cards-list" class="space-y-3"></div>
         </div>
       </div>
-
       <div id="deck-edit-mode-container" class="hidden space-y-5"></div>
     </section>
-
     <!-- 4. 学習（クイズ）画面 -->
     <section id="study-section" class="hidden space-y-4 w-full">
       <div class="relative flex justify-between items-center bg-white px-4 py-3 rounded-2xl shadow-2xs border border-slate-200/80">
@@ -1448,7 +1393,6 @@
       </div>
       <div id="study-card-container" class="bg-white p-6 md:p-10 rounded-3xl shadow-sm border border-slate-200/80 min-h-[calc(100vh-145px)] flex flex-col justify-between"></div>
     </section>
-
     <!-- 5. クリエイターページ兼マイプロフィール -->
     <section id="creator-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-5">
@@ -1498,7 +1442,6 @@
         <div id="creator-decks-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
       </div>
     </section>
-
     <!-- 6. クラス詳細画面 -->
     <section id="class-detail-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-4">
@@ -1547,7 +1490,6 @@
         <div id="class-members-list" class="flex flex-wrap gap-2"></div>
       </div>
     </section>
-
     <!-- 7. フォルダ詳細画面 -->
     <section id="folder-detail-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
@@ -1592,7 +1534,6 @@
       </div>
     </section>
   </main>
-
   <!-- 全画面共通フッター -->
   <footer id="app-common-footer" class="bg-white border-t border-slate-200/90 mt-12 shrink-0">
     <div class="max-w-5xl mx-auto px-4 py-8 space-y-6">
@@ -1611,7 +1552,6 @@
           <button type="button" data-footer-nav="feedback" class="hover:text-indigo-600 transition">ご意見・リクエスト</button>
         </div>
       </div>
-
       <div class="pt-5 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-400">
         <p>© 2026 Stay Curious! All rights reserved.</p>
         <div class="flex items-center gap-4 font-semibold">
@@ -1622,7 +1562,6 @@
       </div>
     </div>
   </footer>
-
   <!-- 利用規約・プライバシーポリシー初回同意モーダル -->
   <div id="terms-consent-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
@@ -1660,17 +1599,19 @@
       </div>
     </div>
   </div>
-
-  <script type="module" src="js/feedback.js"></script>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/feedback.js?v=20260405"></script>
+  <script type="module" src="js/main.js?v=20260405"></script>
   <script>
     window.addEventListener('error', (e) => {
-      if (confirm('エラーが発生しました: ' + e.message + '\n\nこのエラーを開発者に報告しますか？')) {
+      if (confirm('エラーが発生しました: ' + e.message + '
+
+このエラーを開発者に報告しますか？')) {
         window.openFeedbackModal?.({
           category: 'bug',
           targetType: 'system',
           presetTitle: 'アプリエラー: ' + (e.message || '不明なエラー'),
-          presetBody: '【発生場所】' + (e.filename || '') + ':' + (e.lineno || '') + '\n【詳細】' + (e.message || '')
+          presetBody: '【発生場所】' + (e.filename || '') + ':' + (e.lineno || '') + '
+【詳細】' + (e.message || '')
         });
       }
     });
@@ -1678,7 +1619,6 @@
       console.error('Unhandled rejection:', e.reason);
     });
   </script>
-
   <!-- 🔀 複数セット統合モーダル -->
   <div id="merge-decks-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
