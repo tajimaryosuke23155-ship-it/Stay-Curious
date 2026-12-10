@@ -1,6 +1,7 @@
 /**
  * js/admin.js
- * Stay Curious! 開発者専用管理コンソール ロジック（フィードバック管理 ＋ フルスクリーンお知らせ配信）
+ * Stay Curious! 開発者専用管理コンソール ロジック
+ * （フィードバック管理 ＋ フルスクリーンお知らせ配信 ＋ 運営ピックアップ ＋ サービス全体統計）
  */
 const CANDIDATE_FILES = ['./auth.js', './supabaseClient.js', './config.js', './state.js', './utils.js'];
 
@@ -26,7 +27,6 @@ const CATEGORY_META = {
   other:   { label: '💬 その他・感想',   badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' }
 };
 
-// ワンクリックHTMLテンプレート集
 const ANNOUNCEMENT_TEMPLATES = {
   newyear: {
     title: '🎍 Happy New Year! 新年のご挨拶',
@@ -73,8 +73,8 @@ const ANNOUNCEMENT_TEMPLATES = {
   <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs text-slate-700">
     <p class="font-extrabold text-slate-900">✨ アップデート内容</p>
     <ul class="list-disc list-inside space-y-1">
+      <li>運営イチオシの「🌟 ピックアップ単語帳」をライブラリでチェック可能に</li>
       <li>学習レポートのグラフと獲得バッジコレクションを大幅強化</li>
-      <li>ホーム画面からすべてのコンテンツを横断検索可能に</li>
     </ul>
   </div>
 </div>`
@@ -96,10 +96,12 @@ let supabase = null;
 let allFeedbacks = [];
 let voteCounts = {};
 let profilesMap = {};
+let totalProfilesCount = 0;
 let catFilter = 'all';
 let statusFilter = 'unfinished';
 let sortBy = 'newest';
 let allAnnouncements = [];
+let publicDecksList = [];
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -122,6 +124,11 @@ function toLocalDatetimeInputValue(isoStr) {
   const d = isoStr ? new Date(isoStr) : new Date();
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function getLocalDateStr(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 // ==========================================================================
@@ -157,30 +164,38 @@ async function initAdminConsole() {
 
     bindEvents();
     resetAnnouncementForm();
-    await Promise.all([loadAllData(), loadAnnouncements()]);
+    await refreshEverything();
   } catch (err) {
     console.error(err);
     guardMsg.textContent = 'エラー: ' + err.message;
   }
 }
 
-function bindEvents() {
-  document.getElementById('admin-refresh-btn').addEventListener('click', async () => {
-    await Promise.all([loadAllData(), loadAnnouncements()]);
-  });
+async function refreshEverything() {
+  await loadAllData();
+  await Promise.all([
+    loadAnnouncements(),
+    loadPublicDecksForFeatured(),
+    loadServiceAnalytics()
+  ]);
+}
 
-  // メインセクション切り替え（フィードバック vs フルスクリーンお知らせ）
+function bindEvents() {
+  document.getElementById('admin-refresh-btn').addEventListener('click', refreshEverything);
+
+  // メインセクション切り替え（4タブ）
   document.querySelectorAll('.admin-main-section-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.adminSection;
       document.querySelectorAll('.admin-main-section-tab').forEach((b) => {
         const active = b.dataset.adminSection === target;
         b.className = active
-          ? 'admin-main-section-tab py-2.5 px-4 rounded-xl text-xs md:text-sm font-extrabold bg-slate-900 text-white transition'
-          : 'admin-main-section-tab py-2.5 px-4 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:bg-slate-100 transition';
+          ? 'admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition'
+          : 'admin-main-section-tab py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition';
       });
-      document.getElementById('admin-pane-feedback').classList.toggle('hidden', target !== 'feedback');
-      document.getElementById('admin-pane-announcements').classList.toggle('hidden', target !== 'announcements');
+      ['feedback', 'announcements', 'featured', 'analytics'].forEach((sec) => {
+        document.getElementById(`admin-pane-${sec}`)?.classList.toggle('hidden', sec !== target);
+      });
     });
   });
 
@@ -208,7 +223,7 @@ function bindEvents() {
     renderList();
   });
 
-  // お知らせスタジオ：テンプレート挿入
+  // お知らせスタジオ
   document.querySelectorAll('.ann-tpl-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tpl = ANNOUNCEMENT_TEMPLATES[btn.dataset.annTpl];
@@ -220,10 +235,8 @@ function bindEvents() {
     });
   });
 
-  // お知らせスタジオ：リアルタイムプレビュー更新
   document.getElementById('ann-html-input').addEventListener('input', updateAnnouncementLivePreview);
 
-  // お知らせスタジオ：全画面テスト表示
   document.getElementById('ann-fullscreen-test-btn').addEventListener('click', () => {
     const rawHtml = document.getElementById('ann-html-input').value;
     document.getElementById('admin-ann-test-body').innerHTML = sanitizeAnnouncementHtml(rawHtml);
@@ -233,15 +246,302 @@ function bindEvents() {
     document.getElementById('admin-ann-test-modal').classList.add('hidden');
   });
 
-  // お知らせスタジオ：新規作成モードへリセット
   document.getElementById('ann-reset-form-btn').addEventListener('click', resetAnnouncementForm);
-
-  // お知らせスタジオ：保存
   document.getElementById('ann-save-btn').addEventListener('click', saveAnnouncement);
+
+  // ピックアップ管理検索
+  document.getElementById('admin-featured-search-input')?.addEventListener('input', renderFeaturedManager);
 }
 
 // ==========================================================================
-// 2. フルスクリーンお知らせ配信スタジオ ロジック
+// 2. 🌟 運営ピックアップ単語帳管理
+// ==========================================================================
+async function loadPublicDecksForFeatured() {
+  const { data, error } = await supabase
+    .from('decks')
+    .select('id, title, textbook_name, user_id, visibility, is_featured, featured_order, created_at')
+    .eq('visibility', 'public')
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (error) {
+    console.warn('ピックアップ単語帳の取得エラー:', error.message);
+    return;
+  }
+  publicDecksList = data || [];
+  renderFeaturedManager();
+}
+
+function renderFeaturedManager() {
+  const activeListEl = document.getElementById('admin-featured-active-list');
+  const catalogEl = document.getElementById('admin-public-decks-catalog');
+  const badgeEl = document.getElementById('featured-count-badge');
+  if (!activeListEl || !catalogEl) return;
+
+  const featuredDecks = publicDecksList
+    .filter((d) => d.is_featured)
+    .sort((a, b) => (b.featured_order || 0) - (a.featured_order || 0));
+
+  if (badgeEl) badgeEl.textContent = featuredDecks.length;
+
+  if (featuredDecks.length === 0) {
+    activeListEl.innerHTML = `<p class="col-span-full text-xs text-amber-800/80 bg-white/80 p-3.5 rounded-xl border border-amber-200/70">現在ピックアップ指定されている単語帳はありません。下の一覧から「🌟 ピックアップON」を押して追加できます。</p>`;
+  } else {
+    activeListEl.innerHTML = featuredDecks.map((d) => {
+      const author = profilesMap[d.user_id] || 'ユーザー';
+      return `
+        <div class="bg-white p-3.5 rounded-xl border border-amber-300 shadow-2xs flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-xs font-extrabold text-slate-900 truncate">🌟 ${escapeHtml(d.title)}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">作成: ${escapeHtml(author)} / 優先度: <strong>${d.featured_order || 0}</strong></p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-feat-order-id="${d.id}" data-feat-cur-order="${d.featured_order || 0}"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700">
+              順位変更
+            </button>
+            <button type="button" data-feat-toggle-id="${d.id}" data-feat-next="false"
+              class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-600">
+              解除
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const kw = (document.getElementById('admin-featured-search-input')?.value || '').trim().toLowerCase();
+  const filteredCatalog = kw
+    ? publicDecksList.filter((d) =>
+        (d.title || '').toLowerCase().includes(kw) ||
+        (d.textbook_name || '').toLowerCase().includes(kw) ||
+        (profilesMap[d.user_id] || '').toLowerCase().includes(kw)
+      )
+    : publicDecksList;
+
+  if (filteredCatalog.length === 0) {
+    catalogEl.innerHTML = `<p class="text-xs text-slate-400 p-6 text-center">該当する全体公開単語帳が見つかりません</p>`;
+  } else {
+    catalogEl.innerHTML = filteredCatalog.map((d) => {
+      const author = profilesMap[d.user_id] || 'ユーザー';
+      const isFeat = Boolean(d.is_featured);
+      return `
+        <div class="p-3.5 rounded-xl border ${isFeat ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-slate-50/50'} flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              ${isFeat ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-500 text-white">🌟 ピックアップ中</span>` : ''}
+              <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              教科書: ${escapeHtml(d.textbook_name || '未指定')} ・ 作成者: ${escapeHtml(author)} ・ 作成日: ${new Date(d.created_at).toLocaleDateString('ja-JP')}
+            </p>
+          </div>
+          <button type="button" data-feat-toggle-id="${d.id}" data-feat-next="${!isFeat}"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition shrink-0 ${
+              isFeat
+                ? 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                : 'bg-amber-500 hover:bg-amber-600 text-white shadow-2xs'
+            }">
+            ${isFeat ? '解除する' : '🌟 ピックアップON'}
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // イベント紐付け
+  document.querySelectorAll('[data-feat-toggle-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const deckId = btn.dataset.featToggleId;
+      const nextVal = btn.dataset.featNext === 'true';
+      await setDeckFeaturedStatus(deckId, nextVal, nextVal ? 10 : 0);
+    });
+  });
+
+  document.querySelectorAll('[data-feat-order-id]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const deckId = btn.dataset.featOrderId;
+      const cur = btn.dataset.featCurOrder || '0';
+      const input = prompt('表示優先度を入力してください（数字が大きいほど先頭に表示されます）:', cur);
+      if (input === null) return;
+      const num = parseInt(input, 10) || 0;
+      await setDeckFeaturedStatus(deckId, true, num);
+    });
+  });
+}
+
+async function setDeckFeaturedStatus(deckId, isFeatured, featuredOrder) {
+  try {
+    const { error } = await supabase.rpc('admin_set_deck_featured', {
+      p_deck_id: deckId,
+      p_is_featured: isFeatured,
+      p_featured_order: featuredOrder
+    });
+    if (error) throw error;
+    await Promise.all([loadPublicDecksForFeatured(), loadServiceAnalytics()]);
+  } catch (err) {
+    alert('ピックアップ更新エラー: ' + err.message + '\n（SQLで admin_set_deck_featured 関数を作成したか確認してください）');
+  }
+}
+
+// ==========================================================================
+// 3. 📊 サービス全体統計（アナリティクス）
+// ==========================================================================
+async function loadServiceAnalytics() {
+  const chartEl = document.getElementById('stat-svc-14d-chart');
+  const topDecksEl = document.getElementById('stat-svc-top-decks');
+  if (!chartEl || !topDecksEl) return;
+
+  try {
+    const since14 = new Date();
+    since14.setDate(since14.getDate() - 13);
+    since14.setHours(0, 0, 0, 0);
+
+    const [
+      { count: totalLogsCount },
+      { data: recentLogs },
+      { data: allDecksMeta }
+    ] = await Promise.all([
+      supabase.from('learning_logs').select('*', { count: 'exact', head: true }),
+      supabase.from('learning_logs')
+        .select('user_id, reviewed_at, cards(deck_id)')
+        .gte('reviewed_at', since14.toISOString())
+        .limit(50000),
+      supabase.from('decks').select('id, title, user_id, visibility, is_featured')
+    ]);
+
+    const logsArr = recentLogs || [];
+    const decksMap = {};
+    let publicCount = 0;
+    (allDecksMeta || []).forEach((d) => {
+      decksMap[d.id] = d;
+      if (d.visibility === 'public') publicCount++;
+    });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayStr = getLocalDateStr(today);
+    const weekAgo = new Date(today);
+    weekAgo.setDate(weekAgo.getDate() - 6);
+
+    const dauUsers = new Set();
+    const wauUsers = new Set();
+    const dailyCounts = {};
+    const dailyUsers = {};
+    const deckUsageCounts = {};
+
+    logsArr.forEach((l) => {
+      if (!l.reviewed_at) return;
+      const dt = new Date(l.reviewed_at);
+      const dStr = getLocalDateStr(dt);
+      dailyCounts[dStr] = (dailyCounts[dStr] || 0) + 1;
+      if (!dailyUsers[dStr]) dailyUsers[dStr] = new Set();
+      if (l.user_id) dailyUsers[dStr].add(l.user_id);
+
+      if (dStr === todayStr && l.user_id) dauUsers.add(l.user_id);
+      if (dt >= weekAgo && l.user_id) wauUsers.add(l.user_id);
+
+      const deckId = l.cards?.deck_id;
+      if (deckId) {
+        deckUsageCounts[deckId] = (deckUsageCounts[deckId] || 0) + 1;
+      }
+    });
+
+    document.getElementById('stat-svc-users').textContent = totalProfilesCount.toLocaleString();
+    document.getElementById('stat-svc-dau').textContent = dauUsers.size.toLocaleString();
+    document.getElementById('stat-svc-wau').textContent = wauUsers.size.toLocaleString();
+    document.getElementById('stat-svc-public-decks').textContent = publicCount.toLocaleString();
+    document.getElementById('stat-svc-total-logs').textContent = (totalLogsCount ?? logsArr.length).toLocaleString();
+
+    // 直近14日間グラフ描画
+    const days14 = [];
+    let sum14 = 0;
+    for (let offset = -13; offset <= 0; offset++) {
+      const d = new Date(today);
+      d.setDate(d.getDate() + offset);
+      const dStr = getLocalDateStr(d);
+      const cnt = dailyCounts[dStr] || 0;
+      const uCnt = dailyUsers[dStr]?.size || 0;
+      sum14 += cnt;
+      days14.push({ date: d, dStr, cnt, uCnt, isToday: offset === 0 });
+    }
+
+    document.getElementById('stat-svc-14d-summary').textContent = `14日間合計: ${sum14.toLocaleString()}問`;
+    const max14 = Math.max(1, ...days14.map((x) => x.cnt));
+    chartEl.style.gridTemplateColumns = 'repeat(14, minmax(0, 1fr))';
+    chartEl.innerHTML = days14.map((item) => {
+      const hPct = item.cnt === 0 ? 5 : Math.max(12, Math.round((item.cnt / max14) * 100));
+      const barCls = item.isToday ? 'bg-indigo-600' : item.cnt > 0 ? 'bg-emerald-500' : 'bg-slate-200';
+      return `
+        <div class="flex flex-col items-center justify-end h-full gap-1" title="${item.dStr}: ${item.cnt}問 (${item.uCnt}人)">
+          <span class="text-[9px] font-extrabold text-slate-600 leading-none">${item.cnt > 0 ? item.cnt : ''}</span>
+          <div class="w-full max-w-[24px] rounded-t-md ${barCls} transition-all" style="height: ${hPct}%"></div>
+          <span class="text-[9px] font-bold ${item.isToday ? 'text-indigo-600' : 'text-slate-400'}">${item.date.getDate()}日</span>
+          <span class="text-[8px] font-semibold text-slate-400 leading-none">${item.uCnt > 0 ? `${item.uCnt}人` : '-'}</span>
+        </div>
+      `;
+    }).join('');
+
+    // 人気単語帳 TOP10
+    const rankedDecks = Object.entries(deckUsageCounts)
+      .map(([deckId, count]) => ({ deckId, count, deck: decksMap[deckId] }))
+      .filter((x) => x.deck)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    if (rankedDecks.length === 0) {
+      topDecksEl.innerHTML = `<p class="text-xs text-slate-400 p-4 text-center">直近14日間の学習データがありません</p>`;
+    } else {
+      topDecksEl.innerHTML = rankedDecks.map((item, idx) => {
+        const d = item.deck;
+        const author = profilesMap[d.user_id] || 'ユーザー';
+        const isPublic = d.visibility === 'public';
+        const isFeat = Boolean(d.is_featured);
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <span class="w-7 h-7 rounded-lg ${idx < 3 ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700'} font-black text-xs flex items-center justify-center shrink-0">
+                ${idx + 1}
+              </span>
+              <div class="min-w-0">
+                <p class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(d.title)}</p>
+                <p class="text-xs text-slate-500">
+                  作成者: ${escapeHtml(author)} ・ ${isPublic ? '🌐 全体公開' : '🔒 非公開/限定'}
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700">
+                ${item.count.toLocaleString()} 問演習
+              </span>
+              ${isPublic ? `
+                <button type="button" data-rank-feat-id="${d.id}" data-rank-feat-next="${!isFeat}"
+                  class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                    isFeat ? 'bg-amber-100 text-amber-800' : 'bg-white border border-slate-300 hover:bg-amber-50 text-slate-700'
+                  }">
+                  ${isFeat ? '🌟 ピックアップ中' : '＋ ピックアップ'}
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      topDecksEl.querySelectorAll('[data-rank-feat-id]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.rankFeatId;
+          const next = btn.dataset.rankFeatNext === 'true';
+          await setDeckFeaturedStatus(id, next, next ? 10 : 0);
+        });
+      });
+    }
+  } catch (err) {
+    console.warn('サービス全体統計の取得エラー:', err);
+  }
+}
+
+// ==========================================================================
+// 4. フルスクリーンお知らせ配信スタジオ ロジック
 // ==========================================================================
 function updateAnnouncementLivePreview() {
   const rawHtml = document.getElementById('ann-html-input').value;
@@ -269,7 +569,7 @@ async function loadAnnouncements() {
     .order('created_at', { ascending: false });
 
   if (error) {
-    listEl.innerHTML = `<p class="text-xs text-rose-600">取得エラー: ${escapeHtml(error.message)}（SQLで system_announcements テーブルを作成したか確認してください）</p>`;
+    listEl.innerHTML = `<p class="text-xs text-rose-600">取得エラー: ${escapeHtml(error.message)}</p>`;
     return;
   }
 
@@ -318,8 +618,7 @@ function renderAnnouncementsList() {
           <button type="button" data-ann-edit="${item.id}" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold">
             ✎ 編集
           </button>
-          <button type="button" data-ann-repush="${item.id}" title="すでに閉じたユーザーにもう一度表示させます"
-            class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">
+          <button type="button" data-ann-repush="${item.id}" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold">
             🔄 全員に再表示
           </button>
           <button type="button" data-ann-toggle="${item.id}" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700">
@@ -333,7 +632,6 @@ function renderAnnouncementsList() {
     `;
   }).join('');
 
-  // 一覧内ボタンイベント
   listEl.querySelectorAll('[data-ann-preview]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = allAnnouncements.find((a) => a.id === btn.dataset.annPreview);
@@ -371,7 +669,7 @@ function renderAnnouncementsList() {
         .update({ reset_version: nextVer, is_active: true })
         .eq('id', target.id);
       if (error) return alert('更新エラー: ' + error.message);
-      alert(`配信バージョンを Ver.${nextVer} に更新しました！全ユーザーに再表示されます。`);
+      alert(`配信バージョンを Ver.${nextVer} に更新しました！`);
       await loadAnnouncements();
     });
   });
@@ -447,7 +745,7 @@ async function saveAnnouncement() {
 }
 
 // ==========================================================================
-// 3. 既存：フィードバックデータ取得＆一覧描画
+// 5. フィードバックデータ取得＆一覧描画
 // ==========================================================================
 async function loadAllData() {
   const listEl = document.getElementById('admin-feedback-list');
@@ -469,6 +767,7 @@ async function loadAllData() {
     });
 
     profilesMap = {};
+    totalProfilesCount = (profs || []).length;
     (profs || []).forEach((p) => {
       profilesMap[p.id] = p.display_name || p.username || p.name || 'ユーザー';
     });
