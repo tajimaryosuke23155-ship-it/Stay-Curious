@@ -1603,15 +1603,12 @@
   <script type="module" src="js/main.js?v=20260405"></script>
   <script>
     window.addEventListener('error', (e) => {
-      if (confirm('エラーが発生しました: ' + e.message + '
-
-このエラーを開発者に報告しますか？')) {
+      if (confirm('エラーが発生しました: ' + e.message + '\n\nこのエラーを開発者に報告しますか？')) {
         window.openFeedbackModal?.({
           category: 'bug',
           targetType: 'system',
           presetTitle: 'アプリエラー: ' + (e.message || '不明なエラー'),
-          presetBody: '【発生場所】' + (e.filename || '') + ':' + (e.lineno || '') + '
-【詳細】' + (e.message || '')
+          presetBody: '【発生場所】' + (e.filename || '') + ':' + (e.lineno || '') + '\n【詳細】' + (e.message || '')
         });
       }
     });
