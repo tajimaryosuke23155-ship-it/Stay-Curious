@@ -1,4 +1,10 @@
-import { supabase, state } from './config.js';
+import { supabase } from './config.js';
+
+// config.js に state がエクスポートされていない環境向けの安全な状態参照ヘルパー
+const localState = {};
+function getState() {
+  return window.state || localState;
+}
 
 // JSTの今日の日付 (YYYY-MM-DD) を返すヘルパー
 function getTodayJST() {
@@ -122,8 +128,17 @@ export function openNavDrawer() {
 // 2. ダッシュボード全体のデータ読み込み
 // ==========================================
 export async function loadDashboardData() {
-  if (!state.currentUser) return;
-  const uid = state.currentUser.id;
+  const st = getState();
+  let uid = st.currentUser?.id;
+
+  if (!uid) {
+    const { data: authData } = await supabase.auth.getUser();
+    uid = authData?.user?.id;
+    if (uid && !st.currentUser) {
+      st.currentUser = authData.user;
+    }
+  }
+  if (!uid) return;
 
   try {
     // 1. 自分の作成セット
@@ -206,7 +221,7 @@ export async function loadDashboardData() {
       folders || []
     );
 
-    Object.assign(state, {
+    Object.assign(st, {
       myDecks: myDecks || [],
       savedDecks,
       publicDecks: publicDecks || [],
@@ -317,7 +332,7 @@ export function renderHomeView() {
 }
 
 function renderHomeCountdown() {
-  const events = state.calendarEvents || [];
+  const events = getState().calendarEvents || [];
   const today = getTodayJST();
   const upcoming = events
     .filter((e) => (e.end_date || e.start_date) >= today)
@@ -368,9 +383,10 @@ function renderHomeCountdown() {
 }
 
 function renderHomeMotivationStats() {
-  const logs = state.studyLogs || [];
+  const st = getState();
+  const logs = st.studyLogs || [];
   const today = getTodayJST();
-  const dailyGoal = Number(state.userProfile?.daily_goal || 20);
+  const dailyGoal = Number(st.userProfile?.daily_goal || 20);
 
   // 今日の回答数
   const todayLogs = logs.filter((l) => (l.created_at || '').slice(0, 10) === today);
@@ -516,9 +532,10 @@ function renderHomeRecentContents() {
   const container = document.getElementById('home-recent-contents-list');
   if (!container) return;
 
-  const decks = [...(state.myDecks || []), ...(state.savedDecks || [])];
+  const st = getState();
+  const decks = [...(st.myDecks || []), ...(st.savedDecks || [])];
   const uniqueDecks = Array.from(new Map(decks.map((d) => [d.id, d])).values());
-  const folders = state.myFolders || [];
+  const folders = st.myFolders || [];
 
   const merged = [
     ...uniqueDecks.map((d) => ({ type: 'deck', updatedAt: d.updated_at || d.created_at || '', data: d })),
@@ -580,7 +597,7 @@ function renderHomeClasses() {
   const container = document.getElementById('home-classes-list');
   if (!container) return;
 
-  const classes = (state.myClasses || []).slice(0, 4);
+  const classes = (getState().myClasses || []).slice(0, 4);
   if (classes.length === 0) {
     container.innerHTML = `
       <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
@@ -624,16 +641,17 @@ export function renderLibrarySets() {
   const grid = document.getElementById('library-sets-grid');
   if (!grid) return;
 
+  const st = getState();
   const query = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('lib-sets-sort')?.value || 'last_studied';
 
   let list = [];
   if (currentSetFilter === 'mine') {
-    list = [...(state.myDecks || [])];
+    list = [...(st.myDecks || [])];
   } else if (currentSetFilter === 'saved') {
-    list = [...(state.savedDecks || [])];
+    list = [...(st.savedDecks || [])];
   } else {
-    list = [...(state.publicDecks || [])];
+    list = [...(st.publicDecks || [])];
   }
 
   // ピックアップ対象IDマップを作成（順番とラベルを保持）
@@ -660,7 +678,7 @@ export function renderLibrarySets() {
 
   // 最終学習日時マップ
   const lastStudiedMap = new Map();
-  (state.studyLogs || []).forEach((l) => {
+  (st.studyLogs || []).forEach((l) => {
     if (l.deck_id && !lastStudiedMap.has(l.deck_id)) {
       lastStudiedMap.set(l.deck_id, l.created_at || '');
     }
@@ -742,7 +760,7 @@ export function renderLibraryFolders() {
   const query = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('lib-folders-sort')?.value || 'recent';
 
-  let folders = [...(state.myFolders || [])];
+  let folders = [...(getState().myFolders || [])];
   if (query) {
     folders = folders.filter(
       (f) =>
@@ -792,7 +810,7 @@ export function renderLibraryClasses() {
   const query = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const sortMode = document.getElementById('lib-classes-sort')?.value || 'recent';
 
-  let classes = [...(state.myClasses || [])];
+  let classes = [...(getState().myClasses || [])];
   if (query) {
     classes = classes.filter(
       (c) =>
@@ -839,10 +857,11 @@ export function renderLibraryClasses() {
 // 5. 📊 学習レポートの描画
 // ==========================================
 export function renderStatsReportView() {
-  const logs = state.studyLogs || [];
-  const myDecks = state.myDecks || [];
+  const st = getState();
+  const logs = st.studyLogs || [];
+  const myDecks = st.myDecks || [];
   const today = getTodayJST();
-  const dailyGoal = Number(state.userProfile?.daily_goal || 20);
+  const dailyGoal = Number(st.userProfile?.daily_goal || 20);
 
   const todayCount = logs.filter((l) => (l.created_at || '').slice(0, 10) === today).length;
   const pct = Math.min(100, Math.round((todayCount / Math.max(1, dailyGoal)) * 100));
@@ -929,7 +948,7 @@ export function renderCalendarView() {
   const gridEl = document.getElementById('calendar-days-grid');
   if (!gridEl) return;
 
-  const events = (state.calendarEvents || []).filter((e) =>
+  const events = (getState().calendarEvents || []).filter((e) =>
     currentCalCatFilter === 'all' ? true : e.category === currentCalCatFilter
   );
 
@@ -1007,7 +1026,7 @@ function renderSelectedCalendarEvents() {
   if (labelEl) labelEl.textContent = `${selectedCalendarDate.replace(/-/g, '/')} の予定`;
   if (!listEl) return;
 
-  const dayEvents = (state.calendarEvents || []).filter(
+  const dayEvents = (getState().calendarEvents || []).filter(
     (e) => e.start_date <= selectedCalendarDate && (e.end_date || e.start_date) >= selectedCalendarDate
   );
 
