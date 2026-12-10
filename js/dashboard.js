@@ -1,4 +1,14 @@
-import { supabase } from './config.js';
+// config.js が名前付きエクスポートを持たない環境向けの安全な Supabase クライアント取得ヘルパー
+function getSupabase() {
+  const client =
+    window.supabaseClient ||
+    window.sb ||
+    (window.supabase && typeof window.supabase.from === 'function' ? window.supabase : null);
+  if (!client) {
+    console.error('Supabaseクライアントが見つかりません。config.jsの変数名を確認してください。');
+  }
+  return client;
+}
 
 // config.js に state がエクスポートされていない環境向けの安全な状態参照ヘルパー
 const localState = {};
@@ -128,6 +138,9 @@ export function openNavDrawer() {
 // 2. ダッシュボード全体のデータ読み込み
 // ==========================================
 export async function loadDashboardData() {
+  const supabase = getSupabase();
+  if (!supabase) return;
+
   const st = getState();
   let uid = st.currentUser?.id;
 
@@ -241,7 +254,8 @@ export async function loadDashboardData() {
 
 // 運営ピックアップの実体データ（タイトル・説明・カード数など）を補完する
 async function hydrateFeaturedItems(rows, myDecks, savedDecks, publicDecks, myFolders) {
-  if (!rows || rows.length === 0) return [];
+  const supabase = getSupabase();
+  if (!supabase || !rows || rows.length === 0) return [];
 
   const allKnownDecks = new Map();
   [...myDecks, ...savedDecks, ...publicDecks].forEach((d) => {
