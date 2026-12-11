@@ -2,7 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
-import { updateUrlParams, showView, switchDashboardSubView } from './router.js';
+import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { sortByRecentUsage } from './recentTracker.js';
 
 let cachedClasses = [];
@@ -85,7 +85,10 @@ export async function loadMyClasses() {
   renderLibraryClassesList();
 }
 
-export async function openClassPage(classId, skipPushState = false) {
+export async function openClassPage(classId, skipPushState = false, isBackNav = false) {
+  if (!isBackNav) {
+    captureReturnContext({ type: 'class', id: classId });
+  }
   const { data: cls, error } = await supabaseClient.from('classes').select('*').eq('id', classId).single();
   if (error || !cls) {
     alert('クラスが見つからないか、参加メンバーではありません');
@@ -96,6 +99,7 @@ export async function openClassPage(classId, skipPushState = false) {
 
   state.currentClass = cls;
   if (!skipPushState) updateUrlParams({ class: cls.id });
+  applyReturnButtonLabel('class-back-btn', '← ライブラリ（クラス）に戻る');
   showView('class');
 
   document.getElementById('class-detail-name').textContent = cls.name;
