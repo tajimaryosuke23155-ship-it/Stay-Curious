@@ -14,11 +14,13 @@ import {
 import { cleanupFlashcardGestures } from './flashcardGesture.js';
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 import { renderCardImageHtml } from './imageUpload.js';
+import { triggerTestCorrectEffect, triggerSessionCompleteEffect } from './studyEffects.js';
 
 let testState = {
   questions: [],
   currentIndex: 0,
   correctCount: 0,
+  streakCount: 0,
   wrongCards: [],
   modeLabel: '📝 テスト',
   format: 'choice',
@@ -27,6 +29,26 @@ let testState = {
   allPoolCards: [],
   rangeFilter: null
 };
+
+let activeTestKeyHandler = null;
+
+function cleanupTestKeyHandler() {
+  if (activeTestKeyHandler) {
+    document.removeEventListener('keydown', activeTestKeyHandler);
+    activeTestKeyHandler = null;
+  }
+}
+
+function handleTestAnswerOutcome(card, isCorrect, container) {
+  if (isCorrect) {
+    testState.correctCount++;
+    testState.streakCount = (testState.streakCount || 0) + 1;
+    triggerTestCorrectEffect(container, testState.streakCount);
+  } else {
+    testState.streakCount = 0;
+    testState.wrongCards.push(card);
+  }
+}
 
 function shuffleArray(arr) {
   const copy = [...arr];
@@ -126,7 +148,6 @@ export function openTestSetupModal(context = 'deck') {
         <span class="text-xs font-extrabold text-slate-700">🎯 出題範囲を絞り込む（任意）</span>
         <button type="button" id="test-reset-range-btn" class="text-[11px] font-bold text-violet-600 hover:underline">条件をリセット</button>
       </div>
-
       ${(hasAnyPage || hasAnyQNum) ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           ${hasAnyPage ? `
@@ -141,7 +162,6 @@ export function openTestSetupModal(context = 'deck') {
               </div>
             </div>
           ` : ''}
-
           ${hasAnyQNum ? `
             <div>
               <label class="block text-[11px] font-bold text-slate-500 mb-1">🔢 問題番号（カンマ区切り可）</label>
@@ -151,7 +171,6 @@ export function openTestSetupModal(context = 'deck') {
           ` : ''}
         </div>
       ` : ''}
-
       ${availableTags.length > 0 ? `
         <div>
           <label class="block text-[11px] font-bold text-slate-500 mb-1.5">🏷️ 区切り・タグで絞り込み（複数選択可）</label>
@@ -202,10 +221,8 @@ export function openTestSetupModal(context = 'deck') {
         </h3>
         <button type="button" id="close-test-modal-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
-
       <div class="space-y-4 text-sm">
         ${rangeSectionHtml}
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題対象を選択</label>
           <div class="space-y-1.5">
@@ -232,9 +249,7 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
-
         ${threeWayHtml}
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題形式</label>
           <div class="grid grid-cols-3 gap-2">
@@ -258,7 +273,6 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">3. 出題数</label>
           <div class="grid grid-cols-4 gap-2">
@@ -277,7 +291,6 @@ export function openTestSetupModal(context = 'deck') {
             `).join('')}
           </div>
         </div>
-
         <div class="grid grid-cols-2 gap-2 pt-1">
           <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
             <input type="checkbox" id="test-shuffle-chk" checked class="rounded text-violet-600 focus:ring-violet-500">
@@ -289,7 +302,6 @@ export function openTestSetupModal(context = 'deck') {
           </label>
         </div>
       </div>
-
       <div class="flex gap-2 pt-2">
         <button type="button" id="cancel-test-modal-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
         <button type="button" id="confirm-start-test-btn" class="w-2/3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:bg-slate-300 text-white text-xs font-bold shadow transition">
@@ -298,6 +310,7 @@ export function openTestSetupModal(context = 'deck') {
       </div>
     </div>
   `;
+
   modal.classList.remove('hidden');
 
   const selectedTagsSet = new Set();
@@ -463,7 +476,6 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
     threeWayPair: state.studyOptions.threeWayPair || 'ab'
   });
   const limit = testState.limitVal === 'all' ? prepared.length : Math.min(parseInt(testState.limitVal, 10), prepared.length);
-
   startTestSession(prepared.slice(0, limit), testState.format, {
     context: testState.context,
     allPoolCards: allCards,
@@ -476,6 +488,8 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
 
 function startTestSession(cards, format, meta = {}) {
   cleanupFlashcardGestures();
+  cleanupTestKeyHandler();
+
   const context = meta.context || state.studyContext || 'deck';
   const allPoolCards = meta.allPoolCards || (context === 'folder' ? state.folderAllCards : state.currentCards) || [];
   state.studyContext = context;
@@ -511,6 +525,7 @@ function startTestSession(cards, format, meta = {}) {
     questions,
     currentIndex: 0,
     correctCount: 0,
+    streakCount: 0,
     wrongCards: [],
     modeLabel,
     format,
@@ -544,6 +559,7 @@ function renderThreeWayExtraFeedback(card, fontClass) {
 }
 
 function renderTestQuestion() {
+  cleanupTestKeyHandler();
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
 
@@ -576,6 +592,10 @@ function renderTestQuestion() {
         onBack: () => exitStudyToOrigin()
       }
     );
+    triggerSessionCompleteEffect(container, {
+      totalCount: total,
+      correctCount: testState.correctCount
+    });
     return;
   }
 
@@ -596,6 +616,10 @@ function renderTestQuestion() {
     ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
     : '';
 
+  const streakBadge = testState.streakCount >= 2
+    ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🔥 ${testState.streakCount}連続正解</span>`
+    : '';
+
   const headerBar = `
     <div class="flex justify-between items-center mb-3">
       <div class="flex flex-wrap items-center gap-2">
@@ -603,6 +627,7 @@ function renderTestQuestion() {
         ${tagsBadges}
         ${threeWayBadge}
         ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-violet-50 text-violet-600">⇄ 表裏反転</span>' : ''}
+        ${streakBadge}
       </div>
       <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
         class="text-2xl leading-none p-1.5 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
@@ -614,6 +639,7 @@ function renderTestQuestion() {
   if (card.card_type === 'basic' && qMode === 'choice') {
     const { correct, choices } = generateChoices(card, testState.allPoolCards);
     const hasImageChoices = choices.some(c => c.image);
+
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -639,6 +665,7 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     let answered = false;
     const buttons = [...container.querySelectorAll('.test-choice-btn')];
     const submitChoice = async (selectedIdx) => {
@@ -646,19 +673,21 @@ function renderTestQuestion() {
       answered = true;
       const picked = choices[selectedIdx];
       const isCorrect = Boolean(picked && picked.isCorrect);
-      if (isCorrect) testState.correctCount++;
-      else testState.wrongCards.push(card);
+
+      handleTestAnswerOutcome(card, isCorrect, container);
       await recordLearningLog(card.id, isCorrect);
+
       buttons.forEach((btn, idx) => {
         btn.disabled = true;
         if (choices[idx].isCorrect) {
-          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3 text-base';
+          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3 text-base transition';
         } else if (idx === selectedIdx && !isCorrect) {
-          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3 text-base';
+          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3 text-base transition';
         } else {
-          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3 text-base';
+          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3 text-base transition';
         }
       });
+
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
@@ -669,11 +698,28 @@ function renderTestQuestion() {
       `;
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
+
     buttons.forEach((btn, idx) => btn.addEventListener('click', () => submitChoice(idx)));
     document.getElementById('test-next-btn').addEventListener('click', () => {
       testState.currentIndex++;
       renderTestQuestion();
     });
+
+    activeTestKeyHandler = (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (!answered) {
+        const num = parseInt(e.key, 10);
+        if (num >= 1 && num <= choices.length) {
+          e.preventDefault();
+          submitChoice(num - 1);
+        }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        testState.currentIndex++;
+        renderTestQuestion();
+      }
+    };
+    document.addEventListener('keydown', activeTestKeyHandler);
     return;
   }
 
@@ -702,14 +748,15 @@ function renderTestQuestion() {
         </div>
       </div>
     `;
+
     document.getElementById('reveal-image-answer-btn').addEventListener('click', () => {
       document.getElementById('image-self-answer-area').classList.remove('hidden');
       document.getElementById('reveal-image-answer-btn').classList.add('hidden');
       document.getElementById('image-self-judge-btns').classList.remove('hidden');
     });
+
     const finishSelfJudge = async (isCorrect) => {
-      if (isCorrect) testState.correctCount++;
-      else testState.wrongCards.push(card);
+      handleTestAnswerOutcome(card, isCorrect, container);
       await recordLearningLog(card.id, isCorrect);
       testState.currentIndex++;
       renderTestQuestion();
@@ -737,16 +784,19 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     const inputEl = document.getElementById('test-written-input');
     inputEl.focus();
+
     const submitWritten = async () => {
       const userVal = inputEl.value.trim();
       if (!userVal) return alert('答えを入力してください');
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = normalize(userVal) === normalize(plainAnswer);
-      if (isCorrect) testState.correctCount++;
-      else testState.wrongCards.push(card);
+
+      handleTestAnswerOutcome(card, isCorrect, container);
       await recordLearningLog(card.id, isCorrect);
+
       inputEl.disabled = true;
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
@@ -760,20 +810,33 @@ function renderTestQuestion() {
       document.getElementById('test-written-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
+
     document.getElementById('test-written-submit-btn').addEventListener('click', submitWritten);
     inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !inputEl.disabled) submitWritten();
+      if (e.key === 'Enter' && !inputEl.disabled) {
+        e.preventDefault();
+        submitWritten();
+      }
     });
     document.getElementById('test-next-btn').addEventListener('click', () => {
       testState.currentIndex++;
       renderTestQuestion();
     });
+    activeTestKeyHandler = (e) => {
+      if (inputEl.disabled && e.key === 'Enter') {
+        e.preventDefault();
+        testState.currentIndex++;
+        renderTestQuestion();
+      }
+    };
+    document.addEventListener('keydown', activeTestKeyHandler);
     return;
   }
 
   if (card.card_type === 'order') {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
+
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -790,8 +853,10 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     const selectedBox = document.getElementById('order-selected-box');
     const poolBox = document.getElementById('order-pool-box');
+
     const renderOrder = () => {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
@@ -808,13 +873,15 @@ function renderTestQuestion() {
       });
     };
     renderOrder();
+
     document.getElementById('order-reset-btn').addEventListener('click', () => { selectedOrder = []; renderOrder(); });
     document.getElementById('order-submit-btn').addEventListener('click', async () => {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてください');
       const isCorrect = selectedOrder.map(idx => shuffled[idx]).every((val, i) => val === card.content.items[i]);
-      if (isCorrect) testState.correctCount++;
-      else testState.wrongCards.push(card);
+
+      handleTestAnswerOutcome(card, isCorrect, container);
       await recordLearningLog(card.id, isCorrect);
+
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
@@ -850,6 +917,7 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     document.getElementById('multi-submit-btn').addEventListener('click', async () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
@@ -862,9 +930,10 @@ function renderTestQuestion() {
         remaining.splice(idx, 1);
       }
       const isCorrect = ok && remaining.length === 0;
-      if (isCorrect) testState.correctCount++;
-      else testState.wrongCards.push(card);
+
+      handleTestAnswerOutcome(card, isCorrect, container);
       await recordLearningLog(card.id, isCorrect);
+
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
@@ -885,6 +954,7 @@ function renderTestQuestion() {
       blankIndex++;
       return `<input type="text" class="cloze-blank-input inline-block w-36 md:w-44 mx-1 px-2 py-1 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
     });
+
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
         ${headerBar}
@@ -898,14 +968,16 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
     document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
-      if (isCorrect) testState.correctCount++;
-      else testState.wrongCards.push(card);
+
+      handleTestAnswerOutcome(card, isCorrect, container);
       await recordLearningLog(card.id, isCorrect);
+
       inputs.forEach((el, idx) => {
         el.disabled = true;
         el.classList.add(normalize(el.value) === normalize(answers[idx]) ? 'bg-emerald-200' : 'bg-rose-200');
