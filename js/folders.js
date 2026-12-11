@@ -8,6 +8,9 @@ import { loadUserStarredCards, openStudySetupModal } from './studyOptions.js';
 import { sortByRecentUsage } from './recentTracker.js';
 
 let cachedFolders = [];
+let availableFolderCandidateDecks = [];
+let selectedFolderDeckIds = new Set();
+let folderCandidateSourceFilter = 'all'; // 'all' | 'mine' | 'saved'
 
 export async function getUserFolders() {
   if (!state.currentUser) return [];
@@ -99,9 +102,151 @@ export async function openFolderPage(folderId, skipPushState = false) {
   await loadFolderDecksAndSelector(folder.id);
 }
 
+function getFilteredFolderCandidates() {
+  const kw = (document.getElementById('folder-multi-deck-search')?.value || '').trim().toLowerCase();
+  return availableFolderCandidateDecks.filter(d => {
+    if (folderCandidateSourceFilter === 'mine' && d.sourceType !== 'mine') return false;
+    if (folderCandidateSourceFilter === 'saved' && d.sourceType !== 'saved') return false;
+    if (!kw) return true;
+    return (
+      (d.title || '').toLowerCase().includes(kw) ||
+      (d.textbook_name || '').toLowerCase().includes(kw)
+    );
+  });
+}
+
+function renderFolderMultiSelectPicker() {
+  const selectEl = document.getElementById('folder-add-deck-select');
+  const addBtn = document.getElementById('folder-add-deck-btn');
+  if (!selectEl || !addBtn) return;
+
+  const wrapper = selectEl.parentElement;
+  selectEl.classList.add('hidden');
+
+  let pickerEl = document.getElementById('folder-multi-deck-picker');
+  if (!pickerEl) {
+    pickerEl = document.createElement('div');
+    pickerEl.id = 'folder-multi-deck-picker';
+    pickerEl.className = 'w-full space-y-2.5';
+    wrapper.insertBefore(pickerEl, selectEl);
+  }
+
+  if (availableFolderCandidateDecks.length === 0) {
+    pickerEl.innerHTML = `
+      <p class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+        追加できるセットがありません（マイ単語帳・保存ライブラリはすべて追加済みです）
+      </p>
+    `;
+    addBtn.disabled = true;
+    addBtn.textContent = 'フォルダに追加';
+    addBtn.className = 'bg-slate-300 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+    return;
+  }
+
+  const existingSearch = document.getElementById('folder-multi-deck-search')?.value || '';
+
+  pickerEl.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+        <button type="button" data-folder-src="all" class="folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition">すべて</button>
+        <button type="button" data-folder-src="mine" class="folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold transition">📚 マイ単語帳</button>
+        <button type="button" data-folder-src="saved" class="folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold transition">⭐ 保存済み</button>
+      </div>
+      <input type="text" id="folder-multi-deck-search" value="${escapeHtml(existingSearch)}"
+        placeholder="🔍 タイトル・教科書名で絞り込み..."
+        class="flex-1 min-w-[160px] border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+      <button type="button" id="folder-multi-select-all-btn"
+        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 transition">
+        表示中をすべて選択
+      </button>
+      <button type="button" id="folder-multi-clear-btn"
+        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+        選択解除
+      </button>
+    </div>
+    <div id="folder-multi-deck-checklist" class="max-h-52 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50"></div>
+  `;
+
+  const updateSourceTabsUI = () => {
+    pickerEl.querySelectorAll('.folder-src-tab').forEach(btn => {
+      const active = btn.dataset.folderSrc === folderCandidateSourceFilter;
+      btn.className = active
+        ? 'folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-white text-amber-800 shadow-2xs transition'
+        : 'folder-src-tab px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-600 hover:text-slate-900 transition';
+    });
+  };
+
+  const renderChecklist = () => {
+    updateSourceTabsUI();
+    const listContainer = document.getElementById('folder-multi-deck-checklist');
+    if (!listContainer) return;
+
+    const filtered = getFilteredFolderCandidates();
+
+    if (filtered.length === 0) {
+      listContainer.innerHTML = `<p class="p-3 text-xs text-slate-400 text-center">一致するセットがありません</p>`;
+    } else {
+      listContainer.innerHTML = filtered.map(d => {
+        const checked = selectedFolderDeckIds.has(d.id);
+        const isMine = d.sourceType === 'mine';
+        return `
+          <label class="flex items-center gap-2.5 px-3 py-2.5 cursor-pointer hover:bg-amber-50/60 transition select-none ${checked ? 'bg-amber-50/80' : ''}">
+            <input type="checkbox" value="${d.id}" ${checked ? 'checked' : ''} class="folder-deck-checkbox w-4 h-4 rounded text-amber-500 focus:ring-amber-500">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${isMine ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-100 text-amber-800'}">
+              ${isMine ? '📚 マイ' : '⭐ 保存'}
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(d.title)}</p>
+              ${d.textbook_name ? `<p class="text-[11px] text-indigo-600 truncate">${escapeHtml(d.textbook_name)}</p>` : ''}
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
+    const count = selectedFolderDeckIds.size;
+    addBtn.disabled = count === 0;
+    if (count > 0) {
+      addBtn.textContent = `選択した ${count} 件をフォルダに追加`;
+      addBtn.className = 'bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer';
+    } else {
+      addBtn.textContent = '追加するセットを選択してください';
+      addBtn.className = 'bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+    }
+  };
+
+  pickerEl.querySelectorAll('.folder-src-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      folderCandidateSourceFilter = btn.dataset.folderSrc;
+      renderChecklist();
+    });
+  });
+
+  pickerEl.querySelector('#folder-multi-deck-search')?.addEventListener('input', renderChecklist);
+
+  pickerEl.querySelector('#folder-multi-select-all-btn')?.addEventListener('click', () => {
+    getFilteredFolderCandidates().forEach(d => selectedFolderDeckIds.add(d.id));
+    renderChecklist();
+  });
+
+  pickerEl.querySelector('#folder-multi-clear-btn')?.addEventListener('click', () => {
+    selectedFolderDeckIds.clear();
+    renderChecklist();
+  });
+
+  pickerEl.querySelector('#folder-multi-deck-checklist')?.addEventListener('change', (e) => {
+    const cb = e.target.closest('.folder-deck-checkbox');
+    if (!cb) return;
+    if (cb.checked) selectedFolderDeckIds.add(cb.value);
+    else selectedFolderDeckIds.delete(cb.value);
+    renderChecklist();
+  });
+
+  renderChecklist();
+}
+
 export async function loadFolderDecksAndSelector(folderId) {
   const listEl = document.getElementById('folder-decks-list');
-  const selectEl = document.getElementById('folder-add-deck-select');
   listEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
 
   const [
@@ -110,27 +255,29 @@ export async function loadFolderDecksAndSelector(folderId) {
     { data: savedRows }
   ] = await Promise.all([
     supabaseClient.from('folder_decks').select('deck_id, added_at, decks(*)').eq('folder_id', folderId).order('added_at', { ascending: false }),
-    supabaseClient.from('decks').select('id, title, user_id').eq('user_id', state.currentUser.id).order('created_at', { ascending: false }),
-    supabaseClient.from('saved_decks').select('deck_id, decks(id, title, user_id)').eq('user_id', state.currentUser.id)
+    supabaseClient.from('decks').select('id, title, textbook_name, user_id').eq('user_id', state.currentUser.id).order('created_at', { ascending: false }),
+    supabaseClient.from('saved_decks').select('deck_id, decks(id, title, textbook_name, user_id)').eq('user_id', state.currentUser.id)
   ]);
 
   const inFolderIds = new Set((folderRows || []).map(r => r.deck_id));
 
   const candidateMap = new Map();
   (myDecks || []).forEach(d => {
-    if (!inFolderIds.has(d.id)) candidateMap.set(d.id, { ...d, source: 'マイ単語帳' });
+    if (!inFolderIds.has(d.id)) {
+      candidateMap.set(d.id, { ...d, source: 'マイ単語帳', sourceType: 'mine' });
+    }
   });
   (savedRows || []).forEach(r => {
     if (r.decks && !inFolderIds.has(r.decks.id) && !candidateMap.has(r.decks.id)) {
-      candidateMap.set(r.decks.id, { ...r.decks, source: '保存ライブラリ' });
+      candidateMap.set(r.decks.id, { ...r.decks, source: '保存ライブラリ', sourceType: 'saved' });
     }
   });
 
-  const candidates = [...candidateMap.values()];
-  selectEl.innerHTML = candidates.length > 0
-    ? `<option value="">フォルダに追加するセットを選択...</option>` +
-      candidates.map(d => `<option value="${d.id}">[${d.source}] ${escapeHtml(d.title)}</option>`).join('')
-    : `<option value="">追加できるセットがありません（マイ単語帳・ライブラリはすべて追加済み）</option>`;
+  availableFolderCandidateDecks = [...candidateMap.values()];
+  selectedFolderDeckIds = new Set(
+    [...selectedFolderDeckIds].filter(id => availableFolderCandidateDecks.some(d => d.id === id))
+  );
+  renderFolderMultiSelectPicker();
 
   const validRows = (folderRows || []).filter(r => r.decks);
   document.getElementById('folder-decks-count').textContent = validRows.length;
@@ -138,7 +285,7 @@ export async function loadFolderDecksAndSelector(folderId) {
   await loadFolderStudyStats(validRows.map(r => r.decks.id));
 
   if (validRows.length === 0) {
-    listEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">このフォルダにはまだセットが入っていません。上のプルダウンからマイ単語帳や保存したライブラリを追加しましょう！</p>';
+    listEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">このフォルダにはまだセットが入っていません。上のリストからマイ単語帳や保存したライブラリをまとめて追加しましょう！</p>';
     return;
   }
 
@@ -264,15 +411,29 @@ export function initFolderEvents() {
 
   document.getElementById('folder-add-deck-btn').addEventListener('click', async () => {
     if (!state.currentFolder || !state.currentUser) return;
-    const deckId = document.getElementById('folder-add-deck-select').value;
-    if (!deckId) return alert('追加するセットを選択してください');
+    const deckIds = [...selectedFolderDeckIds];
+    if (deckIds.length === 0) return alert('追加するセットを1つ以上選択してください');
+
+    const btn = document.getElementById('folder-add-deck-btn');
+    btn.disabled = true;
+    btn.textContent = '追加中...';
+
+    const rows = deckIds.map(deckId => ({
+      folder_id: state.currentFolder.id,
+      deck_id: deckId
+    }));
 
     const { error } = await supabaseClient
       .from('folder_decks')
-      .insert([{ folder_id: state.currentFolder.id, deck_id: deckId }]);
+      .upsert(rows, { onConflict: 'folder_id,deck_id', ignoreDuplicates: true });
 
-    if (error) alert(`追加エラー: ${error.message}`);
-    else await loadFolderDecksAndSelector(state.currentFolder.id);
+    if (error) {
+      alert(`追加エラー: ${error.message}`);
+      btn.disabled = false;
+    } else {
+      selectedFolderDeckIds.clear();
+      await loadFolderDecksAndSelector(state.currentFolder.id);
+    }
   });
 
   document.getElementById('folder-start-all-btn')?.addEventListener('click', () => {
