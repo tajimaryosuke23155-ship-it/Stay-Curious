@@ -27,7 +27,8 @@ let testState = {
   limitVal: 'all',
   context: 'deck',
   allPoolCards: [],
-  rangeFilter: null
+  rangeFilter: null,
+  rangeSummary: ''
 };
 
 let activeTestKeyHandler = null;
@@ -36,6 +37,19 @@ function cleanupTestKeyHandler() {
   if (activeTestKeyHandler) {
     document.removeEventListener('keydown', activeTestKeyHandler);
     activeTestKeyHandler = null;
+  }
+}
+
+function updateTestProgressUI(currentIndex, total, accentColorClass = 'bg-violet-500') {
+  const textEl = document.getElementById('study-progress');
+  const barEl = document.getElementById('study-progress-bar');
+  if (textEl) {
+    textEl.textContent = currentIndex >= total ? `${total} / ${total}` : `${currentIndex + 1} / ${total}`;
+  }
+  if (barEl) {
+    const pct = total > 0 ? Math.min(100, Math.round((currentIndex / total) * 100)) : 0;
+    barEl.className = `h-full ${accentColorClass} rounded-full transition-all duration-300 ease-out`;
+    barEl.style.width = `${pct}%`;
   }
 }
 
@@ -538,7 +552,7 @@ function startTestSession(cards, format, meta = {}) {
 
   const modeBadge = document.getElementById('study-mode-badge');
   modeBadge.textContent = testState.modeLabel;
-  modeBadge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700';
+  modeBadge.className = 'hidden sm:inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-700 truncate';
 
   document.body.classList.add('is-studying-mode');
   syncLiveStudySettingsUI();
@@ -564,6 +578,9 @@ function renderTestQuestion() {
   const total = testState.questions.length;
 
   if (testState.currentIndex >= total) {
+    updateTestProgressUI(total, total, 'bg-emerald-500');
+    container.classList.remove('overflow-hidden');
+    container.classList.add('overflow-y-auto');
     renderStudyResultScreen(
       container,
       {
@@ -599,7 +616,10 @@ function renderTestQuestion() {
     return;
   }
 
-  document.getElementById('study-progress').textContent = `${testState.currentIndex + 1} / ${total}`;
+  container.classList.remove('overflow-y-auto');
+  container.classList.add('overflow-hidden');
+  updateTestProgressUI(testState.currentIndex, total, 'bg-violet-500');
+
   const { card, qMode } = testState.questions[testState.currentIndex];
   const isStarred = state.starredCardIds.has(card.id);
   const fontClass = getFontClass(card.content?.font);
@@ -621,8 +641,8 @@ function renderTestQuestion() {
     : '';
 
   const headerBar = `
-    <div class="flex justify-between items-center mb-3">
-      <div class="flex flex-wrap items-center gap-2">
+    <div class="shrink-0 flex justify-between items-center mb-2">
+      <div class="flex flex-wrap items-center gap-1.5">
         ${metaBadge}
         ${tagsBadges}
         ${threeWayBadge}
@@ -630,7 +650,7 @@ function renderTestQuestion() {
         ${streakBadge}
       </div>
       <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
-        class="text-2xl leading-none p-1.5 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
+        class="text-2xl leading-none p-1 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
         ${isStarred ? '★' : '☆'}
       </button>
     </div>
@@ -641,59 +661,59 @@ function renderTestQuestion() {
     const hasImageChoices = choices.some(c => c.image);
 
     container.innerHTML = `
-      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
+      <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
         <div>
-          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">${choices.length}択問題</span>
+          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-2.5">${choices.length}択問題</span>
         </div>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-52')}
-        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        <div id="test-choices-box" class="grid ${hasImageChoices ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-3">
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-48')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <div id="test-choices-box" class="grid ${hasImageChoices ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-2.5">
           ${choices.map((choice, idx) => `
-            <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3 text-base">
+            <button type="button" data-choice-idx="${idx}" class="test-choice-btn w-full text-left p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-violet-400 hover:bg-violet-50/50 font-semibold text-slate-800 transition flex items-center gap-3 text-base">
               <span class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 font-mono text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
-              <div class="flex-1 min-w-0 space-y-1.5">
-                ${choice.image ? `<img src="${escapeHtml(choice.image)}" alt="選択肢画像" class="max-h-28 rounded-lg object-contain border border-slate-200 bg-white">` : ''}
+              <div class="flex-1 min-w-0 space-y-1">
+                ${choice.image ? `<img src="${escapeHtml(choice.image)}" alt="選択肢画像" class="max-h-24 rounded-lg object-contain border border-slate-200 bg-white">` : ''}
                 ${choice.text ? `<span class="block whitespace-pre-wrap ${fontClass}">${escapeHtml(choice.text)}</span>` : ''}
               </div>
             </button>
           `).join('')}
         </div>
-        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+        <div id="test-feedback-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
-      <div class="mt-6 max-w-4xl w-full mx-auto">
+      <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
         <button id="test-next-btn" type="button" class="hidden w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
 
     let answered = false;
     const buttons = [...container.querySelectorAll('.test-choice-btn')];
-    const submitChoice = async (selectedIdx) => {
+    const submitChoice = (selectedIdx) => {
       if (answered) return;
       answered = true;
       const picked = choices[selectedIdx];
       const isCorrect = Boolean(picked && picked.isCorrect);
 
       handleTestAnswerOutcome(card, isCorrect, container);
-      await recordLearningLog(card.id, isCorrect);
+      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
 
       buttons.forEach((btn, idx) => {
         btn.disabled = true;
         if (choices[idx].isCorrect) {
-          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3 text-base transition';
+          btn.className = 'w-full text-left p-3.5 rounded-2xl border-2 border-emerald-500 bg-emerald-50 font-bold text-emerald-900 flex items-center gap-3 text-base transition';
         } else if (idx === selectedIdx && !isCorrect) {
-          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3 text-base transition';
+          btn.className = 'w-full text-left p-3.5 rounded-2xl border-2 border-rose-500 bg-rose-50 font-bold text-rose-900 flex items-center gap-3 text-base transition';
         } else {
-          btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3 text-base transition';
+          btn.className = 'w-full text-left p-3.5 rounded-2xl border-2 border-slate-100 bg-slate-50 text-slate-400 flex items-center gap-3 text-base transition';
         }
       });
 
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
-      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : `❌ 不正解…${correct.text ? ` 正解は「${escapeHtml(correct.text)}」` : ' 緑枠が正解です'}`}</p>
-        ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
+        ${renderCardImageHtml(card.content.backImage, 'max-h-32')}
         ${renderThreeWayExtraFeedback(card, fontClass)}
       `;
       document.getElementById('test-next-btn').classList.remove('hidden');
@@ -725,20 +745,20 @@ function renderTestQuestion() {
 
   if (card.card_type === 'basic' && qMode === 'image_self') {
     container.innerHTML = `
-      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
+      <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
         <div>
-          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 mb-3">画像解答（自己採点）</span>
+          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 mb-2.5">画像解答（自己採点）</span>
         </div>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-52')}
-        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        <div id="image-self-answer-area" class="hidden p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-center">
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-48')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-4 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <div id="image-self-answer-area" class="hidden p-4 rounded-2xl bg-white border border-slate-200 space-y-2 text-center">
           <p class="text-xs font-bold text-emerald-700">ANSWER（正解画像）</p>
-          ${renderCardImageHtml(card.content.backImage, 'max-h-60')}
+          ${renderCardImageHtml(card.content.backImage, 'max-h-56')}
           ${renderThreeWayExtraFeedback(card, fontClass)}
         </div>
       </div>
-      <div class="mt-6 max-w-4xl w-full mx-auto">
+      <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
         <button id="reveal-image-answer-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">
           👀 答えの画像を表示する
         </button>
@@ -755,9 +775,9 @@ function renderTestQuestion() {
       document.getElementById('image-self-judge-btns').classList.remove('hidden');
     });
 
-    const finishSelfJudge = async (isCorrect) => {
+    const finishSelfJudge = (isCorrect) => {
       handleTestAnswerOutcome(card, isCorrect, container);
-      await recordLearningLog(card.id, isCorrect);
+      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
       testState.currentIndex++;
       renderTestQuestion();
     };
@@ -769,17 +789,17 @@ function renderTestQuestion() {
   if (card.card_type === 'basic' && qMode === 'written') {
     const plainAnswer = stripHtmlToText(card.content.back);
     container.innerHTML = `
-      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
+      <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
         <div>
-          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-3">記述問題</span>
+          <span class="inline-block text-xs font-bold px-2.5 py-0.5 rounded bg-violet-100 text-violet-700 mb-2.5">記述問題</span>
         </div>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-52')}
-        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-6 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 focus:border-violet-600 rounded-2xl p-4 text-lg font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
-        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+        ${renderCardImageHtml(card.content.frontImage, 'max-h-48')}
+        <div class="text-2xl md:text-4xl font-bold text-slate-800 whitespace-pre-wrap leading-snug mb-5 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
+        <input type="text" id="test-written-input" autocomplete="off" class="w-full border-2 border-slate-300 bg-white focus:border-violet-600 rounded-2xl p-3.5 text-lg font-bold focus:outline-none" placeholder="答えを入力して Enter または採点ボタン...">
+        <div id="test-feedback-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
-      <div class="mt-6 max-w-4xl w-full mx-auto">
+      <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
         <button id="test-written-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">採点する</button>
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
@@ -788,23 +808,23 @@ function renderTestQuestion() {
     const inputEl = document.getElementById('test-written-input');
     inputEl.focus();
 
-    const submitWritten = async () => {
+    const submitWritten = () => {
       const userVal = inputEl.value.trim();
       if (!userVal) return alert('答えを入力してください');
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = normalize(userVal) === normalize(plainAnswer);
 
       handleTestAnswerOutcome(card, isCorrect, container);
-      await recordLearningLog(card.id, isCorrect);
+      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
 
       inputEl.disabled = true;
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
-      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
         <p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
         ${plainAnswer ? `<p class="text-sm mt-1">正解: <strong>${escapeHtml(plainAnswer)}</strong></p>` : ''}
-        ${renderCardImageHtml(card.content.backImage, 'max-h-36')}
+        ${renderCardImageHtml(card.content.backImage, 'max-h-32')}
         ${renderThreeWayExtraFeedback(card, fontClass)}
       `;
       document.getElementById('test-written-submit-btn').classList.add('hidden');
@@ -838,19 +858,19 @@ function renderTestQuestion() {
     let selectedOrder = [];
 
     container.innerHTML = `
-      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
+      <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替えテスト（正しい順番にタップ）</p>
-        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-52')}
-        <div id="order-selected-box" class="min-h-[56px] p-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center my-4"></div>
-        <div id="order-pool-box" class="flex flex-wrap gap-2.5"></div>
-        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-48')}
+        <div id="order-selected-box" class="min-h-[52px] p-3 bg-white border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center my-3"></div>
+        <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
+        <div id="test-feedback-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
-      <div class="mt-6 max-w-4xl w-full mx-auto flex gap-3">
-        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3.5 rounded-xl transition">リセット</button>
-        <button id="order-submit-btn" type="button" class="w-2/3 bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">解答を確定する</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
+      <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto flex gap-3">
+        <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-xl transition">リセット</button>
+        <button id="order-submit-btn" type="button" class="w-2/3 bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">解答を確定する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
 
@@ -860,10 +880,10 @@ function renderTestQuestion() {
     const renderOrder = () => {
       selectedBox.innerHTML = selectedOrder.length === 0
         ? '<span class="text-xs text-slate-400">下の選択肢をタップしてください</span>'
-        : selectedOrder.map((idx, pos) => `<span class="bg-violet-600 text-white text-sm md:text-base font-semibold px-3.5 py-1.5 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
+        : selectedOrder.map((idx, pos) => `<span class="bg-violet-600 text-white text-sm font-semibold px-3 py-1 rounded-lg">${pos + 1}. ${escapeHtml(shuffled[idx])}</span>`).join('');
       poolBox.innerHTML = shuffled.map((text, idx) => {
         const used = selectedOrder.includes(idx);
-        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm md:text-base font-medium px-4 py-2.5 rounded-xl border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200' : 'bg-white hover:bg-violet-50 text-slate-800 border-slate-300 shadow-sm'}">${escapeHtml(text)}</button>`;
+        return `<button type="button" data-idx="${idx}" ${used ? 'disabled' : ''} class="order-choice-btn text-sm font-medium px-3.5 py-2 rounded-xl border transition ${used ? 'bg-slate-100 text-slate-300 border-slate-200' : 'bg-white hover:bg-violet-50 text-slate-800 border-slate-300 shadow-2xs'}">${escapeHtml(text)}</button>`;
       }).join('');
       poolBox.querySelectorAll('.order-choice-btn:not([disabled])').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -875,16 +895,16 @@ function renderTestQuestion() {
     renderOrder();
 
     document.getElementById('order-reset-btn').addEventListener('click', () => { selectedOrder = []; renderOrder(); });
-    document.getElementById('order-submit-btn').addEventListener('click', async () => {
+    document.getElementById('order-submit-btn').addEventListener('click', () => {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてください');
       const isCorrect = selectedOrder.map(idx => shuffled[idx]).every((val, i) => val === card.content.items[i]);
 
       handleTestAnswerOutcome(card, isCorrect, container);
-      await recordLearningLog(card.id, isCorrect);
+      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
 
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
-      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 正解！' : '❌ 不正解…'}</p><p class="text-sm mt-1">正しい順番: ${card.content.items.map(escapeHtml).join(' → ')}</p>`;
       document.getElementById('order-reset-btn').classList.add('hidden');
       document.getElementById('order-submit-btn').classList.add('hidden');
@@ -897,28 +917,28 @@ function renderTestQuestion() {
   if (card.card_type === 'multi_element') {
     const count = card.content.answers.length;
     container.innerHTML = `
-      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
+      <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-purple-600 mb-2">複数要素テスト（${count}つすべて完答で正解）</p>
-        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-52')}
-        <div class="space-y-3 mt-4">
+        <div class="text-xl md:text-3xl font-bold text-slate-800 mb-3 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
+        ${renderCardImageHtml(card.content.image, 'max-h-48')}
+        <div class="space-y-2.5 mt-3">
           ${Array.from({ length: count }, (_, i) => `
             <div class="flex items-center gap-2.5">
               <span class="text-xs font-bold text-slate-400 w-6">${i + 1}.</span>
-              <input type="text" class="multi-answer-input w-full border rounded-xl p-3 text-base" placeholder="要素 ${i + 1}">
+              <input type="text" class="multi-answer-input w-full border rounded-xl p-2.5 text-base bg-white" placeholder="要素 ${i + 1}">
             </div>
           `).join('')}
         </div>
-        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+        <div id="test-feedback-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
-      <div class="mt-6 max-w-4xl w-full mx-auto">
-        <button id="multi-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">採点する</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
+      <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
+        <button id="multi-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
 
-    document.getElementById('multi-submit-btn').addEventListener('click', async () => {
+    document.getElementById('multi-submit-btn').addEventListener('click', () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
@@ -932,12 +952,12 @@ function renderTestQuestion() {
       const isCorrect = ok && remaining.length === 0;
 
       handleTestAnswerOutcome(card, isCorrect, container);
-      await recordLearningLog(card.id, isCorrect);
+      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
 
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
-      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 完答・正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${card.content.answers.map(escapeHtml).join(' / ')}</p>`;
       document.getElementById('multi-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
@@ -952,31 +972,31 @@ function renderTestQuestion() {
     const questionHtml = sanitizeRichHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
       answers.push(stripHtmlToText(ans));
       blankIndex++;
-      return `<input type="text" class="cloze-blank-input inline-block w-36 md:w-44 mx-1 px-2 py-1 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
+      return `<input type="text" class="cloze-blank-input inline-block w-32 md:w-44 mx-1 px-2 py-0.5 border-b-2 border-violet-600 bg-violet-50/50 text-center font-bold text-violet-900 rounded-t" placeholder="(${blankIndex})">`;
     });
 
     container.innerHTML = `
-      <div class="max-w-4xl w-full mx-auto flex-1 flex flex-col justify-center">
+      <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
         <p class="text-xs font-bold text-emerald-600 mb-2">穴埋めテスト</p>
-        ${renderCardImageHtml(card.content.image, 'max-h-52')}
-        <div class="text-xl md:text-3xl leading-relaxed text-slate-800 bg-slate-50 p-6 md:p-8 rounded-2xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
-        <div id="test-feedback-box" class="hidden mt-5 p-4 rounded-xl"></div>
+        ${renderCardImageHtml(card.content.image, 'max-h-48')}
+        <div class="text-xl md:text-3xl leading-relaxed text-slate-800 bg-white p-5 md:p-7 rounded-2xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
+        <div id="test-feedback-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
-      <div class="mt-6 max-w-4xl w-full mx-auto">
-        <button id="cloze-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">答え合わせをする</button>
-        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
+      <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
+        <button id="cloze-submit-btn" type="button" class="w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3 rounded-xl transition">答え合わせをする</button>
+        <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
 
-    document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
+    document.getElementById('cloze-submit-btn').addEventListener('click', () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
 
       handleTestAnswerOutcome(card, isCorrect, container);
-      await recordLearningLog(card.id, isCorrect);
+      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
 
       inputs.forEach((el, idx) => {
         el.disabled = true;
@@ -984,7 +1004,7 @@ function renderTestQuestion() {
       });
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
-      fb.className = `mt-5 p-4 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
+      fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `<p class="font-bold text-base">${isCorrect ? '🎉 全空欄正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${answers.map((a, i) => `(${i + 1}) ${escapeHtml(a)}`).join(' / ')}</p>`;
       document.getElementById('cloze-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
