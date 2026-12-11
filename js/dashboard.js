@@ -29,9 +29,9 @@ let currentBadgeFilterGroup = 'all';
 let currentBadgeOnlyUnlocked = false;
 
 const visBadgeMap = {
-  private: { text: '🔒 非公開', cls: 'bg-slate-100 text-slate-600' },
-  link: { text: '🔗 限定公開', cls: 'bg-amber-100 text-amber-800' },
-  public: { text: '🌐 全体公開', cls: 'bg-emerald-100 text-emerald-700' }
+  private: { text: '🔒 非公開', cls: 'sc-pill' },
+  link: { text: '🔗 限定公開', cls: 'sc-pill' },
+  public: { text: '🌐 全体公開', cls: 'sc-pill sc-pill-accent' }
 };
 
 function getLocalDateStr(dateObj) {
@@ -44,48 +44,52 @@ function getLocalDateStr(dateObj) {
 function renderDeckCardHtml(deck, options = {}) {
   const { isSaved = false, isPublic = false, badgeLabel = null, isFeatured = false } = options;
   const vb = visBadgeMap[deck.visibility || 'private'];
+
   const badgeHtml = badgeLabel
-    ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-2xs shrink-0">${escapeHtml(badgeLabel)}</span>`
+    ? `<span class="sc-pill sc-pill-dark shrink-0">${escapeHtml(badgeLabel)}</span>`
     : isSaved
-      ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">⭐ 保存済み</span>`
+      ? `<span class="sc-pill shrink-0">⭐ 保存済み</span>`
       : isPublic
-        ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 shrink-0">🌐 公開</span>`
-        : `<span class="text-[11px] font-semibold px-2 py-0.5 rounded shrink-0 ${vb.cls}">${vb.text}</span>`;
+        ? `<span class="sc-pill sc-pill-accent shrink-0">🌐 公開</span>`
+        : `<span class="${vb.cls} shrink-0">${vb.text}</span>`;
 
   const creatorName = state.profileCache[deck.user_id] || '作成者';
   const lastStudiedTs = cachedDeckLogTimes[deck.id];
   const dateInfo = lastStudiedTs
-    ? `最終学習: ${new Date(lastStudiedTs).toLocaleDateString('ja-JP')}`
-    : `作成日: ${new Date(deck.created_at).toLocaleDateString('ja-JP')}`;
+    ? `最終学習 ${new Date(lastStudiedTs).toLocaleDateString('ja-JP')}`
+    : `作成 ${new Date(deck.created_at).toLocaleDateString('ja-JP')}`;
 
   const likesCount = Number(deck.likes_count || 0);
   const likesBadge = (isPublic || likesCount > 0)
-    ? `<span class="text-[11px] font-bold text-rose-500">❤️ ${likesCount}</span>`
+    ? `<span class="text-[11px] font-bold text-slate-500 tabular-nums">♥ ${likesCount}</span>`
     : '';
 
   const footerLeft = (isSaved || isPublic)
-    ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-600 hover:text-indigo-600 hover:underline font-medium flex items-center gap-1">👤 ${escapeHtml(creatorName)}</button>`
-    : `<span class="text-xs text-slate-400">${dateInfo}</span>`;
+    ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-500 hover:text-slate-900 font-medium flex items-center gap-1.5 truncate transition">
+        <span class="w-4 h-4 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-[9px] shrink-0">👤</span>
+        <span class="truncate">${escapeHtml(creatorName)}</span>
+      </button>`
+    : `<span class="text-[11px] font-medium text-slate-400 tabular-nums">${dateInfo}</span>`;
 
   const cardSurfaceCls = isFeatured
-    ? 'bg-gradient-to-br from-amber-50/70 via-white to-white border-2 border-amber-300 hover:border-amber-400'
-    : 'bg-white border border-slate-200/80 hover:border-indigo-300';
+    ? 'sc-item-card sc-item-card-featured cursor-pointer'
+    : 'sc-item-card cursor-pointer';
 
   return `
-    <div onclick="window.openDeck('${deck.id}')" class="${cardSurfaceCls} p-4 md:p-5 rounded-2xl shadow-2xs hover:shadow-md cursor-pointer transition flex flex-col justify-between">
-      <div>
-        <div class="flex justify-between items-start gap-2">
-          <h3 class="text-base font-extrabold text-slate-800 line-clamp-1">${escapeHtml(deck.title)}</h3>
+    <div onclick="window.openDeck('${deck.id}')" class="${cardSurfaceCls}">
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
           ${badgeHtml}
-        </div>
-        <p class="text-xs text-indigo-600 font-semibold mt-1 line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
-      </div>
-      <div class="flex justify-between items-center mt-4 pt-2.5 border-t border-slate-100">
-        ${footerLeft}
-        <div class="flex items-center gap-2.5">
           ${likesBadge}
-          <span class="text-xs text-indigo-600 font-bold">開く →</span>
         </div>
+        <div class="space-y-1">
+          <h3 class="sc-card-title text-[15px] font-extrabold line-clamp-1 leading-snug">${escapeHtml(deck.title)}</h3>
+          <p class="text-xs text-slate-500 font-medium line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+        ${footerLeft}
+        <span class="sc-card-arrow text-xs font-bold text-indigo-600 shrink-0">開く →</span>
       </div>
     </div>
   `;
@@ -128,13 +132,13 @@ export function renderLibrarySetsGrid() {
     sourceList = cachedMyDecks;
     emptyText = keyword
       ? '検索条件に一致するマイセットが見つかりません。'
-      : 'まだ作成したセットがありません。右上の「＋」から作成しましょう！';
+      : 'まだ作成したセットがありません。右上の「＋ 作成」から作成しましょう。';
     renderOpts = {};
   } else if (currentSetFilter === 'saved') {
     sourceList = cachedSavedDecks;
     emptyText = keyword
       ? '検索条件に一致する保存済みセットがありません。'
-      : 'まだ保存したセットはありません。「全体公開」から気に入ったセットを保存できます！';
+      : 'まだ保存したセットはありません。「全体公開」から気に入ったセットを保存できます。';
     renderOpts = { isSaved: true };
   } else {
     sourceList = [...cachedPublicDecks];
@@ -159,7 +163,6 @@ export function renderLibrarySetsGrid() {
 
   const sorted = sortDecksList(filtered, currentSetSort);
 
-  // 全体公開タブでは「is_featured = true」を featured_order 降順で最上部に固定
   if (currentSetFilter === 'public') {
     sorted.sort((a, b) => {
       const fa = Boolean(a.is_featured);
@@ -172,7 +175,7 @@ export function renderLibrarySetsGrid() {
   }
 
   if (sorted.length === 0) {
-    gridEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${emptyText}</p>`;
+    gridEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${emptyText}</p>`;
     return;
   }
 
@@ -198,8 +201,8 @@ export function switchLibraryTab(tabName = 'sets', setFilterOverride = null) {
   document.querySelectorAll('.lib-main-tab').forEach(btn => {
     const active = btn.dataset.libTab === currentLibraryTab;
     btn.className = active
-      ? 'lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-extrabold bg-white text-indigo-700 shadow-2xs transition'
-      : 'lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:text-slate-900 transition';
+      ? 'lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-extrabold bg-white text-slate-900 shadow-2xs transition'
+      : 'lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition';
   });
 
   document.querySelectorAll('.lib-pane').forEach(pane => {
@@ -222,16 +225,9 @@ function setLibrarySetFilter(filterMode) {
   document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
     const mode = btn.dataset.setFilter;
     const active = mode === currentSetFilter;
-    if (active) {
-      const colorCls = mode === 'saved'
-        ? 'bg-amber-500 text-white'
-        : mode === 'public'
-          ? 'bg-emerald-600 text-white'
-          : 'bg-indigo-600 text-white';
-      btn.className = `lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold ${colorCls} transition`;
-    } else {
-      btn.className = 'lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
-    }
+    btn.className = active
+      ? 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition'
+      : 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition';
   });
   renderLibrarySetsGrid();
 }
@@ -276,7 +272,6 @@ export async function loadSavedDecks() {
 
 export async function loadPublicDecks() {
   if (!state.currentUser) return;
-
   const [{ data: decks, error }, { data: featuredRows }] = await Promise.all([
     supabaseClient
       .from('decks')
@@ -306,7 +301,6 @@ export async function loadPublicDecks() {
   await fetchDisplayNames(creatorIds);
 
   renderHomeFeaturedSection();
-
   if (currentLibraryTab === 'sets' && currentSetFilter === 'public') {
     renderLibrarySetsGrid();
   }
@@ -331,22 +325,20 @@ function renderHomeFeaturedSection() {
     const likesCount = Number(deck.likes_count || 0);
 
     return `
-      <div onclick="window.openDeck('${deck.id}')" class="bg-white hover:bg-amber-50/40 rounded-2xl border-2 border-amber-300/80 hover:border-amber-400 p-4 shadow-2xs hover:shadow-md cursor-pointer transition flex flex-col justify-between gap-3 group">
-        <div class="space-y-1.5">
+      <div onclick="window.openDeck('${deck.id}')" class="sc-item-card sc-item-card-featured cursor-pointer">
+        <div class="space-y-2">
           <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-2xs truncate">
-              🌟 運営ピックアップ
-            </span>
-            <span class="text-[11px] font-bold text-rose-500 shrink-0">❤️ ${likesCount}</span>
+            <span class="sc-pill sc-pill-accent truncate">🌟 ピックアップ</span>
+            <span class="text-[11px] font-bold text-slate-400 tabular-nums shrink-0">♥ ${likesCount}</span>
           </div>
-          <h3 class="text-sm font-extrabold text-slate-900 group-hover:text-indigo-700 line-clamp-2 leading-snug">
-            ${title}
-          </h3>
-          <p class="text-[11px] text-indigo-600 font-semibold truncate">${subText}</p>
+          <div class="space-y-1">
+            <h3 class="sc-card-title text-sm font-extrabold line-clamp-2 leading-snug">${title}</h3>
+            <p class="text-[11px] text-slate-500 font-medium truncate">${subText}</p>
+          </div>
         </div>
-        <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+        <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
           <span class="truncate">👤 ${creatorName}</span>
-          <span class="font-extrabold text-indigo-600 shrink-0">学習する →</span>
+          <span class="sc-card-arrow font-bold text-indigo-600 shrink-0">学習する →</span>
         </div>
       </div>
     `;
@@ -355,7 +347,6 @@ function renderHomeFeaturedSection() {
 
 /**
  * ホーム画面の「〇〇〇〇まであと〇〇日」カウントダウンカードを更新
- * （カレンダーで「ホーム固定」された予定があれば最優先表示）
  */
 async function renderHomeEventCountdown() {
   const titleEl = document.getElementById('home-countdown-title');
@@ -407,7 +398,7 @@ async function renderHomeEventCountdown() {
     : targetEv.start_date;
 
   if (diffDays <= 0) {
-    titleEl.textContent = `${targetEv.title}（期間中・当日！）`;
+    titleEl.textContent = `${targetEv.title}（期間中・当日）`;
     prefixEl.textContent = '';
     daysEl.textContent = '当日';
     unitEl.textContent = '';
@@ -432,8 +423,8 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
     .select('id, title, description, created_at, folder_decks(deck_id)')
     .eq('user_id', state.currentUser.id)
     .order('created_at', { ascending: false });
-
   const folders = foldersData || [];
+
   const recentDeckIds = [];
   const seenDeckIds = new Set();
 
@@ -443,7 +434,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       recentDeckIds.push(id);
     }
   });
-
   (safeLogs || []).forEach(log => {
     const dId = log.cards?.deck_id;
     if (dId && !seenDeckIds.has(dId)) {
@@ -451,7 +441,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       recentDeckIds.push(dId);
     }
   });
-
   [...cachedMyDecks, ...cachedSavedDecks].forEach(d => {
     if (!seenDeckIds.has(d.id)) {
       seenDeckIds.add(d.id);
@@ -461,6 +450,7 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
 
   const deckMap = new Map();
   [...cachedMyDecks, ...cachedSavedDecks, ...cachedPublicDecks, ...cachedFeaturedDecks].forEach(d => deckMap.set(d.id, d));
+
   const missingIds = recentDeckIds.slice(0, 8).filter(id => !deckMap.has(id));
   if (missingIds.length > 0) {
     const { data: fetchedDecks } = await supabaseClient.from('decks').select('*').in('id', missingIds);
@@ -479,17 +469,17 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
     const ts = new Date(folder.created_at || 0).getTime() - idx;
     combinedItems.push({ type: 'folder', ts, data: folder });
   });
-
   combinedItems.sort((a, b) => b.ts - a.ts);
-  const top8Contents = combinedItems.slice(0, 8);
 
+  const top8Contents = combinedItems.slice(0, 8);
   const recentContentsEl = document.getElementById('home-recent-contents-list');
   if (recentContentsEl) {
     if (top8Contents.length === 0) {
       recentContentsEl.innerHTML = `
-        <div class="col-span-full bg-white p-6 rounded-2xl border border-dashed border-slate-300 text-center space-y-2">
-          <p class="text-sm font-bold text-slate-600">まだセットやフォルダがありません</p>
-          <button type="button" onclick="document.getElementById('open-quick-create-btn').click()" class="text-xs bg-indigo-600 text-white font-bold px-4 py-2 rounded-xl">＋ 最初のセットを作成する</button>
+        <div class="col-span-full bg-white p-7 rounded-2xl border border-dashed border-slate-300 text-center space-y-2.5">
+          <p class="text-sm font-bold text-slate-700">まだセットやフォルダがありません</p>
+          <p class="text-xs text-slate-400">最初の単語帳セットを作成して学習を始めましょう</p>
+          <button type="button" onclick="document.getElementById('open-quick-create-btn').click()" class="sc-btn-primary text-xs px-4 py-2 mt-1">＋ 最初のセットを作成する</button>
         </div>
       `;
     } else {
@@ -498,17 +488,20 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
           const f = item.data;
           const cnt = (f.folder_decks || []).length;
           return `
-            <div onclick="window.openFolderPage('${f.id}')" class="bg-white p-4 rounded-2xl border border-amber-200/80 hover:border-amber-400 hover:shadow-md cursor-pointer transition flex flex-col justify-between">
-              <div>
+            <div onclick="window.openFolderPage('${f.id}')" class="sc-item-card cursor-pointer">
+              <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-amber-100 text-amber-800">📁 フォルダ</span>
-                  <span class="text-[11px] font-bold text-slate-400">${cnt}セット</span>
+                  <span class="sc-pill">📁 フォルダ</span>
+                  <span class="text-[11px] font-bold text-slate-400 tabular-nums">${cnt}セット</span>
                 </div>
-                <h3 class="text-sm font-extrabold text-slate-800 mt-2 line-clamp-1">${escapeHtml(f.title)}</h3>
-                <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-1">${f.description ? escapeHtml(f.description) : 'セットまとめフォルダ'}</p>
+                <div class="space-y-1">
+                  <h3 class="sc-card-title text-sm font-extrabold line-clamp-1">${escapeHtml(f.title)}</h3>
+                  <p class="text-[11px] text-slate-500 line-clamp-1">${f.description ? escapeHtml(f.description) : 'セットまとめフォルダ'}</p>
+                </div>
               </div>
-              <div class="mt-3 pt-2 border-t border-slate-100 flex justify-end">
-                <span class="text-xs font-bold text-amber-600">開く →</span>
+              <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                <span class="text-[11px] font-medium text-slate-400">フォルダ</span>
+                <span class="sc-card-arrow text-xs font-bold text-indigo-600">開く →</span>
               </div>
             </div>
           `;
@@ -516,18 +509,21 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
         const d = item.data;
         const isMine = d.user_id === state.currentUser.id;
         return `
-          <div onclick="window.openDeck('${d.id}')" class="bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-indigo-400 hover:shadow-md cursor-pointer transition flex flex-col justify-between">
-            <div>
+          <div onclick="window.openDeck('${d.id}')" class="sc-item-card cursor-pointer">
+            <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded ${isMine ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}">
+                <span class="${isMine ? 'sc-pill sc-pill-accent' : 'sc-pill'}">
                   ${isMine ? '🃏 マイセット' : '⭐ 保存済み'}
                 </span>
               </div>
-              <h3 class="text-sm font-extrabold text-slate-800 mt-2 line-clamp-1">${escapeHtml(d.title)}</h3>
-              <p class="text-[11px] text-indigo-600 font-semibold mt-0.5 line-clamp-1">${d.textbook_name ? escapeHtml(d.textbook_name) : '教科書未指定'}</p>
+              <div class="space-y-1">
+                <h3 class="sc-card-title text-sm font-extrabold line-clamp-1">${escapeHtml(d.title)}</h3>
+                <p class="text-[11px] text-slate-500 font-medium line-clamp-1">${d.textbook_name ? escapeHtml(d.textbook_name) : '教科書未指定'}</p>
+              </div>
             </div>
-            <div class="mt-3 pt-2 border-t border-slate-100 flex justify-end">
-              <span class="text-xs font-bold text-indigo-600">学習する →</span>
+            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
+              <span class="text-[11px] font-medium text-slate-400">単語帳</span>
+              <span class="sc-card-arrow text-xs font-bold text-indigo-600">学習する →</span>
             </div>
           </div>
         `;
@@ -539,24 +535,29 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
   if (homeClassesEl) {
     const { data: memberships, error: classErr } = await supabaseClient
       .from('class_members')
-      .select('class_id, classes(id, name, description, created_at)')
+      .select('class_id, role, classes(id, name, description, created_at)')
       .eq('user_id', state.currentUser.id);
 
-    const classes = (memberships || []).map(m => m.classes).filter(Boolean);
+    const classes = (memberships || [])
+      .filter(m => m.classes)
+      .map(m => ({ ...m.classes, myRole: m.role }));
+
     if (classErr || classes.length === 0) {
-      homeClassesEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。「＋」またはライブラリから作成・参加できます。</p>';
+      homeClassesEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-5 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。「＋ 作成」またはライブラリから作成・参加できます。</p>';
     } else {
       const recentClasses = sortByRecentUsage(classes, 'classes').slice(0, 4);
       homeClassesEl.innerHTML = recentClasses.map(cls => `
-        <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-4 rounded-2xl border border-slate-200/80 hover:border-indigo-400 hover:shadow-md cursor-pointer transition flex items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0">🏫 クラス</span>
-              <p class="text-sm font-extrabold text-slate-800 truncate">${escapeHtml(cls.name)}</p>
+        <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card cursor-pointer">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1.5">
+              <div class="flex items-center gap-2">
+                <span class="${cls.myRole === 'owner' ? 'sc-pill sc-pill-accent' : 'sc-pill'} shrink-0">🏫 クラス</span>
+                <p class="sc-card-title text-sm font-extrabold truncate">${escapeHtml(cls.name)}</p>
+              </div>
+              <p class="text-xs text-slate-500 truncate">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
             </div>
-            <p class="text-xs text-slate-500 truncate mt-1">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
+            <span class="sc-card-arrow text-xs font-bold text-indigo-600 shrink-0 mt-1">入る →</span>
           </div>
-          <span class="text-xs font-bold text-indigo-600 shrink-0">入る →</span>
         </div>
       `).join('');
     }
@@ -644,7 +645,6 @@ export async function loadLearningStats() {
       }
       deckStatsMap[dId].attempts++;
       if (log.is_correct) deckStatsMap[dId].correct++;
-
       if (log.reviewed_at) {
         const ts = new Date(log.reviewed_at).getTime();
         if (!latestLogTimeByDeck[dId] || ts > latestLogTimeByDeck[dId]) {
@@ -652,7 +652,6 @@ export async function loadLearningStats() {
         }
       }
     }
-
     if (log.reviewed_at) {
       const dt = new Date(log.reviewed_at);
       const dateStr = getLocalDateStr(dt);
@@ -668,7 +667,6 @@ export async function loadLearningStats() {
   });
 
   cachedDeckLogTimes = latestLogTimeByDeck;
-
   const statStudiedEl = document.getElementById('stat-studied-decks');
   if (statStudiedEl) statStudiedEl.textContent = studiedDeckIds.size;
 
@@ -723,7 +721,7 @@ export async function loadLearningStats() {
     const remain = Math.max(0, dailyGoal - todaySolved);
     homeGoalSub.textContent = remain === 0
       ? '🎉 本日の目標をクリアしました！'
-      : `あと ${remain}問 で目標達成！`;
+      : `あと ${remain}問 で目標達成`;
   }
   if (homeGoalRing) {
     const circumference = 201.06;
@@ -733,7 +731,7 @@ export async function loadLearningStats() {
     homeGoalRing.classList.toggle('text-indigo-600', goalPct < 100);
   }
 
-  // ホーム直近7日間ドット
+  // ホーム直近7日間ドット（モノクローム×インディゴトーン）
   const weekDotsEl = document.getElementById('home-week-dots');
   if (weekDotsEl) {
     const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
@@ -746,12 +744,12 @@ export async function loadLearningStats() {
       const isToday = offset === 0;
       dotsHtml.push(`
         <div class="flex flex-col items-center gap-1">
-          <span class="text-[9px] font-bold ${isToday ? 'text-orange-600' : 'text-slate-400'}">${dayLabels[d.getDay()]}</span>
+          <span class="text-[9px] font-bold ${isToday ? 'text-indigo-600' : 'text-slate-400'}">${dayLabels[d.getDay()]}</span>
           <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold transition ${
             done
-              ? 'bg-orange-500 text-white shadow-2xs'
+              ? 'bg-indigo-600 text-white'
               : isToday
-                ? 'bg-white border-2 border-dashed border-orange-300 text-orange-400'
+                ? 'bg-white border-2 border-dashed border-indigo-300 text-indigo-400'
                 : 'bg-slate-100 text-slate-300'
           }">
             ${done ? '✓' : '・'}
@@ -770,13 +768,13 @@ export async function loadLearningStats() {
   const badgeEl = document.getElementById('streak-status-badge');
   const homeBadgeEl = document.getElementById('home-streak-badge');
   let badgeText = '🌱 今日から連続記録スタート';
-  let badgeCls = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600';
+  let badgeCls = 'sc-pill';
   if (activeDatesSet.has(todayStr)) {
-    badgeText = todaySolved >= dailyGoal ? '👑 今日の目標達成！' : '✨ 今日の学習記録あり';
-    badgeCls = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+    badgeText = todaySolved >= dailyGoal ? '👑 今日の目標達成' : '✨ 今日の学習記録あり';
+    badgeCls = 'sc-pill sc-pill-accent';
   } else if (streakDays > 0) {
-    badgeText = '⏳ 今日学習して継続！';
-    badgeCls = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+    badgeText = '⏳ 今日学習して継続';
+    badgeCls = 'sc-pill sc-pill-dark';
   }
   if (badgeEl) { badgeEl.textContent = badgeText; badgeEl.className = badgeCls; }
   if (homeBadgeEl) { homeBadgeEl.textContent = badgeText; homeBadgeEl.className = badgeCls; }
@@ -801,15 +799,15 @@ export async function loadLearningStats() {
       const barColor = item.isToday
         ? 'bg-indigo-600'
         : item.cnt >= dailyGoal
-          ? 'bg-emerald-500'
+          ? 'bg-slate-800'
           : item.cnt > 0
             ? 'bg-indigo-400'
             : 'bg-slate-200';
       return `
         <div class="flex flex-col items-center justify-end h-full gap-1" title="${item.dStr}: ${item.cnt}問">
-          <span class="text-[9px] font-bold text-slate-500 leading-none">${item.cnt > 0 ? item.cnt : ''}</span>
+          <span class="text-[9px] font-bold text-slate-500 tabular-nums leading-none">${item.cnt > 0 ? item.cnt : ''}</span>
           <div class="w-full max-w-[18px] rounded-t-md ${barColor} transition-all" style="height: ${hPct}%"></div>
-          <span class="text-[9px] font-bold ${item.isToday ? 'text-indigo-600' : 'text-slate-400'}">${item.date.getDate()}</span>
+          <span class="text-[9px] font-bold tabular-nums ${item.isToday ? 'text-indigo-600' : 'text-slate-400'}">${item.date.getDate()}</span>
         </div>
       `;
     }).join('');
@@ -819,7 +817,7 @@ export async function loadLearningStats() {
     if (avg14El) avg14El.textContent = `1日平均: ${(sum14 / 14).toFixed(1)}問`;
   }
 
-  // 月別学習カレンダー（直近2ヶ月分：先月・今月）
+  // 月別学習カレンダー（直近2ヶ月分・インディゴ濃淡ヒートマップ）
   const monthlyCalEl = document.getElementById('monthly-activity-calendars');
   if (monthlyCalEl) {
     const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
@@ -836,7 +834,6 @@ export async function loadLearningStats() {
       for (let blank = 0; blank < firstWeekday; blank++) {
         cells.push(`<div class="h-12 rounded-xl bg-transparent"></div>`);
       }
-
       for (let day = 1; day <= daysInMonth; day++) {
         const dObj = new Date(year, month, day);
         const dStr = getLocalDateStr(dObj);
@@ -847,18 +844,17 @@ export async function loadLearningStats() {
         let cardCls = 'bg-slate-50/80 border-slate-200/70 text-slate-400';
         let countTextCls = 'text-slate-300';
         if (cnt >= 25) {
-          cardCls = 'bg-emerald-600 border-emerald-700 text-white';
-          countTextCls = 'text-emerald-100';
+          cardCls = 'bg-indigo-600 border-indigo-700 text-white';
+          countTextCls = 'text-indigo-100';
         } else if (cnt >= 10) {
-          cardCls = 'bg-emerald-300 border-emerald-400 text-emerald-950';
-          countTextCls = 'text-emerald-900';
+          cardCls = 'bg-indigo-200 border-indigo-300 text-indigo-950';
+          countTextCls = 'text-indigo-800';
         } else if (cnt >= 1) {
-          cardCls = 'bg-emerald-100 border-emerald-300 text-emerald-900';
-          countTextCls = 'text-emerald-700';
+          cardCls = 'bg-indigo-50 border-indigo-200 text-indigo-900';
+          countTextCls = 'text-indigo-600';
         }
-
         cells.push(`
-          <div class="h-12 rounded-xl border p-1 flex flex-col justify-between items-center transition ${cardCls} ${isToday ? 'ring-2 ring-indigo-500 ring-offset-1' : ''}">
+          <div class="h-12 rounded-xl border p-1 flex flex-col justify-between items-center transition tabular-nums ${cardCls} ${isToday ? 'ring-2 ring-slate-900 ring-offset-1' : ''}">
             <span class="text-[11px] font-extrabold leading-none">${day}</span>
             <span class="text-[9px] font-bold leading-none ${countTextCls}">${cnt > 0 ? `${cnt}問` : '-'}</span>
           </div>
@@ -868,11 +864,11 @@ export async function loadLearningStats() {
       monthsHtml.push(`
         <div class="bg-slate-50/60 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
           <div class="flex justify-between items-center px-1">
-            <span class="text-sm font-extrabold text-slate-800">${year}年 ${month + 1}月</span>
-            <span class="text-[11px] font-extrabold text-emerald-700 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">計 ${monthTotalLogs}問</span>
+            <span class="text-sm font-extrabold text-slate-900 tabular-nums">${year}年 ${month + 1}月</span>
+            <span class="sc-pill sc-pill-accent tabular-nums">計 ${monthTotalLogs}問</span>
           </div>
           <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-400">
-            ${dayHeaders.map((h, i) => `<span class="${i === 0 ? 'text-rose-400' : i === 6 ? 'text-sky-400' : ''}">${h}</span>`).join('')}
+            ${dayHeaders.map((h, i) => `<span class="${i === 0 ? 'text-rose-400' : i === 6 ? 'text-indigo-400' : ''}">${h}</span>`).join('')}
           </div>
           <div class="grid grid-cols-7 gap-1">
             ${cells.join('')}
@@ -883,7 +879,7 @@ export async function loadLearningStats() {
     monthlyCalEl.innerHTML = monthsHtml.join('');
   }
 
-  // 実績バッジ評価（獲得日付付き・全132個）
+  // 実績バッジ評価
   const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== uid);
   cachedEvaluatedBadges = evaluateAllBadgesWithDates({
     userId: uid,
@@ -896,7 +892,6 @@ export async function loadLearningStats() {
     savedDecksAsc: savedDecksRows || [],
     dailyGoal
   });
-
   const unlockedCount = cachedEvaluatedBadges.filter(b => b.isUnlocked).length;
   const achCountEl = document.getElementById('stats-total-badges-count');
   if (achCountEl) achCountEl.textContent = `獲得 ${unlockedCount} / ${cachedEvaluatedBadges.length}`;
@@ -914,15 +909,15 @@ export async function loadLearningStats() {
       .slice(0, 3);
 
     if (weakTop3.length === 0) {
-      weakEl.innerHTML = `<p class="text-xs text-slate-400 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">現在、正答率85%未満の苦手セットはありません！素晴らしい調子です🎉</p>`;
+      weakEl.innerHTML = `<p class="text-xs text-slate-400 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">現在、正答率85%未満の苦手セットはありません。素晴らしい調子です！</p>`;
     } else {
       weakEl.innerHTML = weakTop3.map(ds => `
-        <div onclick="window.openDeck('${ds.id}')" class="p-3 rounded-xl bg-rose-50/60 border border-rose-200/80 hover:border-rose-400 cursor-pointer transition flex items-center justify-between gap-2">
+        <div onclick="window.openDeck('${ds.id}')" class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 hover:border-rose-300 cursor-pointer transition flex items-center justify-between gap-2 group">
           <div class="min-w-0">
             <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(ds.title)}</p>
-            <p class="text-[11px] font-bold text-rose-600 mt-0.5">正答率 ${ds.pct}%（${ds.attempts}問演習）</p>
+            <p class="text-[11px] font-bold text-rose-600 mt-0.5 tabular-nums">正答率 ${ds.pct}%（${ds.attempts}問演習）</p>
           </div>
-          <span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-rose-600 text-white">復習する →</span>
+          <span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 group-hover:bg-rose-600 text-white transition">復習する →</span>
         </div>
       `).join('');
     }
@@ -936,14 +931,14 @@ export async function loadLearningStats() {
     } else {
       masteryEl.innerHTML = deckStatsArr.map(ds => {
         const pct = Math.round((ds.correct / ds.attempts) * 100);
-        const barColor = pct >= 80 ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-500' : 'bg-rose-500';
+        const barColor = pct >= 80 ? 'bg-indigo-600' : pct >= 50 ? 'bg-slate-700' : 'bg-rose-500';
         return `
           <div onclick="window.openDeck('${ds.id}')" class="p-3 rounded-xl border border-slate-200/80 hover:border-indigo-300 cursor-pointer transition space-y-1.5">
             <div class="flex justify-between items-center gap-2">
               <p class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(ds.title)}</p>
-              <span class="text-xs font-extrabold text-indigo-600 shrink-0">正答率 ${pct}% <span class="text-[11px] font-medium text-slate-400">(${ds.attempts}問)</span></span>
+              <span class="text-xs font-extrabold text-slate-800 tabular-nums shrink-0">正答率 ${pct}% <span class="text-[11px] font-medium text-slate-400">(${ds.attempts}問)</span></span>
             </div>
-            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
               <div class="h-full ${barColor} rounded-full" style="width: ${pct}%"></div>
             </div>
           </div>
@@ -960,17 +955,16 @@ export async function loadLearningStats() {
     const maxCnt = Math.max(1, ...weekdayCounts);
     weekdayEl.innerHTML = weekdayCounts.map((cnt, idx) => {
       const hPct = cnt === 0 ? 6 : Math.max(14, Math.round((cnt / maxCnt) * 100));
-      const barCls = cnt > 0 ? 'bg-indigo-500' : 'bg-slate-200';
+      const barCls = cnt > 0 ? 'bg-indigo-600' : 'bg-slate-200';
       return `
         <div class="flex flex-col items-center justify-end h-full gap-1">
-          <span class="text-[10px] font-bold text-slate-500">${cnt}</span>
+          <span class="text-[10px] font-bold text-slate-500 tabular-nums">${cnt}</span>
           <div class="w-full max-w-[28px] rounded-t-lg ${barCls} transition-all" style="height: ${hPct}%"></div>
           <span class="text-[11px] font-extrabold text-slate-600">${labels[idx]}</span>
         </div>
       `;
     }).join('');
   }
-
   if (timebandEl) {
     const bands = [
       { label: '🌅 朝 (5-12時)', count: timeBandCounts.morning },
@@ -981,7 +975,7 @@ export async function loadLearningStats() {
     timebandEl.innerHTML = bands.map(b => `
       <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
         <p class="text-[10px] font-bold text-slate-500">${b.label}</p>
-        <p class="text-xs font-extrabold text-slate-800 mt-0.5">${b.count}問</p>
+        <p class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums">${b.count}問</p>
       </div>
     `).join('');
   }
@@ -1002,7 +996,7 @@ export function initDashboardEvents() {
       notifBtn.setAttribute('aria-expanded', String(isOpen));
       notifBtn.className = isOpen
         ? 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left bg-indigo-50 text-indigo-700 font-extrabold transition'
-        : 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition';
+        : 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition';
     }
     if (notifChevron) notifChevron.textContent = isOpen ? '◀' : '▶';
   };
@@ -1022,20 +1016,17 @@ export function initDashboardEvents() {
   document.getElementById('close-nav-drawer-btn')?.addEventListener('click', closeDrawer);
   drawerBackdrop?.addEventListener('click', closeDrawer);
 
-  // 通知パネル内の「✕」ボタン
   document.getElementById('close-notif-side-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     notifPopover?.classList.add('hidden');
     syncNotifBtnState();
   });
 
-  // ハンバーガーメニュー内の通知ボタン押下時の状態同期
   const notifBadge = document.getElementById('notif-unread-badge');
   const menuDot = document.getElementById('header-menu-notif-dot');
   notifBtn?.addEventListener('click', () => {
     setTimeout(syncNotifBtnState, 0);
   });
-
   if (notifBadge && menuDot) {
     const syncMenuDot = () => {
       const hasUnread = !notifBadge.classList.contains('hidden') && Number(notifBadge.textContent || 0) > 0;
@@ -1046,7 +1037,6 @@ export function initDashboardEvents() {
     syncMenuDot();
   }
 
-  // ドロワー各メニュー遷移
   document.querySelectorAll('.nav-drawer-item').forEach(btn => {
     btn.addEventListener('click', async () => {
       const target = btn.dataset.navTarget;
@@ -1062,7 +1052,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // サブビュー直接遷移（カウントダウンカード→カレンダー、学習レポートなど）
   document.querySelectorAll('[data-go-subview]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const target = btn.dataset.goSubview;
@@ -1074,7 +1063,6 @@ export function initDashboardEvents() {
     });
   });
 
-  // ホーム「最近のコンテンツ → ライブラリ(セット)」「最近のクラス → ライブラリ(クラス)」
   document.querySelectorAll('[data-go-library-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const libTab = btn.dataset.goLibraryTab || 'sets';
@@ -1083,14 +1071,12 @@ export function initDashboardEvents() {
     });
   });
 
-  // 🌟 ホームの運営ピックアップ右上「全体公開セットを見る →」
   document.getElementById('home-go-public-library-btn')?.addEventListener('click', () => {
     switchDashboardSubView('library', true, false, { libTab: 'sets' });
     setLibrarySetFilter('public');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  // ライブラリ内のメインタブ切替（セット / フォルダ / クラス）
   document.querySelectorAll('.lib-main-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.libTab;
@@ -1099,20 +1085,17 @@ export function initDashboardEvents() {
     });
   });
 
-  // ライブラリ「セット」内のフィルター切替（自分が作成 / 自分が保存 / 全体公開）
   document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       setLibrarySetFilter(btn.dataset.setFilter);
     });
   });
 
-  // ライブラリ「セット」内の並び替え
   document.getElementById('lib-sets-sort')?.addEventListener('change', (e) => {
     currentSetSort = e.target.value;
     renderLibrarySetsGrid();
   });
 
-  // ライブラリ「フォルダ」「クラス」の並び替え
   document.getElementById('lib-folders-sort')?.addEventListener('change', () => {
     renderLibraryFoldersList();
   });
@@ -1120,22 +1103,20 @@ export function initDashboardEvents() {
     renderLibraryClassesList();
   });
 
-  // ライブラリ上部検索バー
   document.getElementById('library-search-input')?.addEventListener('input', () => {
     if (currentLibraryTab === 'sets') renderLibrarySetsGrid();
     else if (currentLibraryTab === 'folders') renderLibraryFoldersList();
     else if (currentLibraryTab === 'classes') renderLibraryClassesList();
   });
 
-  // バッジコレクションのカテゴリタブ＆獲得済みフィルター
   document.querySelectorAll('.badge-group-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       currentBadgeFilterGroup = btn.dataset.badgeGroup || 'all';
       document.querySelectorAll('.badge-group-tab').forEach(b => {
         const active = b.dataset.badgeGroup === currentBadgeFilterGroup;
         b.className = active
-          ? 'badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition'
-          : 'badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+          ? 'badge-group-tab px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition'
+          : 'badge-group-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition';
       });
       rerenderBadgesCollection();
     });
