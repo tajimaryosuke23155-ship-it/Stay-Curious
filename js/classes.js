@@ -43,7 +43,7 @@ export function renderLibraryClassesList() {
   }
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${
+    listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${
       keyword
         ? '一致するクラスが見つかりません。'
         : 'まだ参加しているクラスはありません。上のフォームから新しいクラスを作成するか、招待コードで参加しましょう。'
@@ -52,15 +52,23 @@ export function renderLibraryClassesList() {
   }
 
   listEl.innerHTML = filtered.map(cls => `
-    <div onclick="window.openClassPage('${cls.id}')" class="bg-white p-5 rounded-2xl shadow-2xs hover:shadow-md cursor-pointer transition border border-indigo-100 hover:border-indigo-400">
-      <div class="flex justify-between items-start gap-2">
-        <span class="text-xs font-bold px-2 py-0.5 rounded ${cls.myRole === 'owner' ? 'bg-indigo-100 text-indigo-700' : 'bg-emerald-100 text-emerald-700'}">
-          ${cls.myRole === 'owner' ? '👑 管理者' : '🎓 メンバー'}
-        </span>
-        <span class="text-xs font-mono text-slate-400">ID: ${escapeHtml(cls.invite_code)}</span>
+    <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card cursor-pointer">
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="${cls.myRole === 'owner' ? 'sc-pill sc-pill-accent' : 'sc-pill'}">
+            ${cls.myRole === 'owner' ? '👑 管理者' : '🎓 メンバー'}
+          </span>
+          <span class="text-[11px] font-mono text-slate-400">ID: ${escapeHtml(cls.invite_code)}</span>
+        </div>
+        <div class="space-y-1">
+          <h3 class="sc-card-title text-[15px] font-extrabold truncate">${escapeHtml(cls.name)}</h3>
+          <p class="text-xs text-slate-500 line-clamp-1">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
+        </div>
       </div>
-      <h3 class="text-lg font-extrabold text-slate-800 mt-2">${escapeHtml(cls.name)}</h3>
-      <p class="text-xs text-slate-500 mt-1 line-clamp-1">${cls.description ? escapeHtml(cls.description) : '説明なし'}</p>
+      <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+        <span class="text-[11px] font-medium text-slate-400">共有スペース</span>
+        <span class="sc-card-arrow text-xs font-bold text-indigo-600">入る →</span>
+      </div>
     </div>
   `).join('');
 }
