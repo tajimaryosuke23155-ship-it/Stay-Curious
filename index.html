@@ -1312,58 +1312,84 @@
       <div id="deck-edit-mode-container" class="hidden space-y-5"></div>
     </section>
     <!-- 4. 学習（クイズ）画面 -->
-    <section id="study-section" class="hidden space-y-4 w-full">
-      <div class="relative flex justify-between items-center bg-white px-4 py-3 rounded-2xl shadow-2xs border border-slate-200/80">
-        <button id="exit-study-btn" type="button" class="text-xs md:text-sm text-slate-600 hover:text-slate-900 font-bold">✕ 学習を終了する</button>
-        <div class="flex items-center gap-2 md:gap-3">
-          <span id="study-mode-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700">全問学習</span>
-          <span class="text-xs md:text-sm font-extrabold text-indigo-600">
-            問題 <span id="study-progress">1 / 1</span>
-          </span>
-          <div class="relative">
-            <button id="study-settings-toggle-btn" type="button" aria-expanded="false"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200/80 text-xs font-bold transition">
-              <span>⚙️</span>
-              <span class="hidden sm:inline">設定</span>
-            </button>
-            <div id="study-settings-popover" class="hidden absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200 p-4 z-40 space-y-4 text-left">
-              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                <span class="text-xs font-extrabold text-slate-800">⚙️ 学習オプション変更</span>
-                <button type="button" id="close-study-settings-btn" class="text-xs text-slate-400 hover:text-slate-700 font-bold px-1.5">✕</button>
-              </div>
-              <div id="live-study-scope-group" class="space-y-1.5">
-                <p class="text-[11px] font-bold text-slate-500">出題対象を切り替え</p>
-                <div class="grid grid-cols-3 gap-1.5">
-                  <button type="button" data-live-scope="all" class="live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border transition text-center">すべて</button>
-                  <button type="button" data-live-scope="starred" class="live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border transition text-center">⭐ 星付き</button>
-                  <button type="button" data-live-scope="weak" class="live-scope-btn py-2 px-2 rounded-xl text-xs font-bold border transition text-center">🔥 苦手</button>
-                </div>
-              </div>
-              <div id="live-three-way-group" class="hidden space-y-1.5 pt-2 border-t border-slate-100">
-                <p class="text-[11px] font-bold text-teal-700">🔄 3面カードの出題組み合わせ</p>
-                <div class="grid grid-cols-3 gap-1.5">
-                  <button type="button" data-live-pair="ab" class="live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition text-center truncate">A → B</button>
-                  <button type="button" data-live-pair="ac" class="live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition text-center truncate">A → C</button>
-                  <button type="button" data-live-pair="bc" class="live-pair-btn py-1.5 px-1.5 rounded-xl text-[11px] font-bold border transition text-center truncate">B → C</button>
-                </div>
-              </div>
-              <div class="space-y-2 pt-2 border-t border-slate-100">
-                <label class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer select-none">
-                  <span class="text-xs font-bold text-slate-700">🔀 問題をシャッフル</span>
-                  <input type="checkbox" id="live-opt-shuffle" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
-                </label>
-                <label class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer select-none">
-                  <span class="text-xs font-bold text-slate-700">⇄ 表裏を反転</span>
-                  <input type="checkbox" id="live-opt-reverse" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
-                </label>
-              </div>
-              <p class="text-[11px] text-slate-400 leading-relaxed">※ 変更すると現在のセットにすぐ反映されます</p>
+    <!-- 学習・テスト画面（1画面フィット・スクロールゼロ設計） -->
+<section id="study-section" class="hidden fixed inset-0 z-40 bg-slate-50 flex flex-col overflow-hidden" style="height: 100dvh;">
+  <!-- 上部コンパクトヘッダー -->
+  <header class="shrink-0 bg-white border-b border-slate-200/80 px-3 sm:px-6 pt-2.5 pb-2 relative">
+    <div class="max-w-5xl mx-auto grid grid-cols-3 items-center gap-2">
+      <!-- 左：中止ボタン＆モードバッジ -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="exit-study-btn" type="button" class="text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1.5 rounded-xl transition shrink-0">
+          ← 中止
+        </button>
+        <span id="study-mode-badge" class="hidden sm:inline-block text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 truncate">
+          全問学習
+        </span>
+      </div>
+
+      <!-- 中央：問題数表示 -->
+      <div class="text-center">
+        <span id="study-progress" class="text-sm sm:text-base font-extrabold text-slate-800 tabular-nums tracking-tight">
+          1 / 10
+        </span>
+      </div>
+
+      <!-- 右：学習設定ボタン -->
+      <div class="flex justify-end relative">
+        <button id="study-settings-toggle-btn" type="button" aria-expanded="false"
+          class="text-xs sm:text-sm font-bold text-slate-700 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 px-3 py-1.5 rounded-xl transition flex items-center gap-1">
+          <span>⚙️</span>
+          <span class="hidden sm:inline">設定</span>
+        </button>
+
+        <!-- 設定ポップオーバー（既存ID完全維持） -->
+        <div id="study-settings-popover" class="hidden absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 p-4 z-50 text-left space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <span class="text-xs font-extrabold text-slate-700">学習オプション</span>
+            <button id="close-study-settings-btn" type="button" class="text-slate-400 hover:text-slate-700 text-sm font-bold px-1">✕</button>
+          </div>
+          <div>
+            <p class="text-[11px] font-bold text-slate-500 mb-1.5">出題対象</p>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-live-scope="all" class="live-scope-btn">すべて</button>
+              <button type="button" data-live-scope="starred" class="live-scope-btn">⭐ 星付き</button>
+              <button type="button" data-live-scope="weak" class="live-scope-btn">🔥 苦手</button>
             </div>
+          </div>
+          <div id="live-three-way-group" class="hidden">
+            <p class="text-[11px] font-bold text-teal-700 mb-1.5">3面カード組み合わせ</p>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-live-pair="ab" class="live-pair-btn">A→B</button>
+              <button type="button" data-live-pair="ac" class="live-pair-btn">A→C</button>
+              <button type="button" data-live-pair="bc" class="live-pair-btn">B→C</button>
+            </div>
+          </div>
+          <div class="space-y-2 pt-1">
+            <label class="flex items-center justify-between px-1 py-1 cursor-pointer select-none">
+              <span class="text-xs font-bold text-slate-700">🔀 シャッフル</span>
+              <input type="checkbox" id="live-opt-shuffle" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+            </label>
+            <label class="flex items-center justify-between px-1 py-1 cursor-pointer select-none">
+              <span class="text-xs font-bold text-slate-700">⇄ 表裏反転</span>
+              <input type="checkbox" id="live-opt-reverse" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+            </label>
           </div>
         </div>
       </div>
-      <div id="study-card-container" class="bg-white p-6 md:p-10 rounded-3xl shadow-sm border border-slate-200/80 min-h-[calc(100vh-145px)] flex flex-col justify-between"></div>
-    </section>
+    </div>
+
+    <!-- 中央問題数のすぐ下に配置する極細プログレスバー（帯グラフ） -->
+    <div class="max-w-5xl mx-auto mt-2">
+      <div class="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
+        <div id="study-progress-bar" class="h-full bg-indigo-500 rounded-full transition-all duration-300 ease-out" style="width: 0%;"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインカード領域（残り高さをすべて占有・絶対縮まない） -->
+  <main id="study-card-container" class="flex-1 min-h-0 w-full max-w-5xl mx-auto px-3 sm:px-6 py-2.5 sm:py-4 flex flex-col justify-between overflow-hidden">
+  </main>
+</section>
     <!-- 5. クリエイターページ兼マイプロフィール -->
     <section id="creator-section" class="hidden space-y-6">
       <div class="bg-white p-6 rounded-2xl shadow-2xs border border-slate-200/80 space-y-5">
