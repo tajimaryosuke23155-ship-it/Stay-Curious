@@ -11,7 +11,12 @@ function getLocalDateStr(dateObj) {
   return `${y}-${m}-${d}`;
 }
 
-export async function openCreatorPage(creatorId, skipPushState = false) {
+export async function openCreatorPage(creatorId, skipPushState = false, isBackNav = false) {
+  if (!isBackNav) {
+    captureReturnContext({ type: 'creator', id: creatorId });
+  }
+  applyReturnButtonLabel('creator-back-btn', '← ホームに戻る');
+
   if (!skipPushState) updateUrlParams({ creator: creatorId });
   showView('creator');
 
@@ -164,16 +169,38 @@ export async function openCreatorPage(creatorId, skipPushState = false) {
   }
 
   summaryEl.textContent = `${safeDecks.length}個の単語帳セット`;
-  listEl.innerHTML = safeDecks.map(deck => `
-    <div onclick="window.openDeck('${deck.id}')" class="bg-white p-5 rounded-2xl shadow-2xs hover:shadow-md cursor-pointer transition border border-slate-200/80 hover:border-indigo-300">
-      <div class="flex justify-between items-start gap-2">
-        <h3 class="text-base font-extrabold text-slate-800">${escapeHtml(deck.title)}</h3>
-        ${isMe ? `<span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600">${deck.visibility === 'public' ? '🌐 公開' : deck.visibility === 'link' ? '🔗 限定' : '🔒 非公開'}</span>` : ''}
+  listEl.innerHTML = safeDecks.map(deck => {
+    const isPublic = deck.visibility === 'public';
+    const accentCls = isPublic ? 'sc-item-card-public' : 'sc-item-card-deck';
+    const visBadge = isMe
+      ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${
+          isPublic
+            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
+            : deck.visibility === 'link'
+              ? 'bg-amber-50 text-amber-800 border border-amber-200/80'
+              : 'sc-pill'
+        }">${isPublic ? '🌐 全体公開' : deck.visibility === 'link' ? '🔗 限定公開' : '🔒 非公開'}</span>`
+      : `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80">🌐 全体公開</span>`;
+
+    return `
+      <div onclick="window.openDeck('${deck.id}')" class="sc-item-card ${accentCls} cursor-pointer">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            ${visBadge}
+            <span class="text-[11px] font-medium text-slate-400 tabular-nums">作成 ${new Date(deck.created_at).toLocaleDateString('ja-JP')}</span>
+          </div>
+          <div class="space-y-1">
+            <h3 class="sc-card-title text-[15px] font-extrabold line-clamp-1">${escapeHtml(deck.title)}</h3>
+            <p class="text-xs text-indigo-600/90 font-semibold line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-slate-400">単語帳セット</span>
+          <span class="sc-card-arrow text-xs font-extrabold text-indigo-600">開く →</span>
+        </div>
       </div>
-      <p class="text-xs text-indigo-600 font-semibold mt-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
-      <p class="text-xs text-slate-400 mt-3">作成日: ${new Date(deck.created_at).toLocaleDateString('ja-JP')}</p>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
 export function initCreatorEvents() {
