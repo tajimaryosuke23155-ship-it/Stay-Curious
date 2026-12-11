@@ -381,3 +381,8 @@ body.is-studying-mode main {
   border: 1px solid rgba(99, 102, 241, 0.4);
   box-shadow: 0 8px 24px -8px rgba(30, 27, 75, 0.28);
 }
+
+/* 全体公開セット用の左アクセントライン（エメラルド） */
+.sc-item-card-public {
+  border-left: 3.5px solid #10b981;
+}
