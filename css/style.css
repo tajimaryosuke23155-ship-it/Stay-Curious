@@ -415,6 +415,32 @@ body.is-studying-mode main {
   border-color: var(--sc-primary-border);
 }
 
+/* =========================================
+   Home Screen — Universal Design & Tinted Accents
+   ========================================= */
+/* 種別ごとに一目で判別できる左アクセントライン付きカード */
+.sc-item-card-deck {
+  border-left: 3.5px solid #6366f1; /* Indigo: 単語帳セット */
+}
+.sc-item-card-saved {
+  border-left: 3.5px solid #f59e0b; /* Amber: 保存済みセット */
+}
+.sc-item-card-folder {
+  border-left: 3.5px solid #d97706; /* Deep Amber: フォルダ */
+  background: linear-gradient(180deg, #fffdf9 0%, #ffffff 45%);
+}
+.sc-item-card-class {
+  border-left: 3.5px solid #0d9488; /* Teal: クラス共有スペース */
+  background: linear-gradient(180deg, #f8fdfc 0%, #ffffff 45%);
+}
+
+/* カウントダウンカード：目に優しいディープインディゴ・スレート */
+.sc-countdown-banner {
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #1e293b 100%);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  box-shadow: 0 8px 24px -8px rgba(30, 27, 75, 0.28);
+}
+
 .sc-pill-dark {
   background: var(--sc-text-main);
   color: #ffffff;
