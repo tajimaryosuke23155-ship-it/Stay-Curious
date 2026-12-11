@@ -5,6 +5,8 @@ import { updateUrlParams, showView } from './router.js';
 import { sortByRecentUsage } from './recentTracker.js';
 
 let cachedClasses = [];
+let availableClassCandidateDecks = [];
+let selectedClassDeckIds = new Set();
 
 export async function getUserClasses() {
   if (!state.currentUser) return [];
@@ -104,10 +106,126 @@ export async function openClassPage(classId, skipPushState = false) {
   await loadClassDecksAndMembers(cls.id);
 }
 
+function renderClassMultiSelectPicker() {
+  const selectEl = document.getElementById('class-add-deck-select');
+  const addBtn = document.getElementById('class-add-deck-btn');
+  if (!selectEl || !addBtn) return;
+
+  const wrapper = selectEl.parentElement;
+  selectEl.classList.add('hidden');
+
+  let pickerEl = document.getElementById('class-multi-deck-picker');
+  if (!pickerEl) {
+    pickerEl = document.createElement('div');
+    pickerEl.id = 'class-multi-deck-picker';
+    pickerEl.className = 'w-full space-y-2.5';
+    wrapper.insertBefore(pickerEl, selectEl);
+  }
+
+  if (availableClassCandidateDecks.length === 0) {
+    pickerEl.innerHTML = `
+      <p class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+        追加できるマイ単語帳がありません（すべてこのクラスに共有済みです）
+      </p>
+    `;
+    addBtn.disabled = true;
+    addBtn.textContent = 'クラスに追加';
+    addBtn.className = 'bg-slate-300 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+    return;
+  }
+
+  const existingSearch = document.getElementById('class-multi-deck-search')?.value || '';
+
+  pickerEl.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2">
+      <input type="text" id="class-multi-deck-search" value="${escapeHtml(existingSearch)}"
+        placeholder="🔍 タイトル・教科書名で絞り込み..."
+        class="flex-1 min-w-[180px] border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <button type="button" id="class-multi-select-all-btn"
+        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 transition">
+        表示中をすべて選択
+      </button>
+      <button type="button" id="class-multi-clear-btn"
+        class="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+        選択解除
+      </button>
+    </div>
+    <div id="class-multi-deck-checklist" class="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-slate-50/50"></div>
+  `;
+
+  const renderChecklist = () => {
+    const kw = (document.getElementById('class-multi-deck-search')?.value || '').trim().toLowerCase();
+    const listContainer = document.getElementById('class-multi-deck-checklist');
+    if (!listContainer) return;
+
+    const filtered = kw
+      ? availableClassCandidateDecks.filter(d =>
+          (d.title || '').toLowerCase().includes(kw) ||
+          (d.textbook_name || '').toLowerCase().includes(kw)
+        )
+      : availableClassCandidateDecks;
+
+    if (filtered.length === 0) {
+      listContainer.innerHTML = `<p class="p-3 text-xs text-slate-400 text-center">一致する単語帳がありません</p>`;
+    } else {
+      listContainer.innerHTML = filtered.map(d => {
+        const checked = selectedClassDeckIds.has(d.id);
+        return `
+          <label class="flex items-center gap-2.5 px-3 py-2.5 cursor-pointer hover:bg-indigo-50/60 transition select-none ${checked ? 'bg-indigo-50/80' : ''}">
+            <input type="checkbox" value="${d.id}" ${checked ? 'checked' : ''} class="class-deck-checkbox w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-800 truncate">${escapeHtml(d.title)}</p>
+              ${d.textbook_name ? `<p class="text-[11px] text-indigo-600 truncate">${escapeHtml(d.textbook_name)}</p>` : ''}
+            </div>
+          </label>
+        `;
+      }).join('');
+    }
+
+    const count = selectedClassDeckIds.size;
+    addBtn.disabled = count === 0;
+    if (count > 0) {
+      addBtn.textContent = `選択した ${count} 件をクラスに追加`;
+      addBtn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition cursor-pointer';
+    } else {
+      addBtn.textContent = '追加するセットを選択してください';
+      addBtn.className = 'bg-slate-200 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+    }
+  };
+
+  pickerEl.querySelector('#class-multi-deck-search')?.addEventListener('input', renderChecklist);
+
+  pickerEl.querySelector('#class-multi-select-all-btn')?.addEventListener('click', () => {
+    const kw = (document.getElementById('class-multi-deck-search')?.value || '').trim().toLowerCase();
+    const filtered = kw
+      ? availableClassCandidateDecks.filter(d =>
+          (d.title || '').toLowerCase().includes(kw) ||
+          (d.textbook_name || '').toLowerCase().includes(kw)
+        )
+      : availableClassCandidateDecks;
+    filtered.forEach(d => selectedClassDeckIds.add(d.id));
+    renderChecklist();
+  });
+
+  pickerEl.querySelector('#class-multi-clear-btn')?.addEventListener('click', () => {
+    selectedClassDeckIds.clear();
+    renderChecklist();
+  });
+
+  pickerEl.querySelector('#class-multi-deck-checklist')?.addEventListener('change', (e) => {
+    const cb = e.target.closest('.class-deck-checkbox');
+    if (!cb) return;
+    if (cb.checked) selectedClassDeckIds.add(cb.value);
+    else selectedClassDeckIds.delete(cb.value);
+    renderChecklist();
+  });
+
+  renderChecklist();
+}
+
 async function loadClassDecksAndMembers(classId) {
   const decksListEl = document.getElementById('class-decks-list');
   const membersListEl = document.getElementById('class-members-list');
-  const selectEl = document.getElementById('class-add-deck-select');
 
   decksListEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
 
@@ -118,14 +236,13 @@ async function loadClassDecksAndMembers(classId) {
   ] = await Promise.all([
     supabaseClient.from('class_decks').select('deck_id, added_by, added_at, decks(*)').eq('class_id', classId).order('added_at', { ascending: false }),
     supabaseClient.from('class_members').select('user_id, role').eq('class_id', classId),
-    supabaseClient.from('decks').select('id, title').eq('user_id', state.currentUser.id).order('created_at', { ascending: false })
+    supabaseClient.from('decks').select('id, title, textbook_name').eq('user_id', state.currentUser.id).order('created_at', { ascending: false })
   ]);
 
   const sharedDeckIds = new Set((classDeckRows || []).map(r => r.deck_id));
-  const availableMyDecks = (myDecks || []).filter(d => !sharedDeckIds.has(d.id));
-  selectEl.innerHTML = availableMyDecks.length > 0
-    ? `<option value="">追加するマイ単語帳を選択...</option>` + availableMyDecks.map(d => `<option value="${d.id}">${escapeHtml(d.title)}</option>`).join('')
-    : `<option value="">追加できるマイ単語帳がありません（すべて共有済み）</option>`;
+  availableClassCandidateDecks = (myDecks || []).filter(d => !sharedDeckIds.has(d.id));
+  selectedClassDeckIds = new Set([...selectedClassDeckIds].filter(id => availableClassCandidateDecks.some(d => d.id === id)));
+  renderClassMultiSelectPicker();
 
   const allUserIds = [
     ...(memberRows || []).map(m => m.user_id),
@@ -149,7 +266,7 @@ async function loadClassDecksAndMembers(classId) {
   document.getElementById('class-decks-count').textContent = validDeckRows.length;
 
   if (validDeckRows.length === 0) {
-    decksListEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">このクラスにはまだ単語帳が共有されていません。上のプルダウンからマイ単語帳を追加しましょう！</p>';
+    decksListEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">このクラスにはまだ単語帳が共有されていません。上のリストからマイ単語帳をまとめて追加しましょう！</p>';
     return;
   }
 
@@ -251,15 +368,30 @@ export function initClassEvents() {
 
   document.getElementById('class-add-deck-btn').addEventListener('click', async () => {
     if (!state.currentClass || !state.currentUser) return;
-    const deckId = document.getElementById('class-add-deck-select').value;
-    if (!deckId) return alert('追加するマイ単語帳を選択してください');
+    const deckIds = [...selectedClassDeckIds];
+    if (deckIds.length === 0) return alert('追加するマイ単語帳を1つ以上選択してください');
+
+    const btn = document.getElementById('class-add-deck-btn');
+    btn.disabled = true;
+    btn.textContent = '追加中...';
+
+    const rows = deckIds.map(deckId => ({
+      class_id: state.currentClass.id,
+      deck_id: deckId,
+      added_by: state.currentUser.id
+    }));
 
     const { error } = await supabaseClient
       .from('class_decks')
-      .insert([{ class_id: state.currentClass.id, deck_id: deckId, added_by: state.currentUser.id }]);
+      .upsert(rows, { onConflict: 'class_id,deck_id', ignoreDuplicates: true });
 
-    if (error) alert(`共有エラー: ${error.message}`);
-    else await loadClassDecksAndMembers(state.currentClass.id);
+    if (error) {
+      alert(`共有エラー: ${error.message}`);
+      btn.disabled = false;
+    } else {
+      selectedClassDeckIds.clear();
+      await loadClassDecksAndMembers(state.currentClass.id);
+    }
   });
 
   window.openClassPage = openClassPage;
