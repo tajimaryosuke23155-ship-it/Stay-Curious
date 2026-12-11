@@ -1,7 +1,7 @@
 // js/creator.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
-import { updateUrlParams, showView, switchDashboardSubView } from './router.js';
+import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { getAvatarStyle, evaluateAchievements } from './achievements.js';
 
 function getLocalDateStr(dateObj) {
