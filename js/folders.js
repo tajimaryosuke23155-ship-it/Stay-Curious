@@ -2,7 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
-import { updateUrlParams, showView } from './router.js';
+import { updateUrlParams, showView, switchDashboardSubView } from './router.js';
 import { startQuizSession } from './study.js';
 import { loadUserStarredCards, openStudySetupModal } from './studyOptions.js';
 import { sortByRecentUsage } from './recentTracker.js';
@@ -78,7 +78,6 @@ export async function loadMyFolders() {
   if (!state.currentUser) return;
   const listEl = document.getElementById('folders-list');
   if (listEl) listEl.innerHTML = '<p class="text-gray-500 text-sm">読み込み中...</p>';
-
   cachedFolders = await getUserFolders();
   renderLibraryFoldersList();
 }
@@ -99,8 +98,8 @@ export async function openFolderPage(folderId, skipPushState = false) {
 
   state.currentFolder = folder;
   if (!skipPushState) updateUrlParams({ folder: folder.id });
-
   showView('folder');
+
   document.getElementById('folder-detail-title').textContent = folder.title;
   document.getElementById('folder-detail-desc').textContent = folder.description || '説明なし';
 
@@ -149,7 +148,6 @@ function renderFolderMultiSelectPicker() {
   }
 
   const existingSearch = document.getElementById('folder-multi-deck-search')?.value || '';
-
   pickerEl.innerHTML = `
     <div class="flex flex-wrap items-center gap-2">
       <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
@@ -187,7 +185,6 @@ function renderFolderMultiSelectPicker() {
     if (!listContainer) return;
 
     const filtered = getFilteredFolderCandidates();
-
     if (filtered.length === 0) {
       listContainer.innerHTML = `<p class="p-3 text-xs text-slate-400 text-center">一致するセットがありません</p>`;
     } else {
@@ -226,19 +223,15 @@ function renderFolderMultiSelectPicker() {
       renderChecklist();
     });
   });
-
   pickerEl.querySelector('#folder-multi-deck-search')?.addEventListener('input', renderChecklist);
-
   pickerEl.querySelector('#folder-multi-select-all-btn')?.addEventListener('click', () => {
     getFilteredFolderCandidates().forEach(d => selectedFolderDeckIds.add(d.id));
     renderChecklist();
   });
-
   pickerEl.querySelector('#folder-multi-clear-btn')?.addEventListener('click', () => {
     selectedFolderDeckIds.clear();
     renderChecklist();
   });
-
   pickerEl.querySelector('#folder-multi-deck-checklist')?.addEventListener('change', (e) => {
     const cb = e.target.closest('.folder-deck-checkbox');
     if (!cb) return;
@@ -265,8 +258,8 @@ export async function loadFolderDecksAndSelector(folderId) {
   ]);
 
   const inFolderIds = new Set((folderRows || []).map(r => r.deck_id));
-
   const candidateMap = new Map();
+
   (myDecks || []).forEach(d => {
     if (!inFolderIds.has(d.id)) {
       candidateMap.set(d.id, { ...d, source: 'マイ単語帳', sourceType: 'mine' });
@@ -312,7 +305,7 @@ export async function loadFolderDecksAndSelector(folderId) {
             👤 ${escapeHtml(creatorName)}
           </button>
         </div>
-        <button type="button" onclick="event.stopPropagation(); window.removeDeckFromFolder('${folderId}', '${deck.id}')" class="text-xs bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded font-medium transition shrink-0">フォルダから外す</button>
+        <button type="button" onclick="event.stopPropagation(); window.removeDeckFromFolder('${folderId}','${deck.id}')" class="text-xs bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded font-medium transition shrink-0">フォルダから外す</button>
       </div>
     `;
   }).join('');
@@ -320,7 +313,6 @@ export async function loadFolderDecksAndSelector(folderId) {
 
 async function loadFolderStudyStats(deckIds) {
   await loadUserStarredCards();
-
   if (!deckIds || deckIds.length === 0) {
     state.folderAllCards = [];
     state.folderWeakCards = [];
@@ -452,7 +444,7 @@ export function initFolderEvents() {
           : scope === 'weak'
             ? `📁 ${state.currentFolder.title}・🔥 苦手`
             : `📁 ${state.currentFolder.title}・全問学習`;
-        const label = rangeSummary ? `${baseLabel} (${rangeSummary})` : baseLabel;
+        const label = rangeSummary ? `${baseLabel}(${rangeSummary})` : baseLabel;
         startQuizSession(selectedCards, {
           isWeakMode: scope === 'weak',
           scope,
@@ -469,8 +461,8 @@ export function initFolderEvents() {
     if (newTitle === null) return;
     const trimmed = newTitle.trim();
     if (!trimmed) return alert('フォルダ名を入力してください');
-    const newDesc = prompt('フォルダの説明（任意）:', state.currentFolder.description || '');
 
+    const newDesc = prompt('フォルダの説明（任意）:', state.currentFolder.description || '');
     const { data: updated, error } = await supabaseClient
       .from('folders')
       .update({ title: trimmed, description: newDesc !== null ? (newDesc.trim() || null) : state.currentFolder.description })
@@ -489,13 +481,13 @@ export function initFolderEvents() {
   document.getElementById('delete-folder-btn').addEventListener('click', async () => {
     if (!state.currentFolder) return;
     if (!confirm('このフォルダを削除しますか？（中の単語帳セット自体は削除されず、ライブラリに残ります）')) return;
-
     const { error } = await supabaseClient.from('folders').delete().eq('id', state.currentFolder.id);
     if (error) alert(`削除エラー: ${error.message}`);
     else {
       state.currentFolder = null;
-      updateUrlParams({});
+      switchDashboardSubView('library', true, false, { libTab: 'folders' });
       showView('dashboard');
+      if (window.refreshDashboard) await window.refreshDashboard();
     }
   });
 
