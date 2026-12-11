@@ -144,7 +144,7 @@ export function initRouterEvents() {
     }
   });
 
-  const goHome = async () => {
+ const goHome = async () => {
     if (!state.currentUser) return;
     state.currentDeck = null;
     state.currentClass = null;
@@ -154,11 +154,21 @@ export function initRouterEvents() {
     if (window.refreshDashboard) await window.refreshDashboard();
   };
 
+  const goLibrary = async (libTab = 'sets') => {
+    if (!state.currentUser) return;
+    state.currentDeck = null;
+    state.currentClass = null;
+    state.currentFolder = null;
+    switchDashboardSubView('library', true, false, { libTab });
+    showView('dashboard');
+    if (window.refreshDashboard) await window.refreshDashboard();
+  };
+
   document.getElementById('home-logo')?.addEventListener('click', goHome);
-  document.getElementById('back-to-dashboard-btn')?.addEventListener('click', goHome);
   document.getElementById('creator-back-btn')?.addEventListener('click', goHome);
-  document.getElementById('class-back-btn')?.addEventListener('click', goHome);
-  document.getElementById('folder-back-btn')?.addEventListener('click', goHome);
+  document.getElementById('back-to-dashboard-btn')?.addEventListener('click', () => goLibrary('sets'));
+  document.getElementById('class-back-btn')?.addEventListener('click', () => goLibrary('classes'));
+  document.getElementById('folder-back-btn')?.addEventListener('click', () => goLibrary('folders'));
 
   // フッター内のナビゲーションリンク
   document.querySelectorAll('[data-footer-nav]').forEach(btn => {
