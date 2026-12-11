@@ -64,102 +64,127 @@
   </header>
   
   <!-- 左スライド・ドロワーメニュー -->
-  <div id="nav-drawer-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
-  <aside id="nav-drawer-panel" class="fixed top-0 left-0 bottom-0 z-50 w-72 sm:w-80 max-w-[82vw] bg-white border-r border-slate-200 shadow-2xl -translate-x-full flex flex-col justify-between overflow-visible">
+  <div id="nav-drawer-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-xs transition-opacity"></div>
+  <aside id="nav-drawer-panel" class="fixed top-0 left-0 bottom-0 z-50 w-72 sm:w-[300px] max-w-[82vw] bg-white border-r border-slate-200/90 -translate-x-full flex flex-col justify-between overflow-visible">
     <div class="p-4 flex-1 overflow-y-auto space-y-5">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-        <img src="./Logo.png" alt="Stay Curious!" class="h-10 w-auto object-contain">
-        <button id="close-nav-drawer-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">✕</button>
+      <!-- ドロワー上部：ロゴ＆閉じる -->
+      <div class="flex items-center justify-between pb-3.5 border-b border-slate-100">
+        <img src="./Logo.png" alt="Stay Curious!" class="h-9 w-auto object-contain">
+        <button id="close-nav-drawer-btn" type="button" aria-label="メニューを閉じる"
+          class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition text-sm">
+          ✕
+        </button>
       </div>
+
       <!-- メインナビゲーション -->
-      <nav class="space-y-1 text-sm font-bold">
-        <!-- 1. ホーム -->
-        <button type="button" data-nav-target="home" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition">
-          <span class="text-base">🏠</span>
-          <span>ホーム</span>
-        </button>
-        <!-- 2. ライブラリ -->
-        <button type="button" data-nav-target="library" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition">
-          <span class="text-base">📚</span>
-          <span>ライブラリ</span>
-        </button>
-        <!-- 3. 通知（ボタンを押すと右横に画面の半分幅で展開） -->
-        <div>
-          <button id="open-notif-popover-btn" type="button" aria-expanded="false"
-            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
-            <span class="flex items-center gap-3">
-              <span class="text-base">🔔</span>
-              <span>通知</span>
-            </span>
-            <span class="flex items-center gap-1.5">
-              <span id="notif-unread-badge" class="hidden min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
-              <span id="drawer-notif-chevron" class="text-[11px] text-slate-400 font-extrabold">▶</span>
-            </span>
+      <div class="space-y-1">
+        <p class="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Navigation</p>
+        <nav class="space-y-1 text-[13.5px] font-bold">
+          <!-- 1. ホーム -->
+          <button type="button" data-nav-target="home" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition">
+            <span class="text-base w-5 text-center shrink-0">🏠</span>
+            <span>ホーム</span>
           </button>
-        </div>
-        <!-- 4. カレンダー -->
-        <button type="button" data-nav-target="calendar" class="nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left transition">
-          <span class="flex items-center gap-3">
-            <span class="text-base">📅</span>
-            <span>カレンダー</span>
-          </span>
-          <span id="drawer-calendar-badge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">0</span>
-        </button>
-        <!-- 5. 学習レポート -->
-        <button type="button" data-nav-target="stats" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition">
-          <span class="text-base">📊</span>
-          <span>学習レポート</span>
-        </button>
-        <!-- 6. ご意見・リクエスト -->
-        <button type="button" id="drawer-feedback-btn" data-nav-target="feedback" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition text-slate-600 hover:bg-slate-100 hover:text-slate-900">
-          <span class="text-base">💡</span>
+
+          <!-- 2. ライブラリ -->
+          <button type="button" data-nav-target="library" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition">
+            <span class="text-base w-5 text-center shrink-0">📚</span>
+            <span>ライブラリ</span>
+          </button>
+
+          <!-- 3. 通知（ボタンを押すと右横に展開） -->
+          <div>
+            <button id="open-notif-popover-btn" type="button" aria-expanded="false"
+              class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition">
+              <span class="flex items-center gap-3">
+                <span class="text-base w-5 text-center shrink-0">🔔</span>
+                <span>通知</span>
+              </span>
+              <span class="flex items-center gap-1.5">
+                <span id="notif-unread-badge" class="hidden min-w-[20px] h-[20px] px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center">0</span>
+                <span id="drawer-notif-chevron" class="text-[10px] text-slate-400 font-extrabold transition-transform">▶</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- 4. カレンダー -->
+          <button type="button" data-nav-target="calendar" class="nav-drawer-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition">
+            <span class="flex items-center gap-3">
+              <span class="text-base w-5 text-center shrink-0">📅</span>
+              <span>カレンダー</span>
+            </span>
+            <span id="drawer-calendar-badge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">0</span>
+          </button>
+
+          <!-- 5. 学習レポート -->
+          <button type="button" data-nav-target="stats" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition">
+            <span class="text-base w-5 text-center shrink-0">📊</span>
+            <span>学習レポート</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- サポート・リクエスト -->
+      <div class="pt-3 border-t border-slate-100 space-y-1">
+        <p class="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Support</p>
+        <button type="button" id="drawer-feedback-btn" data-nav-target="feedback" class="nav-drawer-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left text-[13.5px] font-bold text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition">
+          <span class="text-base w-5 text-center shrink-0">💡</span>
           <span>ご意見・リクエスト</span>
         </button>
-      </nav>
+      </div>
     </div>
-    <div class="p-4 border-t border-slate-100 shrink-0">
-      <button id="drawer-quick-create-btn" type="button" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl shadow-xs transition">
-        ＋ 新規作成（セット・フォルダ・クラス）
+
+    <!-- ドロワー下部アクション -->
+    <div class="p-4 border-t border-slate-100 bg-slate-50/50 shrink-0">
+      <button id="drawer-quick-create-btn" type="button"
+        class="sc-btn-primary w-full py-2.5 px-3.5 text-xs flex items-center justify-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+        </svg>
+        <span>新規作成（セット・フォルダ・クラス）</span>
       </button>
     </div>
-    <!-- 通知センター展開パネル（ドロワーのすぐ右横・画面の約半分サイズ） -->
+
+    <!-- 通知センター展開パネル（ドロワーのすぐ右横） -->
     <div id="notif-popover"
-      class="hidden fixed md:absolute top-4 md:top-3 left-4 md:left-[calc(100%+12px)] z-50 w-[calc(100vw-2rem)] md:w-[50vw] max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
-      <div class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/90 shrink-0">
-        <span class="text-sm font-extrabold text-slate-800">🔔 通知・リマインド</span>
+      class="hidden fixed md:absolute top-4 md:top-3 left-4 md:left-[calc(100%+12px)] z-50 w-[calc(100vw-2rem)] md:w-[48vw] max-w-xl bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between bg-white shrink-0">
+        <span class="text-sm font-extrabold text-slate-900 tracking-tight">🔔 通知・リマインド</span>
         <div class="flex items-center gap-2">
-          <button type="button" id="mark-all-notifs-read-btn" class="text-xs font-bold text-indigo-600 hover:underline">すべて既読にする</button>
-          <button type="button" id="toggle-notif-settings-btn" title="通知設定" class="text-xs px-2 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 transition">⚙️ 設定</button>
-          <button type="button" id="close-notif-side-btn" title="閉じる" class="text-xs px-2 py-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 font-bold transition">✕</button>
+          <button type="button" id="mark-all-notifs-read-btn" class="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline">すべて既読</button>
+          <button type="button" id="toggle-notif-settings-btn" title="通知設定" class="text-xs px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 font-semibold transition">⚙️ 設定</button>
+          <button type="button" id="close-notif-side-btn" title="閉じる" class="w-7 h-7 rounded-lg flex items-center justify-center text-xs text-slate-400 hover:text-slate-800 hover:bg-slate-100 font-bold transition">✕</button>
         </div>
       </div>
+
       <!-- 通知一覧ペイン -->
-      <div id="notif-list-pane" class="p-4 space-y-3 overflow-y-auto flex-1">
-        <div class="flex gap-1.5">
-          <button type="button" data-notif-filter="all" class="notif-filter-tab px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white">すべて</button>
-          <button type="button" data-notif-filter="calendar" class="notif-filter-tab px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">📅 予定</button>
-          <button type="button" data-notif-filter="study" class="notif-filter-tab px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">📚 学習</button>
+      <div id="notif-list-pane" class="p-4 space-y-3 overflow-y-auto flex-1 bg-slate-50/40">
+        <div class="inline-flex gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/60">
+          <button type="button" data-notif-filter="all" class="notif-filter-tab px-3 py-1 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition">すべて</button>
+          <button type="button" data-notif-filter="calendar" class="notif-filter-tab px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">📅 予定</button>
+          <button type="button" data-notif-filter="study" class="notif-filter-tab px-3 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">📚 学習</button>
         </div>
         <div id="notif-list-container" class="max-h-[62vh] overflow-y-auto space-y-2 pr-1"></div>
       </div>
+
       <!-- 通知設定ペイン -->
-      <div id="notif-settings-pane" class="hidden p-4 space-y-3 text-xs bg-white overflow-y-auto flex-1">
-        <p class="font-extrabold text-slate-800 text-sm">⚙️ 通知・リマインド設定</p>
-        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer">
+      <div id="notif-settings-pane" class="hidden p-4 space-y-2.5 text-xs bg-white overflow-y-auto flex-1">
+        <p class="font-extrabold text-slate-900 text-sm pb-1">⚙️ 通知・リマインド設定</p>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50/80 hover:bg-slate-100/70 border border-slate-200/80 cursor-pointer transition">
           <span class="font-bold text-slate-700">📲 ブラウザ通知（OS通知）</span>
-          <input type="checkbox" id="pref-browser-push" class="w-4 h-4 rounded text-indigo-600">
+          <input type="checkbox" id="pref-browser-push" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
         </label>
-        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer">
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50/80 hover:bg-slate-100/70 border border-slate-200/80 cursor-pointer transition">
           <span class="font-bold text-slate-700">🔥 学習継続リマインド</span>
-          <input type="checkbox" id="pref-study-nudge" class="w-4 h-4 rounded text-indigo-600">
+          <input type="checkbox" id="pref-study-nudge" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
         </label>
-        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/70 cursor-pointer">
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50/80 hover:bg-slate-100/70 border border-slate-200/80 cursor-pointer transition">
           <span class="font-bold text-slate-700">🏫 学校・クラス予定の新着</span>
-          <input type="checkbox" id="pref-public-event-alert" class="w-4 h-4 rounded text-indigo-600">
+          <input type="checkbox" id="pref-public-event-alert" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500">
         </label>
-        <div class="pt-1">
-          <label class="block font-bold text-slate-600 mb-1.5">⏰ 標準のリマインドタイミング</label>
-          <select id="pref-default-remind" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs bg-white">
+        <div class="pt-2">
+          <label class="block font-bold text-slate-700 mb-1.5">⏰ 標準のリマインドタイミング</label>
+          <select id="pref-default-remind" class="w-full border border-slate-200 rounded-xl p-2.5 text-xs font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
             <option value="0">予定の開始時刻（終日は朝8:00）</option>
             <option value="60">1時間前</option>
             <option value="180">3時間前</option>
