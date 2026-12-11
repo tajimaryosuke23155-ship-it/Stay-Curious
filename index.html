@@ -649,82 +649,81 @@
     <!-- 2. ダッシュボード（ホーム / ライブラリ / 学習レポート / カレンダー / ご意見・リクエスト 統合ビュー） -->
     <section id="dashboard-section" class="hidden space-y-8">
       <!-- [サブビュー A] 🏠 ホーム -->
-      <div id="dash-subview-home" class="space-y-7">
+      <div id="dash-subview-home" class="space-y-6">
         <!-- 1. Home最上部：横断クイック検索バー -->
         <div class="relative">
-          <div class="bg-white p-2.5 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center gap-2 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100 transition">
-            <span class="pl-2 text-slate-400 text-base">🔍</span>
+          <div class="bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200/90 shadow-2xs flex items-center gap-2.5 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 transition">
+            <span class="text-slate-400 text-sm">🔍</span>
             <input type="text" id="home-global-search-input" autocomplete="off"
               placeholder="セット・フォルダ・クラス・カードの中身を横断検索..."
-              class="w-full text-sm font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none">
-            <button type="button" id="home-global-search-clear" class="hidden text-xs font-bold text-slate-400 hover:text-slate-700 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition">
+              class="w-full text-sm font-medium text-slate-900 placeholder-slate-400 bg-transparent focus:outline-none">
+            <button type="button" id="home-global-search-clear" class="hidden text-xs font-bold text-slate-400 hover:text-slate-800 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition">
               クリア
             </button>
           </div>
           <div id="home-global-search-results" class="hidden mt-2 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 space-y-4"></div>
         </div>
-        <!-- 2. 「〇〇〇〇まであと〇〇日」大強調カウントダウンカード（タップでカレンダーへ） -->
+
+        <!-- 2. カウントダウンカード（モノクローム・ダークスレート × インディゴ） -->
         <div id="home-event-countdown-card" data-go-subview="calendar" role="button" tabindex="0"
-          class="bg-gradient-to-r from-indigo-600 via-indigo-700 to-violet-700 text-white p-5 md:p-6 rounded-2xl shadow-md hover:shadow-lg hover:brightness-105 cursor-pointer transition flex flex-wrap items-center justify-between gap-4">
-          <div class="space-y-1 min-w-0 flex-1">
+          class="bg-slate-900 text-white p-5 md:p-6 rounded-2xl border border-slate-800 hover:border-indigo-500/60 hover:bg-slate-900/95 cursor-pointer transition flex flex-wrap items-center justify-between gap-4 shadow-xs">
+          <div class="space-y-1.5 min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <span id="home-countdown-badge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-white/20 text-white backdrop-blur-xs">📅 カレンダー予定</span>
-              <span id="home-countdown-date" class="text-xs text-indigo-100 font-semibold"></span>
+              <span id="home-countdown-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-white/10 text-slate-200 border border-white/10">📅 カレンダー予定</span>
+              <span id="home-countdown-date" class="text-xs text-slate-400 font-semibold tabular-nums"></span>
             </div>
-            <p id="home-countdown-title" class="text-lg md:text-2xl font-extrabold tracking-tight truncate">
+            <p id="home-countdown-title" class="text-lg md:text-2xl font-extrabold tracking-tight text-white truncate">
               次のテスト・予定を登録しよう
             </p>
           </div>
-          <div id="home-countdown-number-box" class="flex items-baseline gap-1.5 bg-white/15 px-4 py-2.5 rounded-2xl border border-white/20 shrink-0">
-            <span id="home-countdown-prefix" class="text-xs md:text-sm font-bold text-indigo-100">あと</span>
-            <span id="home-countdown-days" class="text-4xl md:text-5xl font-black tracking-tight text-amber-300 leading-none">--</span>
-            <span id="home-countdown-unit" class="text-sm md:text-base font-extrabold text-white">日</span>
+          <div id="home-countdown-number-box" class="flex items-baseline gap-1.5 bg-indigo-600/20 px-4 py-2.5 rounded-xl border border-indigo-400/30 shrink-0">
+            <span id="home-countdown-prefix" class="text-xs md:text-sm font-bold text-indigo-200">あと</span>
+            <span id="home-countdown-days" class="text-3xl md:text-4xl font-black tracking-tight text-white tabular-nums leading-none">--</span>
+            <span id="home-countdown-unit" class="text-xs md:text-sm font-bold text-indigo-200">日</span>
           </div>
         </div>
-        <!-- 3. 連続学習日数 & 今日の目標進捗バナー -->
-        <!-- 学習モチベーション・サマリーカード（連続記録・今日の目標リング・累計） -->
+
+        <!-- 3. 学習サマリー3カラム（連続記録・今日の目標・累計実績） -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <!-- 1. 連続学習カード -->
-          <div class="bg-gradient-to-br from-orange-50/90 via-white to-amber-50/60 rounded-2xl border border-orange-200/80 p-5 shadow-2xs flex flex-col justify-between">
+          <div class="sc-card p-5 flex flex-col justify-between">
             <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-2.5">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center text-lg shadow-xs shrink-0">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-800 flex items-center justify-center text-base shrink-0">
                   🔥
                 </div>
                 <div>
-                  <p class="text-[11px] font-extrabold text-orange-800/80 tracking-wide">連続学習記録</p>
+                  <p class="text-[11px] font-bold text-slate-500">連続学習記録</p>
                   <div class="flex items-baseline gap-1 mt-0.5">
-                    <span id="home-streak-days" class="text-3xl font-black text-slate-900 tracking-tight">0</span>
-                    <span class="text-xs font-extrabold text-slate-600">日連続</span>
+                    <span id="home-streak-days" class="text-2xl font-black text-slate-900 tracking-tight tabular-nums">0</span>
+                    <span class="text-xs font-bold text-slate-500">日連続</span>
                   </div>
                 </div>
               </div>
-              <span id="home-streak-badge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 shrink-0">
+              <span id="home-streak-badge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200/60 shrink-0">
                 🌱 スタート
               </span>
             </div>
             <!-- 直近7日間のミニ達成ドット -->
-            <div class="mt-4 pt-3 border-t border-orange-200/50">
-              <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1.5">
+            <div class="mt-4 pt-3 border-t border-slate-100">
+              <div class="flex items-center justify-between text-[10px] font-semibold text-slate-400 mb-1.5">
                 <span>直近7日間の記録</span>
-                <span class="text-orange-600">毎日1問で継続！</span>
+                <span class="text-slate-500">毎日1問で継続</span>
               </div>
-              <div id="home-week-dots" class="grid grid-cols-7 gap-1.5 text-center">
-                <!-- JSで自動描画 -->
-              </div>
+              <div id="home-week-dots" class="grid grid-cols-7 gap-1.5 text-center"></div>
             </div>
           </div>
+
           <!-- 2. 今日の目標リングカード -->
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex items-center justify-between gap-4">
-            <div class="min-w-0 flex-1 space-y-2">
-              <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+          <div class="sc-card p-5 flex items-center justify-between gap-4">
+            <div class="min-w-0 flex-1 space-y-2.5">
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-md">
                 <span>🎯 今日のノルマ</span>
               </div>
               <div>
-                <p id="home-daily-goal-text" class="text-xl font-black text-slate-900 tracking-tight">0 / 20問</p>
-                <p id="home-daily-goal-sub" class="text-[11px] font-semibold text-slate-500 mt-0.5">あと 20問 で目標達成！</p>
+                <p id="home-daily-goal-text" class="text-xl font-black text-slate-900 tracking-tight tabular-nums">0 / 20問</p>
+                <p id="home-daily-goal-sub" class="text-[11px] font-medium text-slate-500 mt-0.5">あと 20問 で目標達成</p>
               </div>
-              <!-- 互換用バー（極細アクセントとして表示） -->
               <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                 <div id="home-daily-goal-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 0%"></div>
               </div>
@@ -732,129 +731,133 @@
             <!-- 円形プログレスリング -->
             <div class="relative w-20 h-20 shrink-0 flex items-center justify-center">
               <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
-                <circle cx="40" cy="40" r="32" stroke-width="8" stroke="currentColor" fill="transparent" class="text-slate-100" />
-                <circle id="home-daily-goal-ring" cx="40" cy="40" r="32" stroke-width="8" stroke-linecap="round" stroke="currentColor" fill="transparent"
+                <circle cx="40" cy="40" r="32" stroke-width="7" stroke="currentColor" fill="transparent" class="text-slate-100" />
+                <circle id="home-daily-goal-ring" cx="40" cy="40" r="32" stroke-width="7" stroke-linecap="round" stroke="currentColor" fill="transparent"
                   stroke-dasharray="201.06" stroke-dashoffset="201.06"
                   class="text-indigo-600 transition-all duration-700 ease-out" />
               </svg>
               <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span id="home-daily-goal-pct" class="text-sm font-black text-slate-800 leading-none">0%</span>
+                <span id="home-daily-goal-pct" class="text-sm font-black text-slate-900 tabular-nums leading-none">0%</span>
               </div>
             </div>
           </div>
+
           <!-- 3. 累計実績＆詳細レポート導線カード -->
-          <div data-go-subview="stats" class="bg-white hover:bg-slate-50/80 rounded-2xl border border-slate-200/80 hover:border-indigo-300 p-5 shadow-2xs cursor-pointer transition flex flex-col justify-between group">
+          <div data-go-subview="stats" class="sc-card sc-card-interactive p-5 cursor-pointer flex flex-col justify-between group">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-extrabold text-slate-500 flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span class="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
                 これまでの学習データ
               </span>
-              <span class="text-xs font-extrabold text-indigo-600 group-hover:translate-x-0.5 transition-transform">レポート →</span>
+              <span class="text-xs font-bold text-indigo-600 group-hover:translate-x-0.5 transition-transform">レポート →</span>
             </div>
-            <div class="grid grid-cols-2 gap-3 my-3">
-              <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100">
-                <p class="text-[10px] font-bold text-slate-400">累計回答数</p>
-                <p class="text-lg font-black text-slate-800 mt-0.5"><span id="home-total-logs">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">問</span></p>
+            <div class="grid grid-cols-2 gap-2.5 my-3">
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70">
+                <p class="text-[10px] font-semibold text-slate-400">累計回答数</p>
+                <p class="text-lg font-black text-slate-900 mt-0.5 tabular-nums"><span id="home-total-logs">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">問</span></p>
               </div>
-              <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100">
-                <p class="text-[10px] font-bold text-slate-400">全体正答率</p>
-                <p id="home-accuracy" class="text-lg font-black text-emerald-600 mt-0.5">--%</p>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70">
+                <p class="text-[10px] font-semibold text-slate-400">全体正答率</p>
+                <p id="home-accuracy" class="text-lg font-black text-slate-900 mt-0.5 tabular-nums">--%</p>
               </div>
             </div>
-            <p class="text-[10px] font-semibold text-slate-400 text-right">タップして曜日別・習熟度グラフを見る</p>
+            <p class="text-[10px] font-medium text-slate-400 text-right">タップして曜日別・習熟度グラフを見る</p>
           </div>
         </div>
-        <!-- 4. 🌟 運営ピックアップ（Admin画面から指定されたおすすめ単語帳・フォルダ） -->
-        <div id="home-featured-decks-section" class="hidden space-y-3 bg-gradient-to-br from-amber-50/80 via-white to-indigo-50/40 p-4 md:p-5 rounded-2xl border border-amber-200/80 shadow-2xs">
+
+        <!-- 4. 🌟 運営ピックアップ -->
+        <div id="home-featured-decks-section" class="hidden space-y-3 sc-card p-4 md:p-5">
           <div class="flex flex-wrap justify-between items-center gap-2">
-            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
               <span>🌟 運営ピックアップ</span>
-              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">おすすめ教材</span>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">おすすめ教材</span>
             </h2>
-            <button type="button" id="home-go-public-library-btn" class="text-xs font-bold text-indigo-600 hover:underline">全体公開セットを見る →</button>
+            <button type="button" id="home-go-public-library-btn" class="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline">全体公開セットを見る →</button>
           </div>
           <div id="home-featured-decks-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
         </div>
-        <!-- 5. 🕒 最近のコンテンツ（セット＋フォルダから合計8件 → ライブラリのセットタブへ遷移） -->
+
+        <!-- 5. 🕒 最近のコンテンツ -->
         <div class="space-y-3">
           <div class="flex justify-between items-center">
-            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+            <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
               <span>🕒 最近のコンテンツ</span>
-              <span class="text-[11px] font-semibold text-slate-400">セット・フォルダ</span>
+              <span class="text-[11px] font-medium text-slate-400">セット・フォルダ</span>
             </h2>
-            <button type="button" data-go-library-tab="sets" class="text-xs font-bold text-indigo-600 hover:underline">ライブラリ（セット）へ →</button>
+            <button type="button" data-go-library-tab="sets" class="text-xs font-bold text-slate-500 hover:text-indigo-600 transition">すべて見る →</button>
           </div>
           <div id="home-recent-contents-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
         </div>
-        <!-- 6. 🏫 最近のクラス（最大4件 → ライブラリのクラスタブへ遷移） -->
+
+        <!-- 6. 🏫 最近のクラス -->
         <div class="space-y-3">
           <div class="flex justify-between items-center">
-            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+            <h2 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
               <span>🏫 最近のクラス</span>
             </h2>
-            <button type="button" data-go-library-tab="classes" class="text-xs font-bold text-indigo-600 hover:underline">ライブラリ（クラス）へ →</button>
+            <button type="button" data-go-library-tab="classes" class="text-xs font-bold text-slate-500 hover:text-indigo-600 transition">すべて見る →</button>
           </div>
           <div id="home-classes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
         </div>
       </div>
+
       <!-- [サブビュー B] 📚 統合ライブラリ（セット / フォルダ / クラス） -->
       <div id="dash-subview-library" class="hidden space-y-6">
         <!-- ライブラリヘッダー＆3大タブ切り替え -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+        <div class="sc-card p-5 space-y-4">
           <div class="flex flex-wrap justify-between items-center gap-3">
             <div>
-              <h2 class="text-xl font-extrabold text-slate-900">📚 ライブラリ</h2>
+              <h2 class="text-lg font-extrabold text-slate-900">📚 ライブラリ</h2>
               <p class="text-xs text-slate-500 mt-0.5">セット・フォルダ・クラスをすべてここで管理・検索できます</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
               <button type="button" id="open-merge-decks-modal-btn"
-                class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-2xs transition shrink-0">
+                class="sc-btn-primary text-xs px-3.5 py-2 shrink-0">
                 🔀 複数セットを統合
               </button>
               <div class="flex-1 md:w-64">
                 <input type="text" id="library-search-input" placeholder="🔍 名前・教科書・説明で検索..."
-                  class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  class="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition">
               </div>
             </div>
           </div>
           <!-- メインタブ：セット / フォルダ / クラス -->
-          <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1.5 rounded-2xl">
+          <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
             <button type="button" data-lib-tab="sets"
-              class="lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-extrabold bg-white text-indigo-700 shadow-2xs transition">
+              class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-extrabold bg-white text-slate-900 shadow-2xs transition">
               🃏 セット
             </button>
             <button type="button" data-lib-tab="folders"
-              class="lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:text-slate-900 transition">
+              class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition">
               📁 フォルダ
             </button>
             <button type="button" data-lib-tab="classes"
-              class="lib-main-tab py-2.5 px-3 rounded-xl text-xs md:text-sm font-bold text-slate-600 hover:text-slate-900 transition">
+              class="lib-main-tab py-2 px-3 rounded-lg text-xs md:text-sm font-bold text-slate-500 hover:text-slate-900 transition">
               🏫 クラス
             </button>
           </div>
         </div>
+
         <!-- [ライブラリタブ 1] 🃏 セット -->
         <div id="lib-pane-sets" class="lib-pane space-y-4">
-          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-            <!-- 表示対象フィルター（自分が作成 / 自分が保存 / 全体公開） -->
+          <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" data-set-filter="mine"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white transition">
+                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition">
                 📝 自分が作成したもの
               </button>
               <button type="button" data-set-filter="saved"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700 transition">
+                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">
                 ⭐ 自分が保存したもの
               </button>
               <button type="button" data-set-filter="public"
-                class="lib-set-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition">
+                class="lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">
                 🌐 全体公開
               </button>
             </div>
-            <!-- 並び替え（自分の最終学習日時 / 作成日（最終編集日） / 名前） -->
             <div class="flex items-center gap-2 ml-auto">
               <label for="lib-sets-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
-              <select id="lib-sets-sort" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <select id="lib-sets-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
                 <option value="last_studied">🕒 自分の最終学習日時</option>
                 <option value="likes">❤️ 高評価が多い順</option>
                 <option value="created_or_edited">📅 作成日（最終編集日）</option>
@@ -864,160 +867,163 @@
           </div>
           <div id="library-sets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
+
         <!-- [ライブラリタブ 2] 📁 フォルダ -->
         <div id="lib-pane-folders" class="lib-pane hidden space-y-4">
-          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-            <span class="text-xs font-extrabold text-slate-700">📁 マイフォルダ一覧</span>
+          <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-extrabold text-slate-800">📁 マイフォルダ一覧</span>
             <div class="flex items-center gap-2 ml-auto">
               <label for="lib-folders-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
-              <select id="lib-folders-sort" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500">
+              <select id="lib-folders-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
                 <option value="recent">🕒 最終順</option>
                 <option value="name">🔤 名前順</option>
               </select>
             </div>
           </div>
-          <form id="create-folder-form" class="bg-white p-4 rounded-2xl border border-slate-200/80 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
-            <input type="text" id="new-folder-title" class="border border-slate-300 rounded-xl p-2.5 text-xs" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
-            <input type="text" id="new-folder-desc" class="border border-slate-300 rounded-xl p-2.5 text-xs" placeholder="メモ・説明 (任意)">
-            <button id="create-folder-btn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition">＋ フォルダを作成</button>
+          <form id="create-folder-form" class="sc-card p-4 grid grid-cols-1 md:grid-cols-3 gap-2.5" onsubmit="return false;">
+            <input type="text" id="new-folder-title" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="新しいフォルダ名 (例: 2学期中間テスト範囲)">
+            <input type="text" id="new-folder-desc" class="border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="メモ・説明 (任意)">
+            <button id="create-folder-btn" type="button" class="sc-btn-primary text-xs py-2 px-4">＋ フォルダを作成</button>
           </form>
           <div id="folders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
+
         <!-- [ライブラリタブ 3] 🏫 クラス -->
         <div id="lib-pane-classes" class="lib-pane hidden space-y-4">
-          <div class="bg-white p-4 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-            <span class="text-xs font-extrabold text-slate-700">🏫 参加中のクラス一覧</span>
+          <div class="sc-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-extrabold text-slate-800">🏫 参加中のクラス一覧</span>
             <div class="flex items-center gap-2 ml-auto">
               <label for="lib-classes-sort" class="text-[11px] font-bold text-slate-500 shrink-0">並び順:</label>
-              <select id="lib-classes-sort" class="border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <select id="lib-classes-sort" class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500">
                 <option value="recent">🕒 最終順</option>
                 <option value="name">🔤 名前順</option>
               </select>
             </div>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <form id="create-class-form" class="bg-white p-5 rounded-2xl border border-slate-200/80 space-y-3" onsubmit="return false;">
-              <h3 class="text-sm font-extrabold text-slate-800">＋ 新しいクラスを作成</h3>
-              <input type="text" id="new-class-name" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs" placeholder="クラス名 (例: 2年A組 英語演習)">
+            <form id="create-class-form" class="sc-card p-5 space-y-3" onsubmit="return false;">
+              <h3 class="text-sm font-extrabold text-slate-900">＋ 新しいクラスを作成</h3>
+              <input type="text" id="new-class-name" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="クラス名 (例: 2年A組 英語演習)">
               <div class="flex gap-2">
-                <input type="text" id="new-class-desc" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs" placeholder="説明・メモ (任意)">
-                <button id="create-class-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0 transition">作成</button>
+                <input type="text" id="new-class-desc" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="説明・メモ (任意)">
+                <button id="create-class-btn" type="button" class="sc-btn-primary text-xs px-4 py-2 shrink-0">作成</button>
               </div>
             </form>
-            <form id="join-class-form" class="bg-white p-5 rounded-2xl border border-slate-200/80 space-y-3" onsubmit="return false;">
-              <h3 class="text-sm font-extrabold text-slate-800">🔑 招待コードでクラスに参加</h3>
+            <form id="join-class-form" class="sc-card p-5 space-y-3" onsubmit="return false;">
+              <h3 class="text-sm font-extrabold text-slate-900">🔑 招待コードでクラスに参加</h3>
               <p class="text-xs text-slate-500">招待リンクを開くか、8桁のコードを入力して参加できます。</p>
               <div class="flex gap-2">
-                <input type="text" id="join-class-code-input" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs uppercase font-mono" placeholder="例: A1B2C3D4">
-                <button id="join-class-btn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0 transition">参加</button>
+                <input type="text" id="join-class-code-input" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs uppercase font-mono bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="例: A1B2C3D4">
+                <button id="join-class-btn" type="button" class="sc-btn-secondary text-xs px-4 py-2 shrink-0">参加</button>
               </div>
             </form>
           </div>
           <div id="classes-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </div>
       </div>
+
       <!-- [サブビュー C] 📊 学習レポート＆実績バッジ -->
       <div id="dash-subview-stats" class="hidden space-y-6">
         <!-- 1. トップサマリー＆今日のノルマ -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-5">
+        <div class="sc-card p-6 space-y-5">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <h2 class="text-xl font-extrabold text-slate-900">📊 あなたの学習レポート</h2>
+              <h2 class="text-lg font-extrabold text-slate-900">📊 あなたの学習レポート</h2>
               <p class="text-xs text-slate-500 mt-0.5">学習リズムの分析・弱点セットの把握・獲得バッジコレクション</p>
             </div>
             <div class="flex items-center gap-2">
-              <span id="streak-status-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800">
+              <span id="streak-status-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80">
                 読み込み中...
               </span>
-              <button type="button" onclick="document.getElementById('edit-profile-btn').click()" class="text-xs bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-bold px-3 py-1.5 rounded-full transition">
+              <button type="button" onclick="document.getElementById('edit-profile-btn').click()" class="sc-btn-secondary text-xs px-3 py-1.5 rounded-full">
                 🎯 目標変更
               </button>
             </div>
           </div>
-          <div class="bg-gradient-to-r from-indigo-50 via-purple-50/60 to-emerald-50/60 border border-indigo-200/80 p-4 rounded-2xl space-y-2">
+          <div class="bg-slate-50 border border-slate-200/80 p-4 rounded-xl space-y-2">
             <div class="flex justify-between items-center">
-              <span class="text-xs font-extrabold text-indigo-950">🎯 今日の学習目標進捗</span>
-              <span id="stats-daily-goal-label" class="text-xs font-extrabold text-indigo-700">0 / 20問 (0%)</span>
+              <span class="text-xs font-extrabold text-slate-800">🎯 今日の学習目標進捗</span>
+              <span id="stats-daily-goal-label" class="text-xs font-extrabold text-indigo-600 tabular-nums">0 / 20問 (0%)</span>
             </div>
-            <div class="w-full h-3 bg-white rounded-full overflow-hidden border border-indigo-100">
-              <div id="stats-daily-goal-bar" class="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+            <div class="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+              <div id="stats-daily-goal-bar" class="h-full bg-indigo-600 rounded-full transition-all duration-500" style="width: 0%"></div>
             </div>
           </div>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div class="bg-gradient-to-br from-orange-50 to-amber-50 border border-amber-200 p-4 rounded-2xl text-center">
-              <p class="text-xs font-bold text-amber-800">🔥 現在の連続記録</p>
-              <p class="text-2xl font-black text-orange-600 mt-1">
-                <span id="stat-streak-days">0</span><span class="text-sm font-bold ml-0.5">日連続</span>
+            <div class="bg-slate-50/70 border border-slate-200/80 p-4 rounded-xl text-center">
+              <p class="text-xs font-bold text-slate-500">🔥 現在の連続記録</p>
+              <p class="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+                <span id="stat-streak-days">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">日連続</span>
               </p>
-              <p id="stat-streak-weeks" class="text-[11px] font-bold text-amber-700 mt-0.5">（0週連続）</p>
+              <p id="stat-streak-weeks" class="text-[11px] font-semibold text-slate-400 mt-0.5">（0週連続）</p>
             </div>
-            <div class="bg-slate-50 border border-slate-200 p-4 rounded-2xl text-center">
-              <p class="text-xs font-bold text-slate-600">📝 作成したセット</p>
-              <p class="text-2xl font-black text-slate-800 mt-1">
-                <span id="stat-created-decks">0</span><span class="text-sm font-bold ml-0.5">個</span>
+            <div class="bg-slate-50/70 border border-slate-200/80 p-4 rounded-xl text-center">
+              <p class="text-xs font-bold text-slate-500">📝 作成したセット</p>
+              <p class="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+                <span id="stat-created-decks">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">個</span>
               </p>
               <p class="text-[11px] text-slate-400 mt-0.5">マイ単語帳の総数</p>
             </div>
-            <div class="bg-indigo-50/70 border border-indigo-200 p-4 rounded-2xl text-center">
-              <p class="text-xs font-bold text-indigo-800">📖 学習したセット</p>
-              <p class="text-2xl font-black text-indigo-600 mt-1">
-                <span id="stat-studied-decks">0</span><span class="text-sm font-bold ml-0.5">個</span>
+            <div class="bg-slate-50/70 border border-slate-200/80 p-4 rounded-xl text-center">
+              <p class="text-xs font-bold text-slate-500">📖 学習したセット</p>
+              <p class="text-2xl font-black text-indigo-600 mt-1 tabular-nums">
+                <span id="stat-studied-decks">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">個</span>
               </p>
-              <p class="text-[11px] text-indigo-600/80 mt-0.5">1問以上解いたセット</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">1問以上解いたセット</p>
             </div>
-            <div class="bg-emerald-50/70 border border-emerald-200 p-4 rounded-2xl text-center">
-              <p class="text-xs font-bold text-emerald-800">✅ 累計解答数 / 正答率</p>
-              <p class="text-2xl font-black text-emerald-600 mt-1">
-                <span id="stat-total-logs">0</span><span class="text-sm font-bold ml-0.5">問</span>
+            <div class="bg-slate-50/70 border border-slate-200/80 p-4 rounded-xl text-center">
+              <p class="text-xs font-bold text-slate-500">✅ 累計解答数 / 正答率</p>
+              <p class="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+                <span id="stat-total-logs">0</span><span class="text-xs font-bold text-slate-500 ml-0.5">問</span>
               </p>
-              <p id="stat-overall-accuracy" class="text-[11px] font-bold text-emerald-700 mt-0.5">正答率 --%</p>
+              <p id="stat-overall-accuracy" class="text-[11px] font-bold text-indigo-600 mt-0.5 tabular-nums">正答率 --%</p>
             </div>
           </div>
         </div>
+
         <!-- 2. 直近14日間の推移グラフ ＆ 直近2ヶ月カレンダー -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <!-- 直近14日間グラフ（5カラム） -->
-          <div class="lg:col-span-5 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between space-y-4">
+          <div class="lg:col-span-5 sc-card p-5 flex flex-col justify-between space-y-4">
             <div>
-              <h3 class="text-base font-extrabold text-slate-900">📈 直近14日間の学習推移</h3>
+              <h3 class="text-sm font-extrabold text-slate-900">📈 直近14日間の学習推移</h3>
               <p class="text-xs text-slate-500 mt-0.5">過去2週間の日別解答数ペース</p>
             </div>
             <div id="stats-14days-chart" class="grid grid-cols-14 gap-1 items-end h-44 pt-4 border-b border-slate-100 pb-2"></div>
-            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500">
+            <div class="flex justify-between items-center text-[11px] font-bold text-slate-500 tabular-nums">
               <span id="stats-14days-total">14日間合計: 0問</span>
               <span id="stats-14days-avg" class="text-indigo-600">1日平均: 0問</span>
             </div>
           </div>
-          <!-- 2ヶ月学習カレンダー（7カラム） -->
-          <div class="lg:col-span-7 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+          <div class="lg:col-span-7 sc-card p-5 space-y-3">
             <div class="flex flex-wrap justify-between items-center gap-2">
               <div>
-                <h3 class="text-base font-extrabold text-slate-900">📅 月別学習カレンダー（直近2ヶ月）</h3>
+                <h3 class="text-sm font-extrabold text-slate-900">📅 月別学習カレンダー（直近2ヶ月）</h3>
                 <p class="text-xs text-slate-500 mt-0.5">先月と今月の学習ボリューム</p>
               </div>
               <div class="flex items-center gap-1.5 text-[10px] text-slate-500 font-semibold">
                 <span>0</span>
                 <span class="w-3 h-3 rounded bg-slate-50 border border-slate-200"></span>
                 <span>1〜9</span>
-                <span class="w-3 h-3 rounded bg-emerald-100 border border-emerald-300"></span>
+                <span class="w-3 h-3 rounded bg-indigo-100 border border-indigo-200"></span>
                 <span>10〜24</span>
-                <span class="w-3 h-3 rounded bg-emerald-300 border border-emerald-400"></span>
+                <span class="w-3 h-3 rounded bg-indigo-300 border border-indigo-400"></span>
                 <span>25+</span>
-                <span class="w-3 h-3 rounded bg-emerald-600 border border-emerald-700"></span>
+                <span class="w-3 h-3 rounded bg-indigo-600 border border-indigo-700"></span>
               </div>
             </div>
             <div id="monthly-activity-calendars" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
           </div>
         </div>
+
         <!-- 3. 苦手セットTOP3 ＆ 単語帳ごとの習熟度 ＆ 学習リズム -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+          <div class="sc-card p-6 space-y-4">
             <div class="flex items-center justify-between">
               <div>
-                <h3 class="text-base font-extrabold text-slate-900">🔥 今すぐ復習すべき苦手セット TOP3</h3>
+                <h3 class="text-sm font-extrabold text-slate-900">🔥 今すぐ復習すべき苦手セット TOP3</h3>
                 <p class="text-xs text-slate-500 mt-0.5">正答率が低めのセットを優先ピックアップ</p>
               </div>
-              <span class="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700">弱点克服</span>
+              <span class="text-[10px] font-bold px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200/80">弱点克服</span>
             </div>
             <div id="stats-weak-decks-list" class="space-y-2.5"></div>
             <div class="pt-3 border-t border-slate-100 space-y-3">
@@ -1025,20 +1031,21 @@
               <div id="stats-deck-mastery-list" class="space-y-2.5"></div>
             </div>
           </div>
-          <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col justify-between space-y-4">
+          <div class="sc-card p-6 flex flex-col justify-between space-y-4">
             <div>
-              <h3 class="text-base font-extrabold text-slate-900">⏱️ 曜日別・時間帯別の学習傾向</h3>
+              <h3 class="text-sm font-extrabold text-slate-900">⏱️ 曜日別・時間帯別の学習傾向</h3>
               <p class="text-xs text-slate-500 mt-0.5">あなたが最も集中して学習しているリズム</p>
             </div>
             <div id="stats-weekday-chart" class="grid grid-cols-7 gap-2 items-end h-40 pt-4"></div>
             <div id="stats-timeband-summary" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-100 text-center"></div>
           </div>
         </div>
-        <!-- 4. 本格バッジコレクション（全132個・獲得日付付き） -->
-        <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-2xs space-y-4">
+
+        <!-- 4. 本格バッジコレクション -->
+        <div class="sc-card p-6 space-y-4">
           <div class="flex flex-wrap justify-between items-center gap-3">
             <div>
-              <h3 class="text-lg font-extrabold text-slate-900">🏅 獲得バッジコレクション</h3>
+              <h3 class="text-base font-extrabold text-slate-900">🏅 獲得バッジコレクション</h3>
               <p class="text-xs text-slate-500 mt-0.5">学習マイルストーン・連続記録・通算達成のすべてに獲得日が刻印されます</p>
             </div>
             <div class="flex items-center gap-2">
@@ -1046,83 +1053,79 @@
                 <input type="checkbox" id="badges-only-unlocked-toggle" class="rounded text-indigo-600">
                 <span>獲得済みのみ表示</span>
               </label>
-              <span id="stats-total-badges-count" class="text-xs font-extrabold px-3 py-1.5 rounded-full bg-indigo-600 text-white">獲得 0 / 132</span>
+              <span id="stats-total-badges-count" class="text-xs font-extrabold px-3 py-1.5 rounded-full bg-slate-900 text-white tabular-nums">獲得 0 / 132</span>
             </div>
           </div>
-          <!-- カテゴリ切り替えタブ -->
           <div class="flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
-            <button type="button" data-badge-group="all" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-900 text-white transition">すべて</button>
-            <button type="button" data-badge-group="learning" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition">🎯 学習・はじめて</button>
-            <button type="button" data-badge-group="streak" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700 transition">🔥 連続学習記録</button>
-            <button type="button" data-badge-group="cumulative" class="badge-group-tab px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition">🏆 通算マイルストーン</button>
+            <button type="button" data-badge-group="all" class="badge-group-tab px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-900 text-white transition">すべて</button>
+            <button type="button" data-badge-group="learning" class="badge-group-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">🎯 学習・はじめて</button>
+            <button type="button" data-badge-group="streak" class="badge-group-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">🔥 連続学習記録</button>
+            <button type="button" data-badge-group="cumulative" class="badge-group-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition">🏆 通算マイルストーン</button>
           </div>
           <div id="stats-achievements-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
         </div>
       </div>
+
       <!-- [サブビュー D] 📅 カレンダー -->
       <div id="dash-subview-calendar" class="hidden space-y-6">
-        <!-- ヘッダー -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-wrap justify-between items-center gap-3">
+        <div class="sc-card p-5 flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h2 class="text-xl font-extrabold text-slate-900">📅 学習・テストカレンダー</h2>
+            <h2 class="text-lg font-extrabold text-slate-900">📅 学習・テストカレンダー</h2>
             <p class="text-xs text-slate-500 mt-0.5">定期テスト・模試のスケジュール管理とホーム画面カウントダウン固定ができます</p>
           </div>
           <button type="button" id="open-add-event-modal-btn"
-            class="bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5">
+            class="sc-btn-primary text-xs px-4 py-2.5 flex items-center gap-1.5">
             <span>＋ 予定を追加する</span>
           </button>
         </div>
-        <!-- 直近カウントダウンバナー -->
+
         <div class="space-y-2">
           <div class="flex items-center justify-between">
-            <h3 class="text-xs font-extrabold text-slate-600">⏳ カウントダウン・直近の重要予定</h3>
-            <span class="text-[10px] font-semibold text-slate-400">タップするとその日付へ移動します</span>
+            <h3 class="text-xs font-extrabold text-slate-700">⏳ カウントダウン・直近の重要予定</h3>
+            <span class="text-[10px] font-medium text-slate-400">タップするとその日付へ移動します</span>
           </div>
           <div id="calendar-upcoming-banner" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
         </div>
-        <!-- メイン月間カレンダー -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-          <!-- 月切り替えバー＆カテゴリフィルター -->
-          <div class="px-4 md:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+
+        <div class="sc-card overflow-hidden">
+          <div class="px-4 md:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
             <div class="flex items-center gap-2">
-              <button type="button" id="cal-prev-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition">◀ 前月</button>
-              <h3 id="calendar-month-label" class="text-base md:text-lg font-black text-slate-900 px-2 min-w-[116px] text-center">2026年 12月</h3>
-              <button type="button" id="cal-next-month-btn" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold transition">翌月 ▶</button>
-              <button type="button" id="cal-today-btn" class="ml-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold transition">今日</button>
+              <button type="button" id="cal-prev-month-btn" class="sc-btn-secondary px-3 py-1.5 text-xs">◀ 前月</button>
+              <h3 id="calendar-month-label" class="text-base font-extrabold text-slate-900 px-2 min-w-[116px] text-center tabular-nums">2026年 12月</h3>
+              <button type="button" id="cal-next-month-btn" class="sc-btn-secondary px-3 py-1.5 text-xs">翌月 ▶</button>
+              <button type="button" id="cal-today-btn" class="ml-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition">今日</button>
             </div>
-            <!-- カテゴリフィルター -->
             <div class="flex flex-wrap items-center gap-1">
-              <button type="button" data-cal-cat-filter="all" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-800 text-white transition">すべて</button>
-              <button type="button" data-cal-cat-filter="exam" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-rose-50 transition">📝 テスト</button>
-              <button type="button" data-cal-cat-filter="mock_exam" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-amber-50 transition">📊 模試</button>
-              <button type="button" data-cal-cat-filter="assignment" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-violet-50 transition">📌 課題</button>
-              <button type="button" data-cal-cat-filter="personal" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-sky-50 transition">📘 個人</button>
+              <button type="button" data-cal-cat-filter="all" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white transition">すべて</button>
+              <button type="button" data-cal-cat-filter="exam" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">📝 テスト</button>
+              <button type="button" data-cal-cat-filter="mock_exam" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">📊 模試</button>
+              <button type="button" data-cal-cat-filter="assignment" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">📌 課題</button>
+              <button type="button" data-cal-cat-filter="personal" class="cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">📘 個人</button>
             </div>
           </div>
-          <!-- 曜日ヘッダー -->
-          <div class="grid grid-cols-7 bg-slate-50/90 border-b border-slate-200 text-center text-[11px] font-extrabold text-slate-500 py-2">
+          <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200/80 text-center text-[11px] font-extrabold text-slate-500 py-2">
             <span class="text-rose-500">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="text-indigo-600">土</span>
           </div>
-          <!-- 週単位・一続きスパンバー対応カレンダー本体 -->
           <div id="calendar-days-grid" class="divide-y divide-slate-200/80"></div>
         </div>
-        <!-- 選択日の詳細リスト -->
-        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+
+        <div class="sc-card p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-            <h3 id="calendar-selected-date-label" class="text-base font-extrabold text-slate-900">選択日の予定</h3>
-            <button type="button" id="cal-quick-add-selected-btn" class="text-xs font-extrabold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition">
+            <h3 id="calendar-selected-date-label" class="text-sm font-extrabold text-slate-900">選択日の予定</h3>
+            <button type="button" id="cal-quick-add-selected-btn" class="text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl transition">
               ＋ この日に予定を追加
             </button>
           </div>
           <div id="calendar-selected-events-list" class="space-y-3"></div>
         </div>
       </div>
-      
+
       <!-- [サブビュー E] 💡 ご意見・リクエスト -->
       <div id="dash-subview-feedback" class="hidden space-y-6">
         <div id="sc-feedback-view-container"></div>
       </div>
     </section>
+    
     <!-- 3. 単語帳詳細 & カード一覧画面 -->
     <section id="deck-detail-section" class="hidden space-y-5">
       <div id="deck-view-mode-container" class="space-y-5">
