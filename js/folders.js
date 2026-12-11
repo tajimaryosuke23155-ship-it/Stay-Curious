@@ -2,10 +2,11 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
-import { updateUrlParams, showView, switchDashboardSubView } from './router.js';
+import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { startQuizSession } from './study.js';
 import { loadUserStarredCards, openStudySetupModal } from './studyOptions.js';
 import { sortByRecentUsage } from './recentTracker.js';
+
 
 let cachedFolders = [];
 let availableFolderCandidateDecks = [];
@@ -82,7 +83,10 @@ export async function loadMyFolders() {
   renderLibraryFoldersList();
 }
 
-export async function openFolderPage(folderId, skipPushState = false) {
+export async function openFolderPage(folderId, skipPushState = false, isBackNav = false) {
+  if (!isBackNav) {
+    captureReturnContext({ type: 'folder', id: folderId });
+  }
   const { data: folder, error } = await supabaseClient
     .from('folders')
     .select('*')
@@ -98,6 +102,7 @@ export async function openFolderPage(folderId, skipPushState = false) {
 
   state.currentFolder = folder;
   if (!skipPushState) updateUrlParams({ folder: folder.id });
+  applyReturnButtonLabel('folder-back-btn', '← ライブラリ（フォルダ）に戻る');
   showView('folder');
 
   document.getElementById('folder-detail-title').textContent = folder.title;
