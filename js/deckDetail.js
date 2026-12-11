@@ -30,6 +30,7 @@ import {
 import { trackRecentAccess } from './recentTracker.js';
 import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
 import { openDeckEditMode, exitDeckEditMode } from './deckEditor.js';
+import { updateUrlParams, showView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 
 let latestStatsByCard = {};
 let activeCardFilterMode = 'all';
@@ -152,7 +153,10 @@ function switchDeckToolTab(tabId) {
   }
 }
 
-export async function openDeck(deckId, autoStudyMode = null, skipPushState = false, initialToolTab = null) {
+export async function openDeck(deckId, autoStudyMode = null, skipPushState = false, initialToolTab = null, isBackNav = false) {
+  if (!isBackNav) {
+    captureReturnContext({ type: 'deck', id: deckId });
+  }
   const { data: deck, error } = await supabaseClient.from('decks').select('*').eq('id', deckId).single();
   if (error || !deck) {
     alert('単語帳が見つからないか、アクセス権限がありません');
@@ -160,6 +164,7 @@ export async function openDeck(deckId, autoStudyMode = null, skipPushState = fal
     showView('dashboard');
     return;
   }
+  applyReturnButtonLabel('back-to-dashboard-btn', '← ライブラリ（セット）に戻る');
   await setupAndRenderDeck(deck, autoStudyMode, skipPushState, initialToolTab);
 }
 
