@@ -566,38 +566,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       `).join('');
     }
   }
-  
-  const homeClassesEl = document.getElementById('home-classes-list');
-  if (homeClassesEl) {
-    const { data: memberships, error: classErr } = await supabaseClient
-      .from('class_members')
-      .select('class_id, role, classes(id, name, description, created_at)')
-      .eq('user_id', state.currentUser.id);
-
-    const classes = (memberships || [])
-      .filter(m => m.classes)
-      .map(m => ({ ...m.classes, myRole: m.role }));
-
-    if (classErr || classes.length === 0) {
-      homeClassesEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-5 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。「＋ 作成」またはライブラリから作成・参加できます。</p>';
-    } else {
-      const recentClasses = sortByRecentUsage(classes, 'classes').slice(0, 4);
-      homeClassesEl.innerHTML = recentClasses.map(cls => `
-        <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card cursor-pointer">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0 space-y-1.5">
-              <div class="flex items-center gap-2">
-                <span class="${cls.myRole === 'owner' ? 'sc-pill sc-pill-accent' : 'sc-pill'} shrink-0">🏫 クラス</span>
-                <p class="sc-card-title text-sm font-extrabold truncate">${escapeHtml(cls.name)}</p>
-              </div>
-              <p class="text-xs text-slate-500 truncate">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
-            </div>
-            <span class="sc-card-arrow text-xs font-bold text-indigo-600 shrink-0 mt-1">入る →</span>
-          </div>
-        </div>
-      `).join('');
-    }
-  }
 }
 
 function rerenderBadgesCollection() {
