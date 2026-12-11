@@ -1,7 +1,8 @@
+// js/classes.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
-import { updateUrlParams, showView } from './router.js';
+import { updateUrlParams, showView, switchDashboardSubView } from './router.js';
 import { sortByRecentUsage } from './recentTracker.js';
 
 let cachedClasses = [];
@@ -14,7 +15,6 @@ export async function getUserClasses() {
     .from('class_members')
     .select('class_id, role, classes(*)')
     .eq('user_id', state.currentUser.id);
-
   if (!memberships) return [];
   return memberships
     .filter(m => m.classes)
@@ -81,7 +81,6 @@ export async function loadMyClasses() {
   if (!state.currentUser) return;
   const listEl = document.getElementById('classes-list');
   if (listEl) listEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
-
   cachedClasses = await getUserClasses();
   renderLibraryClassesList();
 }
@@ -97,8 +96,8 @@ export async function openClassPage(classId, skipPushState = false) {
 
   state.currentClass = cls;
   if (!skipPushState) updateUrlParams({ class: cls.id });
-
   showView('class');
+
   document.getElementById('class-detail-name').textContent = cls.name;
   document.getElementById('class-detail-desc').textContent = cls.description || '説明なし';
   document.getElementById('class-invite-code').textContent = cls.invite_code;
@@ -147,7 +146,6 @@ function renderClassMultiSelectPicker() {
   }
 
   const existingSearch = document.getElementById('class-multi-deck-search')?.value || '';
-
   pickerEl.innerHTML = `
     <div class="flex flex-wrap items-center gap-2">
       <input type="text" id="class-multi-deck-search" value="${escapeHtml(existingSearch)}"
@@ -206,7 +204,6 @@ function renderClassMultiSelectPicker() {
   };
 
   pickerEl.querySelector('#class-multi-deck-search')?.addEventListener('input', renderChecklist);
-
   pickerEl.querySelector('#class-multi-select-all-btn')?.addEventListener('click', () => {
     const kw = (document.getElementById('class-multi-deck-search')?.value || '').trim().toLowerCase();
     const filtered = kw
@@ -218,12 +215,10 @@ function renderClassMultiSelectPicker() {
     filtered.forEach(d => selectedClassDeckIds.add(d.id));
     renderChecklist();
   });
-
   pickerEl.querySelector('#class-multi-clear-btn')?.addEventListener('click', () => {
     selectedClassDeckIds.clear();
     renderChecklist();
   });
-
   pickerEl.querySelector('#class-multi-deck-checklist')?.addEventListener('change', (e) => {
     const cb = e.target.closest('.class-deck-checkbox');
     if (!cb) return;
@@ -238,7 +233,6 @@ function renderClassMultiSelectPicker() {
 async function loadClassDecksAndMembers(classId) {
   const decksListEl = document.getElementById('class-decks-list');
   const membersListEl = document.getElementById('class-members-list');
-
   decksListEl.innerHTML = '<p class="text-slate-500 text-sm">読み込み中...</p>';
 
   const [
@@ -421,8 +415,9 @@ export function initClassEvents() {
     if (error) alert(`削除エラー: ${error.message}`);
     else {
       state.currentClass = null;
-      updateUrlParams({});
+      switchDashboardSubView('library', true, false, { libTab: 'classes' });
       showView('dashboard');
+      if (window.refreshDashboard) await window.refreshDashboard();
     }
   };
 
@@ -431,7 +426,8 @@ export function initClassEvents() {
     if (!confirm('このクラスから退会しますか？')) return;
     await supabaseClient.from('class_members').delete().eq('class_id', state.currentClass.id).eq('user_id', state.currentUser.id);
     state.currentClass = null;
-    updateUrlParams({});
+    switchDashboardSubView('library', true, false, { libTab: 'classes' });
     showView('dashboard');
+    if (window.refreshDashboard) await window.refreshDashboard();
   };
 }
