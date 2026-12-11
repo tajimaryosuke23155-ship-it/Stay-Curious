@@ -43,10 +43,10 @@ export function renderLibraryFoldersList() {
   }
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80">${
+    listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${
       keyword
         ? '一致するフォルダが見つかりません。'
-        : 'まだフォルダはありません。上のフォームや「＋」から科目やテスト範囲ごとにセットをまとめられます。'
+        : 'まだフォルダはありません。上のフォームや「＋ 作成」から科目やテスト範囲ごとにセットをまとめられます。'
     }</p>`;
     return;
   }
@@ -54,16 +54,21 @@ export function renderLibraryFoldersList() {
   listEl.innerHTML = filtered.map(folder => {
     const count = (folder.folder_decks || []).length;
     return `
-      <div onclick="window.openFolderPage('${folder.id}')" class="bg-white p-5 rounded-2xl shadow-2xs border border-amber-200/80 hover:border-amber-400 hover:shadow-md cursor-pointer transition flex justify-between items-start gap-3">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="text-xs font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">📁 フォルダ</span>
-            <span class="text-xs text-slate-500 font-semibold">${count} セット</span>
+      <div onclick="window.openFolderPage('${folder.id}')" class="sc-item-card sc-item-card-folder cursor-pointer">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-100/90 text-amber-900 border border-amber-200/80">📁 フォルダ</span>
+            <span class="text-[11px] font-bold text-amber-800/80 tabular-nums">${count} セット</span>
           </div>
-          <h3 class="text-base font-extrabold text-slate-800 mt-1.5 truncate">${escapeHtml(folder.title)}</h3>
-          ${folder.description ? `<p class="text-xs text-slate-500 mt-1 line-clamp-1">${escapeHtml(folder.description)}</p>` : ''}
+          <div class="space-y-1">
+            <h3 class="sc-card-title text-[15px] font-extrabold truncate">${escapeHtml(folder.title)}</h3>
+            <p class="text-xs text-slate-500 line-clamp-1">${folder.description ? escapeHtml(folder.description) : 'セットまとめフォルダ'}</p>
+          </div>
         </div>
-        <span class="text-xs text-amber-700 font-bold shrink-0">開く →</span>
+        <div class="pt-3 border-t border-amber-100/80 flex items-center justify-between">
+          <span class="text-[11px] font-semibold text-amber-800/70">マイフォルダ</span>
+          <span class="sc-card-arrow text-xs font-extrabold text-amber-700">開く →</span>
+        </div>
       </div>
     `;
   }).join('');
