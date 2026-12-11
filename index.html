@@ -524,8 +524,13 @@
       </div>
     </div>
   </div>
-  <!-- メインコンテンツ領域 -->
+
   <main class="max-w-5xl w-full mx-auto px-4 py-6 flex-1">
+    <!-- 初回認証チェック中のローディング表示 -->
+    <div id="app-boot-loader" class="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
+      <div class="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+      <p class="text-xs font-bold">読み込み中...</p>
+    </div>
     <!-- 1. 認証画面（未ログイン時） -->
     <section id="auth-section" class="hidden bg-white p-7 md:p-8 rounded-2xl shadow-sm border border-slate-200/80 max-w-md mx-auto mt-8">
       <div class="text-center mb-6">
@@ -1695,5 +1700,34 @@
       </div>
     </div>
   </div>
+  <script>
+    // auth-section または dashboard-section などのいずれかが表示されたらローダーを非表示にする
+    (() => {
+      const loader = document.getElementById('app-boot-loader');
+      if (!loader) return;
+      const targets = ['auth-section', 'dashboard-section', 'deck-detail-section', 'study-section', 'creator-section', 'class-detail-section', 'folder-detail-section'];
+      const checkVisible = () => {
+        const anyShown = targets.some(id => {
+          const el = document.getElementById(id);
+          return el && !el.classList.contains('hidden');
+        });
+        if (anyShown) loader.classList.add('hidden');
+      };
+      const obs = new MutationObserver(checkVisible);
+      targets.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+      // 万が一のためのフォールバック（3秒後に未ログイン画面を出す）
+      setTimeout(() => {
+        checkVisible();
+        if (!loader.classList.contains('hidden')) {
+          loader.classList.add('hidden');
+          document.getElementById('auth-section')?.classList.remove('hidden');
+        }
+      }, 3000);
+    })();
+  </script>
+</body>
 </body>
 </html>
