@@ -1,9 +1,9 @@
-/* css/style.css — Stay Curious! Design System (Modern Academic × Minimal Monochrome) */
+/* css/style.css — Stay Curious! Design System (Modern Academic × Universal Design) */
 
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 :root {
-  /* Base & Surface (Minimal Monochrome) */
+  /* Base & Surface */
   --sc-bg: #f8fafc;
   --sc-surface: #ffffff;
   --sc-surface-subtle: #f1f5f9;
@@ -21,7 +21,7 @@
   --sc-primary-soft: #eef2ff;
   --sc-primary-border: #c7d2fe;
 
-  /* Semantic Status (Restrained) */
+  /* Semantic Status */
   --sc-success: #10b981;
   --sc-danger: #f43f5e;
   --sc-warning: #f59e0b;
@@ -220,8 +220,14 @@ body.is-studying-mode main {
 }
 
 /* =========================================
-   Navigation Drawer & Notification Popover
+   Rich Editor Placeholder & Navigation Drawer
    ========================================= */
+.rich-editable-area:empty:before {
+  content: attr(data-placeholder);
+  color: var(--sc-text-muted);
+  pointer-events: none;
+}
+
 #nav-drawer-panel {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow: 12px 0 36px -12px rgba(15, 23, 42, 0.12);
@@ -231,7 +237,6 @@ body.is-studying-mode main {
   box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.16), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
 }
 
-/* ナビゲーション項目のアクティブ・押下状態 */
 .nav-drawer-item {
   position: relative;
 }
@@ -239,7 +244,6 @@ body.is-studying-mode main {
   transform: scale(0.985);
 }
 
-/* JS側で bg-indigo-50 / text-indigo-700 が付与されたアクティブ項目に左アクセントラインを表示 */
 .nav-drawer-item.bg-indigo-50::before,
 .nav-drawer-item[aria-current="page"]::before {
   content: "";
@@ -252,81 +256,10 @@ body.is-studying-mode main {
   background-color: var(--sc-primary);
 }
 
-/* =========================================
-   Rich Editor Placeholder & Navigation Drawer
-   ========================================= */
-.rich-editable-area:empty:before {
-  content: attr(data-placeholder);
-  color: var(--sc-text-muted);
-  pointer-events: none;
-}
-
-#nav-drawer-panel {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-
-/* =========================================
-   Dashboard & Home Polish
-   ========================================= */
-#home-event-countdown-card {
-  background-image: radial-gradient(circle at 100% 0%, rgba(79, 70, 229, 0.28) 0%, transparent 55%);
-}
-
-/* ライブラリ・タブのアクティブ時視認性向上 */
 .lib-main-tab.bg-white {
   color: var(--sc-text-main);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
-
-/* =========================================
-   Unified Item Cards & Pills (Decks / Folders / Classes)
-   ========================================= */
-.sc-item-card {
-  background: var(--sc-surface);
-  border: 1px solid var(--sc-border);
-  border-radius: 1rem;
-  padding: 1.125rem 1.25rem;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.sc-item-card:hover {
-  border-color: var(--sc-primary-border);
-  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
-  transform: translateY(-1.5px);
-}
-
-.sc-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  line-height: 1;
-  padding: 0.3rem 0.55rem;
-  border-radius: 0.45rem;
-  background: var(--sc-surface-subtle);
-  color: var(--sc-text-secondary);
-  border: 1px solid var(--sc-border);
-}
-
-.sc-pill-accent {
-  background: var(--sc-primary-soft);
-  color: var(--sc-primary);
-  border-color: var(--sc-primary-border);
-}
-
-.sc-pill-dark {
-  background: var(--sc-text-main);
-  color: #ffffff;
-  border-color: var(--sc-text-main);
-}
-
 
 /* =========================================
    Unified Item Cards & Micro-interactions
@@ -377,7 +310,6 @@ body.is-studying-mode main {
   transform: translateX(2.5px);
 }
 
-/* 運営ピックアップ用の洗練されたアクセントカード */
 .sc-item-card-featured {
   border-color: var(--sc-primary-border);
   background: linear-gradient(180deg, #fafbff 0%, #ffffff 36%);
@@ -415,20 +347,28 @@ body.is-studying-mode main {
   border-color: var(--sc-primary-border);
 }
 
+.sc-pill-dark {
+  background: var(--sc-text-main);
+  color: #ffffff;
+  border-color: var(--sc-text-main);
+}
+
 /* =========================================
    Home Screen — Universal Design & Tinted Accents
    ========================================= */
-/* 種別ごとに一目で判別できる左アクセントライン付きカード */
 .sc-item-card-deck {
   border-left: 3.5px solid #6366f1; /* Indigo: 単語帳セット */
 }
+
 .sc-item-card-saved {
   border-left: 3.5px solid #f59e0b; /* Amber: 保存済みセット */
 }
+
 .sc-item-card-folder {
   border-left: 3.5px solid #d97706; /* Deep Amber: フォルダ */
   background: linear-gradient(180deg, #fffdf9 0%, #ffffff 45%);
 }
+
 .sc-item-card-class {
   border-left: 3.5px solid #0d9488; /* Teal: クラス共有スペース */
   background: linear-gradient(180deg, #f8fdfc 0%, #ffffff 45%);
@@ -436,13 +376,8 @@ body.is-studying-mode main {
 
 /* カウントダウンカード：目に優しいディープインディゴ・スレート */
 .sc-countdown-banner {
-  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #1e293b 100%);
-  border: 1px solid rgba(99, 102, 241, 0.35);
+  background-color: #1e1b4b;
+  background-image: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #0f172a 100%) !important;
+  border: 1px solid rgba(99, 102, 241, 0.4);
   box-shadow: 0 8px 24px -8px rgba(30, 27, 75, 0.28);
-}
-
-.sc-pill-dark {
-  background: var(--sc-text-main);
-  color: #ffffff;
-  border-color: var(--sc-text-main);
 }
