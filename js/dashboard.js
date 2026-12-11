@@ -325,20 +325,20 @@ function renderHomeFeaturedSection() {
     const likesCount = Number(deck.likes_count || 0);
 
     return `
-      <div onclick="window.openDeck('${deck.id}')" class="sc-item-card sc-item-card-featured cursor-pointer">
+      <div onclick="window.openDeck('${deck.id}')" class="sc-item-card sc-item-card-saved cursor-pointer">
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-1.5">
-            <span class="sc-pill sc-pill-accent truncate">🌟 ピックアップ</span>
-            <span class="text-[11px] font-bold text-slate-400 tabular-nums shrink-0">♥ ${likesCount}</span>
+            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200/80 truncate">🌟 ピックアップ</span>
+            <span class="text-[11px] font-bold text-rose-500 tabular-nums shrink-0">♥ ${likesCount}</span>
           </div>
           <div class="space-y-1">
             <h3 class="sc-card-title text-sm font-extrabold line-clamp-2 leading-snug">${title}</h3>
-            <p class="text-[11px] text-slate-500 font-medium truncate">${subText}</p>
+            <p class="text-[11px] text-indigo-600 font-semibold truncate">${subText}</p>
           </div>
         </div>
         <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
           <span class="truncate">👤 ${creatorName}</span>
-          <span class="sc-card-arrow font-bold text-indigo-600 shrink-0">学習する →</span>
+          <span class="sc-card-arrow font-extrabold text-indigo-600 shrink-0">学習する →</span>
         </div>
       </div>
     `;
@@ -488,20 +488,20 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
           const f = item.data;
           const cnt = (f.folder_decks || []).length;
           return `
-            <div onclick="window.openFolderPage('${f.id}')" class="sc-item-card cursor-pointer">
+            <div onclick="window.openFolderPage('${f.id}')" class="sc-item-card sc-item-card-folder cursor-pointer">
               <div class="space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="sc-pill">📁 フォルダ</span>
-                  <span class="text-[11px] font-bold text-slate-400 tabular-nums">${cnt}セット</span>
+                  <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-100/90 text-amber-900 border border-amber-200/80">📁 フォルダ</span>
+                  <span class="text-[11px] font-bold text-amber-800/70 tabular-nums">${cnt}セット</span>
                 </div>
                 <div class="space-y-1">
                   <h3 class="sc-card-title text-sm font-extrabold line-clamp-1">${escapeHtml(f.title)}</h3>
                   <p class="text-[11px] text-slate-500 line-clamp-1">${f.description ? escapeHtml(f.description) : 'セットまとめフォルダ'}</p>
                 </div>
               </div>
-              <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
-                <span class="text-[11px] font-medium text-slate-400">フォルダ</span>
-                <span class="sc-card-arrow text-xs font-bold text-indigo-600">開く →</span>
+              <div class="pt-2.5 border-t border-amber-100/80 flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-amber-800/70">フォルダ</span>
+                <span class="sc-card-arrow text-xs font-extrabold text-amber-700">開く →</span>
               </div>
             </div>
           `;
@@ -509,21 +509,25 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
         const d = item.data;
         const isMine = d.user_id === state.currentUser.id;
         return `
-          <div onclick="window.openDeck('${d.id}')" class="sc-item-card cursor-pointer">
+          <div onclick="window.openDeck('${d.id}')" class="sc-item-card ${isMine ? 'sc-item-card-deck' : 'sc-item-card-saved'} cursor-pointer">
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="${isMine ? 'sc-pill sc-pill-accent' : 'sc-pill'}">
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md ${
+                  isMine
+                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200/80'
+                }">
                   ${isMine ? '🃏 マイセット' : '⭐ 保存済み'}
                 </span>
               </div>
               <div class="space-y-1">
                 <h3 class="sc-card-title text-sm font-extrabold line-clamp-1">${escapeHtml(d.title)}</h3>
-                <p class="text-[11px] text-slate-500 font-medium line-clamp-1">${d.textbook_name ? escapeHtml(d.textbook_name) : '教科書未指定'}</p>
+                <p class="text-[11px] text-indigo-600/90 font-semibold line-clamp-1">${d.textbook_name ? escapeHtml(d.textbook_name) : '教科書未指定'}</p>
               </div>
             </div>
             <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between">
               <span class="text-[11px] font-medium text-slate-400">単語帳</span>
-              <span class="sc-card-arrow text-xs font-bold text-indigo-600">学習する →</span>
+              <span class="sc-card-arrow text-xs font-extrabold text-indigo-600">学習する →</span>
             </div>
           </div>
         `;
@@ -531,6 +535,38 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
     }
   }
 
+  const homeClassesEl = document.getElementById('home-classes-list');
+  if (homeClassesEl) {
+    const { data: memberships, error: classErr } = await supabaseClient
+      .from('class_members')
+      .select('class_id, role, classes(id, name, description, created_at)')
+      .eq('user_id', state.currentUser.id);
+
+    const classes = (memberships || [])
+      .filter(m => m.classes)
+      .map(m => ({ ...m.classes, myRole: m.role }));
+
+    if (classErr || classes.length === 0) {
+      homeClassesEl.innerHTML = '<p class="col-span-full text-xs text-slate-400 bg-white p-5 rounded-2xl border border-slate-200/80">参加中のクラスはまだありません。「＋ 作成」またはライブラリから作成・参加できます。</p>';
+    } else {
+      const recentClasses = sortByRecentUsage(classes, 'classes').slice(0, 4);
+      homeClassesEl.innerHTML = recentClasses.map(cls => `
+        <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card sc-item-card-class cursor-pointer">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200/80 shrink-0">🏫 クラス</span>
+                <p class="sc-card-title text-sm font-extrabold truncate">${escapeHtml(cls.name)}</p>
+              </div>
+              <p class="text-xs text-slate-500 truncate">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
+            </div>
+            <span class="sc-card-arrow text-xs font-extrabold text-teal-700 shrink-0 mt-1">入る →</span>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+  
   const homeClassesEl = document.getElementById('home-classes-list');
   if (homeClassesEl) {
     const { data: memberships, error: classErr } = await supabaseClient
@@ -731,7 +767,7 @@ export async function loadLearningStats() {
     homeGoalRing.classList.toggle('text-indigo-600', goalPct < 100);
   }
 
-  // ホーム直近7日間ドット（モノクローム×インディゴトーン）
+// ホーム直近7日間ドット（オレンジアクセントで継続の達成感を視認）
   const weekDotsEl = document.getElementById('home-week-dots');
   if (weekDotsEl) {
     const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
@@ -744,12 +780,12 @@ export async function loadLearningStats() {
       const isToday = offset === 0;
       dotsHtml.push(`
         <div class="flex flex-col items-center gap-1">
-          <span class="text-[9px] font-bold ${isToday ? 'text-indigo-600' : 'text-slate-400'}">${dayLabels[d.getDay()]}</span>
+          <span class="text-[9px] font-bold ${isToday ? 'text-orange-600' : 'text-slate-400'}">${dayLabels[d.getDay()]}</span>
           <div class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-extrabold transition ${
             done
-              ? 'bg-indigo-600 text-white'
+              ? 'bg-orange-500 text-white shadow-2xs'
               : isToday
-                ? 'bg-white border-2 border-dashed border-indigo-300 text-indigo-400'
+                ? 'bg-white border-2 border-dashed border-orange-300 text-orange-400'
                 : 'bg-slate-100 text-slate-300'
           }">
             ${done ? '✓' : '・'}
@@ -760,21 +796,16 @@ export async function loadLearningStats() {
     weekDotsEl.innerHTML = dotsHtml.join('');
   }
 
-  const statsGoalBar = document.getElementById('stats-daily-goal-bar');
-  const statsGoalLabel = document.getElementById('stats-daily-goal-label');
-  if (statsGoalBar) statsGoalBar.style.width = `${goalPct}%`;
-  if (statsGoalLabel) statsGoalLabel.textContent = `${todaySolved} / ${dailyGoal}問 (${goalPct}%)`;
-
   const badgeEl = document.getElementById('streak-status-badge');
   const homeBadgeEl = document.getElementById('home-streak-badge');
   let badgeText = '🌱 今日から連続記録スタート';
-  let badgeCls = 'sc-pill';
+  let badgeCls = 'text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600';
   if (activeDatesSet.has(todayStr)) {
-    badgeText = todaySolved >= dailyGoal ? '👑 今日の目標達成' : '✨ 今日の学習記録あり';
-    badgeCls = 'sc-pill sc-pill-accent';
+    badgeText = todaySolved >= dailyGoal ? '👑 今日の目標達成！' : '✨ 今日の学習記録あり';
+    badgeCls = 'text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200/80';
   } else if (streakDays > 0) {
-    badgeText = '⏳ 今日学習して継続';
-    badgeCls = 'sc-pill sc-pill-dark';
+    badgeText = '⏳ 今日学習して継続！';
+    badgeCls = 'text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200/80';
   }
   if (badgeEl) { badgeEl.textContent = badgeText; badgeEl.className = badgeCls; }
   if (homeBadgeEl) { homeBadgeEl.textContent = badgeText; homeBadgeEl.className = badgeCls; }
