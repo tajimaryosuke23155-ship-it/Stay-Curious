@@ -240,11 +240,18 @@ export async function refreshNotifications() {
 
   const localReadIds = getLocalReadIds();
   const seenIds = new Set();
+  const seenContentBuckets = new Set();
   const deduped = [];
 
   for (const row of (data || [])) {
     if (seenIds.has(row.id)) continue;
     seenIds.add(row.id);
+
+    // 同じタイトル・本文が10分以内に2件以上ある場合は1件に集約
+    const timeBucket = Math.floor(new Date(row.created_at).getTime() / (10 * 60 * 1000));
+    const contentKey = `${row.type || ''}|${row.title || ''}|${row.body || ''}|${timeBucket}`;
+    if (seenContentBuckets.has(contentKey)) continue;
+    seenContentBuckets.add(contentKey);
 
     const isRead = Boolean(row.is_read) || localReadIds.has(String(row.id));
     deduped.push({ ...row, is_read: isRead });
@@ -254,7 +261,6 @@ export async function refreshNotifications() {
   updateUnreadBadge();
   renderNotificationList();
 }
-
 function updateUnreadBadge() {
   const unreadCount = cachedNotifications.filter(n => !n.is_read).length;
   const badge = document.getElementById('notif-unread-badge');
