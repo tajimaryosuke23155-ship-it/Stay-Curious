@@ -30,8 +30,8 @@ let currentBadgeOnlyUnlocked = false;
 
 const visBadgeMap = {
   private: { text: '🔒 非公開', cls: 'sc-pill' },
-  link: { text: '🔗 限定公開', cls: 'sc-pill' },
-  public: { text: '🌐 全体公開', cls: 'sc-pill sc-pill-accent' }
+  link: { text: '🔗 限定公開', cls: 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80' },
+  public: { text: '🌐 全体公開', cls: 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80' }
 };
 
 function getLocalDateStr(dateObj) {
@@ -46,11 +46,11 @@ function renderDeckCardHtml(deck, options = {}) {
   const vb = visBadgeMap[deck.visibility || 'private'];
 
   const badgeHtml = badgeLabel
-    ? `<span class="sc-pill sc-pill-dark shrink-0">${escapeHtml(badgeLabel)}</span>`
+    ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300/80 shrink-0">${escapeHtml(badgeLabel)}</span>`
     : isSaved
-      ? `<span class="sc-pill shrink-0">⭐ 保存済み</span>`
+      ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 shrink-0">⭐ 保存済み</span>`
       : isPublic
-        ? `<span class="sc-pill sc-pill-accent shrink-0">🌐 公開</span>`
+        ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80 shrink-0">🌐 全体公開</span>`
         : `<span class="${vb.cls} shrink-0">${vb.text}</span>`;
 
   const creatorName = state.profileCache[deck.user_id] || '作成者';
@@ -61,22 +61,24 @@ function renderDeckCardHtml(deck, options = {}) {
 
   const likesCount = Number(deck.likes_count || 0);
   const likesBadge = (isPublic || likesCount > 0)
-    ? `<span class="text-[11px] font-bold text-slate-500 tabular-nums">♥ ${likesCount}</span>`
+    ? `<span class="text-[11px] font-bold text-rose-500 tabular-nums">♥ ${likesCount}</span>`
     : '';
 
   const footerLeft = (isSaved || isPublic)
-    ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-500 hover:text-slate-900 font-medium flex items-center gap-1.5 truncate transition">
+    ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-600 hover:text-indigo-600 font-medium flex items-center gap-1.5 truncate transition">
         <span class="w-4 h-4 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-[9px] shrink-0">👤</span>
         <span class="truncate">${escapeHtml(creatorName)}</span>
       </button>`
     : `<span class="text-[11px] font-medium text-slate-400 tabular-nums">${dateInfo}</span>`;
 
-  const cardSurfaceCls = isFeatured
-    ? 'sc-item-card sc-item-card-featured cursor-pointer'
-    : 'sc-item-card cursor-pointer';
+  const accentCls = isFeatured || isSaved
+    ? 'sc-item-card-saved'
+    : isPublic
+      ? 'sc-item-card-public'
+      : 'sc-item-card-deck';
 
   return `
-    <div onclick="window.openDeck('${deck.id}')" class="${cardSurfaceCls}">
+    <div onclick="window.openDeck('${deck.id}')" class="sc-item-card ${accentCls} cursor-pointer">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
           ${badgeHtml}
@@ -84,17 +86,16 @@ function renderDeckCardHtml(deck, options = {}) {
         </div>
         <div class="space-y-1">
           <h3 class="sc-card-title text-[15px] font-extrabold line-clamp-1 leading-snug">${escapeHtml(deck.title)}</h3>
-          <p class="text-xs text-slate-500 font-medium line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
+          <p class="text-xs text-indigo-600/90 font-semibold line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
         </div>
       </div>
       <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
         ${footerLeft}
-        <span class="sc-card-arrow text-xs font-bold text-indigo-600 shrink-0">開く →</span>
+        <span class="sc-card-arrow text-xs font-extrabold text-indigo-600 shrink-0">開く →</span>
       </div>
     </div>
   `;
 }
-
 /**
  * セット一覧の並び替えロジック
  */
@@ -225,9 +226,16 @@ function setLibrarySetFilter(filterMode) {
   document.querySelectorAll('.lib-set-filter-btn').forEach(btn => {
     const mode = btn.dataset.setFilter;
     const active = mode === currentSetFilter;
-    btn.className = active
-      ? 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold bg-indigo-600 text-white transition'
-      : 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition';
+    if (active) {
+      const colorCls = mode === 'saved'
+        ? 'bg-amber-500 text-white shadow-2xs'
+        : mode === 'public'
+          ? 'bg-emerald-600 text-white shadow-2xs'
+          : 'bg-indigo-600 text-white shadow-2xs';
+      btn.className = `lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-extrabold ${colorCls} transition`;
+    } else {
+      btn.className = 'lib-set-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 transition';
+    }
   });
   renderLibrarySetsGrid();
 }
