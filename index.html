@@ -4,135 +4,65 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Stay Curious!</title>
+  <!-- Google Fonts (Plus Jakarta Sans & Noto Sans JP) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <!-- UI用 Tailwind CSS (CDN) -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- カスタムデザインシステム (Modern Academic × Minimal Monochrome) -->
+  <link rel="stylesheet" href="./css/style.css?v=1">
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <!-- Google Identity Services (Googleスプレッドシート直接連携用) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-<style>
-  .fc-scene {
-    perspective: 1200px;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .fc-swipe-wrapper {
-    position: relative;
-    width: 100%;
-    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
-    will-change: transform;
-    cursor: grab;
-  }
-  .fc-swipe-wrapper:active { cursor: grabbing; }
-  .fc-swipe-wrapper.is-dragging { transition: none; }
-  .fc-card-inner {
-    position: relative;
-    width: 100%;
-    min-height: min(56vh, 460px);
-    transform-style: preserve-3d;
-    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-  }
-  .fc-card-inner.is-flipped { transform: rotateY(180deg); }
-  .fc-face {
-    position: absolute;
-    inset: 0;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-    border-radius: 1.5rem;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    padding: 2.5rem 2rem;
-    box-shadow: 0 14px 34px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -6px rgba(15, 23, 42, 0.04);
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    transition: border-color 0.1s ease;
-  }
-  body.is-studying-mode main {
-    max-width: 100%;
-    padding-left: clamp(0.75rem, 2.5vw, 2rem);
-    padding-right: clamp(0.75rem, 2.5vw, 2rem);
-    padding-top: 1rem;
-    padding-bottom: 1.5rem;
-  }
-  .fc-face-back {
-    transform: rotateY(180deg);
-    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
-  }
-  .fc-tint-overlay {
-    position: absolute;
-    inset: 0;
-    border-radius: 1.25rem;
-    pointer-events: none;
-    opacity: 0;
-    display: flex;
-    align-items: flex-start;
-    padding: 1.25rem;
-    z-index: 20;
-    transition: opacity 0.08s linear;
-  }
-  .fc-tint-right {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.28) 0%, rgba(16, 185, 129, 0.08) 100%);
-    border: 3px solid rgba(16, 185, 129, 0.85);
-    justify-content: flex-start;
-  }
-  .fc-tint-left {
-    background: linear-gradient(225deg, rgba(244, 63, 94, 0.28) 0%, rgba(244, 63, 94, 0.08) 100%);
-    border: 3px solid rgba(244, 63, 94, 0.85);
-    justify-content: flex-end;
-  }
-  .rich-editable-area:empty:before {
-    content: attr(data-placeholder);
-    color: #94a3b8;
-    pointer-events: none;
-  }
-  #nav-drawer-panel {
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-</style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
-  <!-- 全画面共通・ガラス調スティッキーヘッダー -->
-  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shrink-0">
-    <div class="max-w-5xl mx-auto px-4 h-16 flex justify-between items-center gap-3">
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
+  <!-- 全画面共通・ミニマルガラス調スティッキーヘッダー -->
+  <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80 shrink-0">
+    <div class="max-w-5xl mx-auto px-4 h-15 sm:h-16 flex justify-between items-center gap-3">
       <!-- 左：ハンバーガーメニュー ＋ Stay Curious ロゴ -->
       <div class="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
         <button id="open-nav-drawer-btn" type="button" aria-label="メニューを開く"
-          class="hidden relative p-2 rounded-xl text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 transition shrink-0">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          class="hidden relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
           </svg>
-          <!-- 未読通知があるときの小さなドット -->
           <span id="header-menu-notif-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white"></span>
         </button>
-        <div id="home-logo" class="flex items-center cursor-pointer hover:opacity-85 transition shrink-0" title="ホームへ戻る">
+        <div id="home-logo" class="flex items-center cursor-pointer hover:opacity-80 transition shrink-0" title="ホームへ戻る">
           <img src="./Logo.png" alt="Stay Curious!" class="h-8 sm:h-9 w-auto object-contain">
         </div>
       </div>
-      <!-- 右：＋新規作成 / プロフィールアイコン / ログアウト -->
-      <div id="user-status" class="hidden flex items-center gap-2 sm:gap-2.5">
+
+      <!-- 右：＋新規作成 / プロフィール / ログアウト -->
+      <div id="user-status" class="hidden flex items-center gap-2">
         <button id="open-quick-create-btn" type="button" title="新規作成（単語帳・フォルダ・クラス）" aria-label="新規作成"
-          class="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white text-lg font-extrabold shadow-xs transition flex items-center justify-center shrink-0">
-          ＋
+          class="h-9 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-bold shadow-2xs transition flex items-center gap-1 shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+          <span class="hidden sm:inline">作成</span>
         </button>
+
         <!-- プロフィールアイコン（押すとマイプロフィール画面へ移動） -->
         <button id="header-my-profile-btn" type="button" title="マイプロフィールを見る"
-          class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200/80 transition">
-          <span id="header-avatar-badge" class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-base shrink-0">🦉</span>
+          class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition">
+          <span id="header-avatar-badge" class="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-sm shrink-0">🦉</span>
           <span id="user-display-name" class="hidden sm:inline text-xs font-bold max-w-[96px] truncate"></span>
         </button>
-        <!-- 既存auth.js互換用の非表示トリガー（マイプロフィール画面内の編集ボタンから連動） -->
+
+        <!-- 既存auth.js互換用の非表示トリガー -->
         <button id="edit-profile-btn" type="button" class="hidden" aria-hidden="true"></button>
+
         <button id="logout-btn" type="button" title="ログアウト"
-          class="text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 px-2.5 py-2 rounded-xl font-bold transition shrink-0">
+          class="text-xs text-slate-500 hover:text-slate-900 hover:bg-slate-100 px-2.5 py-2 rounded-xl font-semibold transition shrink-0">
           ログアウト
         </button>
       </div>
     </div>
   </header>
+  
   <!-- 左スライド・ドロワーメニュー -->
   <div id="nav-drawer-backdrop" class="hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
   <aside id="nav-drawer-panel" class="fixed top-0 left-0 bottom-0 z-50 w-72 sm:w-80 max-w-[82vw] bg-white border-r border-slate-200 shadow-2xl -translate-x-full flex flex-col justify-between overflow-visible">
