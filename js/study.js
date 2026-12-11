@@ -9,6 +9,7 @@ import { mountInteractiveFlashcard, cleanupFlashcardGestures } from './flashcard
 import { sanitizeRichHtml, stripHtmlToText, getFontClass } from './richText.js';
 import { renderCardImageHtml } from './imageUpload.js';
 import { applyLiveTestSettings } from './testMode.js';
+import { triggerSessionCompleteEffect, ensureSoundToggleInStudyPopover } from './studyEffects.js';
 
 function shuffleArray(array) {
   const arr = [...array];
@@ -40,6 +41,8 @@ function getScopeLabel(scope, context) {
 }
 
 export function syncLiveStudySettingsUI() {
+  ensureSoundToggleInStudyPopover();
+
   const shuffleChk = document.getElementById('live-opt-shuffle');
   const reverseChk = document.getElementById('live-opt-reverse');
   if (shuffleChk) shuffleChk.checked = Boolean(state.studyOptions.shuffle);
@@ -104,8 +107,8 @@ export function startQuizSession(cardsList, config = {}) {
     : config;
 
   if (!cardsList || cardsList.length === 0) return;
-  cleanupFlashcardGestures();
 
+  cleanupFlashcardGestures();
   state.studyContext = context;
   state.studyActivityType = 'study';
   state.studyScope = scope;
@@ -214,6 +217,10 @@ export function renderCurrentQuestion() {
         onBack: () => exitStudyToOrigin()
       }
     );
+    triggerSessionCompleteEffect(container, {
+      totalCount: total,
+      correctCount: state.studySessionStats.correctCount
+    });
     return;
   }
 
@@ -304,6 +311,7 @@ export function renderCurrentQuestion() {
 
     const undoDir = state.lastUndoDirection || null;
     state.lastUndoDirection = null;
+
     const mountEl = document.getElementById('flashcard-gesture-mount');
     const gestureCtrl = mountInteractiveFlashcard(mountEl, {
       frontHtml: `
@@ -329,6 +337,7 @@ export function renderCurrentQuestion() {
     document.getElementById('judge-correct-btn').addEventListener('click', () => {
       gestureCtrl.swipeRight();
     });
+
     const undoBtn = document.getElementById('flashcard-undo-btn');
     if (undoBtn) {
       undoBtn.addEventListener('click', () => {
@@ -385,7 +394,6 @@ export function renderCurrentQuestion() {
         });
       });
     }
-
     renderOrderState();
 
     document.getElementById('order-reset-btn').addEventListener('click', () => {
@@ -397,6 +405,7 @@ export function renderCurrentQuestion() {
       if (selectedOrder.length !== shuffled.length) return alert('すべての選択肢を並べ替えてから確定してください');
       const userAnswers = selectedOrder.map(idx => shuffled[idx]);
       const isCorrect = userAnswers.every((val, i) => val === card.content.items[i]);
+
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
@@ -442,6 +451,7 @@ export function renderCurrentQuestion() {
     document.getElementById('multi-submit-btn').addEventListener('click', async () => {
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       if (userInputs.some(v => v === '')) return alert(`${count}個すべての欄を入力してください`);
+
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const remainingAnswers = card.content.answers.map(normalize);
       let matchedAll = true;
@@ -451,6 +461,7 @@ export function renderCurrentQuestion() {
         remainingAnswers.splice(idx, 1);
       }
       const isCorrect = matchedAll && remainingAnswers.length === 0;
+
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
@@ -473,6 +484,7 @@ export function renderCurrentQuestion() {
     const rawText = card.content.text;
     const answers = [];
     let blankIndex = 0;
+
     const questionHtml = sanitizeRichHtml(rawText).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
       answers.push(stripHtmlToText(ans));
       blankIndex++;
@@ -496,8 +508,10 @@ export function renderCurrentQuestion() {
     document.getElementById('cloze-submit-btn').addEventListener('click', async () => {
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       if (inputs.some(el => el.value.trim() === '')) return alert('すべての空欄を入力してください');
+
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
+
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
       await recordLearningLog(card.id, isCorrect);
@@ -530,6 +544,7 @@ function handleLiveStudyOptionChange(newScope = state.studyScope) {
     syncLiveStudySettingsUI();
     return;
   }
+
   const pools = getContextPoolCards();
   let targetCards = pools.all;
   if (newScope === 'starred') {
@@ -565,7 +580,6 @@ export async function exitStudyToOrigin() {
     await loadFolderDecksAndSelector(state.currentFolder.id);
     return;
   }
-
   if (state.currentDeck) {
     const base = state.currentDeck.share_id && !state.isDeckOwner
       ? { share: state.currentDeck.share_id }
