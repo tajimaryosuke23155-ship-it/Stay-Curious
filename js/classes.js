@@ -52,10 +52,14 @@ export function renderLibraryClassesList() {
   }
 
   listEl.innerHTML = filtered.map(cls => `
-    <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card cursor-pointer">
+    <div onclick="window.openClassPage('${cls.id}')" class="sc-item-card sc-item-card-class cursor-pointer">
       <div class="space-y-2">
         <div class="flex items-center justify-between gap-2">
-          <span class="${cls.myRole === 'owner' ? 'sc-pill sc-pill-accent' : 'sc-pill'}">
+          <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md ${
+            cls.myRole === 'owner'
+              ? 'bg-teal-600 text-white'
+              : 'bg-teal-50 text-teal-800 border border-teal-200/80'
+          }">
             ${cls.myRole === 'owner' ? '👑 管理者' : '🎓 メンバー'}
           </span>
           <span class="text-[11px] font-mono text-slate-400">ID: ${escapeHtml(cls.invite_code)}</span>
@@ -65,9 +69,9 @@ export function renderLibraryClassesList() {
           <p class="text-xs text-slate-500 line-clamp-1">${cls.description ? escapeHtml(cls.description) : 'クラス共有スペース'}</p>
         </div>
       </div>
-      <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-        <span class="text-[11px] font-medium text-slate-400">共有スペース</span>
-        <span class="sc-card-arrow text-xs font-bold text-indigo-600">入る →</span>
+      <div class="pt-3 border-t border-teal-100/80 flex items-center justify-between">
+        <span class="text-[11px] font-semibold text-teal-800/70">🏫 共有スペース</span>
+        <span class="sc-card-arrow text-xs font-extrabold text-teal-700">入る →</span>
       </div>
     </div>
   `).join('');
