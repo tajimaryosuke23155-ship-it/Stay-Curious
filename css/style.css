@@ -1,0 +1,233 @@
+/* css/style.css — Stay Curious! Design System (Modern Academic × Minimal Monochrome) */
+
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+
+:root {
+  /* Base & Surface (Minimal Monochrome) */
+  --sc-bg: #f8fafc;
+  --sc-surface: #ffffff;
+  --sc-surface-subtle: #f1f5f9;
+  --sc-border: #e2e8f0;
+  --sc-border-strong: #cbd5e1;
+
+  /* Typography */
+  --sc-text-main: #0f172a;
+  --sc-text-secondary: #475569;
+  --sc-text-muted: #94a3b8;
+
+  /* Brand Accent (Modern Academic Indigo) */
+  --sc-primary: #4f46e5;
+  --sc-primary-hover: #4338ca;
+  --sc-primary-soft: #eef2ff;
+  --sc-primary-border: #c7d2fe;
+
+  /* Semantic Status (Restrained) */
+  --sc-success: #10b981;
+  --sc-danger: #f43f5e;
+  --sc-warning: #f59e0b;
+
+  /* Elevation & Radius */
+  --sc-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.03), 0 6px 16px -4px rgba(15, 23, 42, 0.04);
+  --sc-shadow-elevated: 0 14px 34px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -6px rgba(15, 23, 42, 0.04);
+  --sc-radius-card: 1.125rem;
+  --sc-radius-btn: 0.75rem;
+}
+
+/* =========================================
+   Base Typography & Smooth Rendering
+   ========================================= */
+html {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', sans-serif;
+  color: var(--sc-text-main);
+  background-color: var(--sc-bg);
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--sc-bg);
+  color: var(--sc-text-main);
+  letter-spacing: -0.01em;
+}
+
+h1, h2, h3, h4 {
+  letter-spacing: -0.025em;
+  color: var(--sc-text-main);
+}
+
+/* 数字の桁揃え（統計・カウント・タイマー用） */
+.tabular-nums,
+#notif-unread-badge,
+#class-decks-count,
+#class-members-count,
+#folder-decks-count,
+#folder-total-cards-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================
+   Minimal Custom Scrollbar
+   ========================================= */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* =========================================
+   Reusable Design System Classes
+   ========================================= */
+.sc-card {
+  background: var(--sc-surface);
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-card);
+  box-shadow: var(--sc-shadow-card);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.sc-card-interactive:hover {
+  border-color: var(--sc-primary-border);
+  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+.sc-btn-primary {
+  background: var(--sc-primary);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: var(--sc-radius-btn);
+  transition: background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+.sc-btn-primary:hover:not(:disabled) {
+  background: var(--sc-primary-hover);
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
+}
+.sc-btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.sc-btn-secondary {
+  background: var(--sc-surface);
+  color: var(--sc-text-main);
+  border: 1px solid var(--sc-border);
+  font-weight: 700;
+  border-radius: var(--sc-radius-btn);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.sc-btn-secondary:hover:not(:disabled) {
+  background: var(--sc-surface-subtle);
+  border-color: var(--sc-border-strong);
+}
+
+/* =========================================
+   Flashcard 3D Flip & Swipe Physics
+   ========================================= */
+.fc-scene {
+  perspective: 1200px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fc-swipe-wrapper {
+  position: relative;
+  width: 100%;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  will-change: transform;
+  cursor: grab;
+}
+.fc-swipe-wrapper:active {
+  cursor: grabbing;
+}
+.fc-swipe-wrapper.is-dragging {
+  transition: none;
+}
+
+.fc-card-inner {
+  position: relative;
+  width: 100%;
+  min-height: min(56vh, 460px);
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.fc-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.fc-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 2.5rem 2rem;
+  box-shadow: var(--sc-shadow-elevated);
+  border: 1px solid var(--sc-border);
+  background: var(--sc-surface);
+  transition: border-color 0.15s ease;
+}
+
+.fc-face-back {
+  transform: rotateY(180deg);
+  background: linear-gradient(160deg, #ffffff 0%, #f8fafc 100%);
+}
+
+body.is-studying-mode main {
+  max-width: 100%;
+  padding-left: clamp(0.75rem, 2.5vw, 2rem);
+  padding-right: clamp(0.75rem, 2.5vw, 2rem);
+  padding-top: 1rem;
+  padding-bottom: 1.5rem;
+}
+
+.fc-tint-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5rem;
+  pointer-events: none;
+  opacity: 0;
+  display: flex;
+  align-items: flex-start;
+  padding: 1.25rem;
+  z-index: 20;
+  transition: opacity 0.08s linear;
+}
+
+.fc-tint-right {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24) 0%, rgba(16, 185, 129, 0.06) 100%);
+  border: 2.5px solid rgba(16, 185, 129, 0.85);
+  justify-content: flex-start;
+}
+
+.fc-tint-left {
+  background: linear-gradient(225deg, rgba(244, 63, 94, 0.24) 0%, rgba(244, 63, 94, 0.06) 100%);
+  border: 2.5px solid rgba(244, 63, 94, 0.85);
+  justify-content: flex-end;
+}
+
+/* =========================================
+   Rich Editor Placeholder & Navigation Drawer
+   ========================================= */
+.rich-editable-area:empty:before {
+  content: attr(data-placeholder);
+  color: var(--sc-text-muted);
+  pointer-events: none;
+}
+
+#nav-drawer-panel {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
