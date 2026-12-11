@@ -220,6 +220,39 @@ body.is-studying-mode main {
 }
 
 /* =========================================
+   Navigation Drawer & Notification Popover
+   ========================================= */
+#nav-drawer-panel {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 12px 0 36px -12px rgba(15, 23, 42, 0.12);
+}
+
+#notif-popover {
+  box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.16), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
+}
+
+/* ナビゲーション項目のアクティブ・押下状態 */
+.nav-drawer-item {
+  position: relative;
+}
+.nav-drawer-item:active {
+  transform: scale(0.985);
+}
+
+/* JS側で bg-indigo-50 / text-indigo-700 が付与されたアクティブ項目に左アクセントラインを表示 */
+.nav-drawer-item.bg-indigo-50::before,
+.nav-drawer-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background-color: var(--sc-primary);
+}
+
+/* =========================================
    Rich Editor Placeholder & Navigation Drawer
    ========================================= */
 .rich-editable-area:empty:before {
