@@ -2,7 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
-import { updateUrlParams, showView } from './router.js';
+import { updateUrlParams, showView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { getUserClasses } from './classes.js';
 import { startQuizSession } from './study.js';
 import { getUserFolders } from './folders.js';
@@ -30,7 +30,6 @@ import {
 import { trackRecentAccess } from './recentTracker.js';
 import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
 import { openDeckEditMode, exitDeckEditMode } from './deckEditor.js';
-import { updateUrlParams, showView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 
 let latestStatsByCard = {};
 let activeCardFilterMode = 'all';
