@@ -538,6 +538,7 @@ function rerenderBadgesCollection() {
 /**
  * 学習統計・レポート・バッジコレクションの読み込みと描画
  */
+// js/dashboard.js の loadLearningStats 関数を以下に置き換え
 export async function loadLearningStats() {
   if (!state.currentUser) return [];
   const uid = state.currentUser.id;
@@ -551,7 +552,7 @@ export async function loadLearningStats() {
     { data: savedDecksRows }
   ] = await Promise.all([
     supabaseClient.from('decks').select('id, title, visibility, created_at').eq('user_id', uid).order('created_at', { ascending: true }),
-    supabaseClient.from('learning_logs').select('card_id, is_correct, reviewed_at, cards(deck_id, decks(title))').eq('user_id', uid).order('reviewed_at', { ascending: false }).limit(25000),
+    supabaseClient.from('learning_logs').select('card_id, is_correct, reviewed_at, response_time_ms, cards(deck_id, decks(title))').eq('user_id', uid).order('reviewed_at', { ascending: false }).limit(25000),
     supabaseClient.from('folders').select('id, created_at').eq('user_id', uid).order('created_at', { ascending: true }),
     supabaseClient.from('classes').select('id, created_at').eq('owner_id', uid).order('created_at', { ascending: true }),
     supabaseClient.from('class_members').select('class_id, joined_at, classes(owner_id, created_at)').eq('user_id', uid),
@@ -578,15 +579,10 @@ export async function loadLearningStats() {
   const totalCorrect = safeLogs.filter(l => l.is_correct).length;
   const accText = totalLogs > 0 ? `${Math.round((totalCorrect / totalLogs) * 100)}%` : '--%';
 
-  const statTotalEl = document.getElementById('stat-total-logs');
-  const statAccEl = document.getElementById('stat-overall-accuracy');
-  if (statTotalEl) statTotalEl.textContent = totalLogs.toLocaleString();
-  if (statAccEl) statAccEl.textContent = `正答率 ${accText}`;
-
-  const homeTotalEl = document.getElementById('home-total-logs');
-  const homeAccEl = document.getElementById('home-accuracy');
-  if (homeTotalEl) homeTotalEl.textContent = totalLogs.toLocaleString();
-  if (homeAccEl) homeAccEl.textContent = accText;
+  // 回答時間の集計
+  let totalTimeMs = 0;
+  let timedLogsCount = 0;
+  const timeMsByDate = {};
 
   const studiedDeckIds = new Set();
   const activeDatesSet = new Set();
@@ -599,13 +595,23 @@ export async function loadLearningStats() {
   safeLogs.forEach(log => {
     const dId = log.cards?.deck_id;
     const dTitle = log.cards?.decks?.title;
+    const rMs = Number(log.response_time_ms || 0);
+    if (rMs > 0) {
+      totalTimeMs += rMs;
+      timedLogsCount++;
+    }
+
     if (dId) {
       studiedDeckIds.add(dId);
       if (!deckStatsMap[dId]) {
-        deckStatsMap[dId] = { id: dId, title: dTitle || '単語帳セット', attempts: 0, correct: 0 };
+        deckStatsMap[dId] = { id: dId, title: dTitle || '単語帳セット', attempts: 0, correct: 0, timeMs: 0, timedCount: 0 };
       }
       deckStatsMap[dId].attempts++;
       if (log.is_correct) deckStatsMap[dId].correct++;
+      if (rMs > 0) {
+        deckStatsMap[dId].timeMs += rMs;
+        deckStatsMap[dId].timedCount++;
+      }
 
       if (log.reviewed_at) {
         const ts = new Date(log.reviewed_at).getTime();
@@ -620,6 +626,9 @@ export async function loadLearningStats() {
       const dateStr = getLocalDateStr(dt);
       activeDatesSet.add(dateStr);
       logsCountByDate[dateStr] = (logsCountByDate[dateStr] || 0) + 1;
+      if (rMs > 0) {
+        timeMsByDate[dateStr] = (timeMsByDate[dateStr] || 0) + rMs;
+      }
       weekdayCounts[dt.getDay()]++;
 
       const h = dt.getHours();
@@ -629,6 +638,19 @@ export async function loadLearningStats() {
       else timeBandCounts.night++;
     }
   });
+
+  const statTotalEl = document.getElementById('stat-total-logs');
+  const statAccEl = document.getElementById('stat-overall-accuracy');
+  if (statTotalEl) statTotalEl.textContent = totalLogs.toLocaleString();
+  if (statAccEl) {
+    const avgSecText = timedLogsCount > 0 ? ` ・ 平均 ${(totalTimeMs / timedLogsCount / 1000).toFixed(1)}秒/問` : '';
+    statAccEl.textContent = `正答率 ${accText}${avgSecText}`;
+  }
+
+  const homeTotalEl = document.getElementById('home-total-logs');
+  const homeAccEl = document.getElementById('home-accuracy');
+  if (homeTotalEl) homeTotalEl.textContent = totalLogs.toLocaleString();
+  if (homeAccEl) homeAccEl.textContent = accText;
 
   cachedDeckLogTimes = latestLogTimeByDeck;
 
@@ -642,6 +664,47 @@ export async function loadLearningStats() {
   yesterday.setDate(yesterday.getDate() - 1);
   const todayStr = getLocalDateStr(today);
   const yesterdayStr = getLocalDateStr(yesterday);
+
+  // 学習時間サマリーバーをレポート画面へ自動挿入・更新
+  const formatStudyMinutes = (ms) => {
+    if (!ms || ms <= 0) return '0分';
+    const totalSec = Math.round(ms / 1000);
+    if (totalSec < 60) return `${totalSec}秒`;
+    const hours = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    return hours > 0 ? `${hours}時間${mins}分` : `${mins}分`;
+  };
+  const todayTimeMs = timeMsByDate[todayStr] || 0;
+  const statsSubView = document.getElementById('dash-subview-stats');
+  if (statsSubView && statTotalEl) {
+    let timeBanner = document.getElementById('stats-study-time-banner');
+    if (!timeBanner) {
+      const kpiGrid = statTotalEl.closest('.grid');
+      if (kpiGrid) {
+        timeBanner = document.createElement('div');
+        timeBanner.id = 'stats-study-time-banner';
+        timeBanner.className = 'grid grid-cols-3 gap-2.5 sm:gap-3';
+        kpiGrid.insertAdjacentElement('afterend', timeBanner);
+      }
+    }
+    if (timeBanner) {
+      const avgSec = timedLogsCount > 0 ? `${(totalTimeMs / timedLogsCount / 1000).toFixed(1)}秒` : '--秒';
+      timeBanner.innerHTML = `
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 shadow-2xs">
+          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400">⏱ 今日の学習時間</p>
+          <p class="text-base sm:text-lg font-extrabold text-indigo-700 mt-0.5 tabular-nums">${formatStudyMinutes(todayTimeMs)}</p>
+        </div>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 shadow-2xs">
+          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400">📚 累計学習時間</p>
+          <p class="text-base sm:text-lg font-extrabold text-slate-900 mt-0.5 tabular-nums">${formatStudyMinutes(totalTimeMs)}</p>
+        </div>
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 shadow-2xs">
+          <p class="text-[10px] sm:text-[11px] font-bold text-slate-400">⚡ 平均回答速度</p>
+          <p class="text-base sm:text-lg font-extrabold text-sky-700 mt-0.5 tabular-nums">${avgSec}<span class="text-[11px] font-bold text-slate-400">/問</span></p>
+        </div>
+      `;
+    }
+  }
 
   let streakDays = 0;
   let checkCursor = null;
@@ -668,7 +731,6 @@ export async function loadLearningStats() {
   const todaySolved = logsCountByDate[todayStr] || 0;
   const goalPct = Math.min(100, Math.round((todaySolved / dailyGoal) * 100));
 
-  // レポート画面内の今日の学習目標進捗バーも同期
   const statsGoalLabel = document.getElementById('stats-daily-goal-label');
   const statsGoalBar = document.getElementById('stats-daily-goal-bar');
   if (statsGoalLabel) statsGoalLabel.textContent = `${todaySolved} / ${dailyGoal}問 (${goalPct}%)`;
@@ -679,7 +741,6 @@ export async function loadLearningStats() {
       : 'h-full bg-indigo-600 rounded-full transition-all duration-500';
   }
 
-  // ホーム画面のノルマリング・バー
   const homeGoalBar = document.getElementById('home-daily-goal-bar');
   const homeGoalText = document.getElementById('home-daily-goal-text');
   const homeGoalSub = document.getElementById('home-daily-goal-sub');
@@ -708,7 +769,6 @@ export async function loadLearningStats() {
     homeGoalRing.classList.toggle('text-indigo-600', goalPct < 100);
   }
 
-  // ホーム直近7日間ドット
   const weekDotsEl = document.getElementById('home-week-dots');
   if (weekDotsEl) {
     const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
@@ -751,7 +811,7 @@ export async function loadLearningStats() {
   if (badgeEl) { badgeEl.textContent = badgeText; badgeEl.className = badgeCls; }
   if (homeBadgeEl) { homeBadgeEl.textContent = badgeText; homeBadgeEl.className = badgeCls; }
 
-  // 直近14日間の学習推移グラフ（スマホでも日付数字が重ならないレスポンシブ設計）
+  // 直近14日間の学習推移グラフ
   const chart14El = document.getElementById('stats-14days-chart');
   if (chart14El) {
     const days14 = [];
@@ -775,7 +835,6 @@ export async function loadLearningStats() {
           : item.cnt > 0
             ? 'bg-indigo-400'
             : 'bg-slate-200';
-      // スマホ幅では偶数インデックスと今日のみラベル表示して重なりを防止
       const labelVisibility = (item.isToday || item.idx % 2 === 1) ? 'block' : 'hidden sm:block';
       return `
         <div class="flex flex-col items-center justify-end h-full gap-1 group" title="${item.dStr}: ${item.cnt}問">
@@ -792,7 +851,7 @@ export async function loadLearningStats() {
     if (avg14El) avg14El.textContent = `1日平均: ${(sum14 / 14).toFixed(1)}問`;
   }
 
-  // 月別学習カレンダー（直近2ヶ月分・インディゴ濃淡ヒートマップ）
+  // 月別学習カレンダー
   const monthlyCalEl = document.getElementById('monthly-activity-calendars');
   if (monthlyCalEl) {
     const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
@@ -864,7 +923,7 @@ export async function loadLearningStats() {
     monthlyCalEl.innerHTML = monthsHtml.join('');
   }
 
-  // 実績バッジ評価＆達成プログレスバー
+  // 実績バッジ評価
   const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== uid);
   cachedEvaluatedBadges = evaluateAllBadgesWithDates({
     userId: uid,
@@ -887,7 +946,7 @@ export async function loadLearningStats() {
   }
   rerenderBadgesCollection();
 
-  // 今すぐ復習すべき苦手セット TOP3 & よく学習しているセットの習熟度
+  // 苦手セット TOP3 & よく学習しているセットの習熟度（平均回答時間も表示）
   const allDeckStatsArr = Object.values(deckStatsMap);
   const weakEl = document.getElementById('stats-weak-decks-list');
   if (weakEl) {
@@ -934,11 +993,12 @@ export async function loadLearningStats() {
         const pct = Math.round((ds.correct / ds.attempts) * 100);
         const barColor = pct >= 80 ? 'bg-emerald-500' : pct >= 50 ? 'bg-indigo-600' : 'bg-rose-500';
         const badgeColor = pct >= 80 ? 'text-emerald-700' : pct >= 50 ? 'text-indigo-700' : 'text-rose-600';
+        const avgSecTag = ds.timedCount > 0 ? ` ・ ⚡${(ds.timeMs / ds.timedCount / 1000).toFixed(1)}秒` : '';
         return `
           <div onclick="window.openDeck('${ds.id}')" class="p-3 rounded-xl border border-slate-200/80 hover:border-indigo-300 cursor-pointer transition space-y-1.5">
             <div class="flex justify-between items-center gap-2">
               <p class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(ds.title)}</p>
-              <span class="text-xs font-extrabold ${badgeColor} tabular-nums shrink-0">正答率 ${pct}% <span class="text-[11px] font-medium text-slate-400">(${ds.attempts}問)</span></span>
+              <span class="text-xs font-extrabold ${badgeColor} tabular-nums shrink-0">正答率 ${pct}% <span class="text-[11px] font-medium text-slate-400">(${ds.attempts}問${avgSecTag})</span></span>
             </div>
             <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
               <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
@@ -949,7 +1009,7 @@ export async function loadLearningStats() {
     }
   }
 
-  // 曜日別・時間帯別の学習リズム（ピーク曜日・時間帯のハイライト付き）
+  // 曜日別・時間帯別の学習リズム
   const weekdayEl = document.getElementById('stats-weekday-chart');
   const timebandEl = document.getElementById('stats-timeband-summary');
   if (weekdayEl) {
