@@ -30,6 +30,7 @@ import {
 import { trackRecentAccess } from './recentTracker.js';
 import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
 import { openDeckEditMode, exitDeckEditMode } from './deckEditor.js';
+import { renderUniversalFlashcardItem } from './universalCards.js';
 
 let latestStatsByCard = {};
 let activeCardFilterMode = 'all';
@@ -467,104 +468,12 @@ export function renderFilteredCardsList() {
     cloze: { label: '穴埋め', color: 'bg-emerald-100 text-emerald-700' }
   };
   cardsListEl.innerHTML = filteredCards.map((card, idx) => {
-    const badge = typeBadgeMap[card.card_type] || { label: card.card_type, color: 'bg-slate-100 text-slate-700' };
-    const st = latestStatsByCard[card.id];
-    const isWeak = state.weakCards.some(w => w.id === card.id);
-    const isStarred = state.starredCardIds.has(card.id);
-    const fontClass = getFontClass(card.content?.font);
-    let accuracyHtml = '<span class="text-xs text-slate-400">未学習</span>';
-    if (st && st.attempts > 0) {
-      const pct = Math.round((st.correct / st.attempts) * 100);
-      const rateColor = pct >= 80 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600';
-      accuracyHtml = `<span class="text-xs font-semibold ${rateColor}">正答率 ${pct}%(${st.correct}/${st.attempts})</span>`;
-    }
-    let summaryHtml = '';
-    if (card.card_type === 'basic') {
-      summaryHtml = `
-        <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.front)}</div>
-        ${renderCardImageHtml(card.content.frontImage, 'max-h-28')}
-        <div class="text-sm text-slate-600 mt-1 ${fontClass}">答: ${sanitizeRichHtml(card.content.back)}</div>
-        ${renderCardImageHtml(card.content.backImage, 'max-h-28')}
-      `;
-    } else if (card.card_type === 'three_way') {
-      const lb = card.content.labels || {};
-      const la = escapeHtml((lb.a || '').trim() || 'A');
-      const lbb = escapeHtml((lb.b || '').trim() || 'B');
-      const lc = escapeHtml((lb.c || '').trim() || 'C');
-      summaryHtml = `
-        <div class="space-y-1.5">
-          <div class="flex items-start gap-2">
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 shrink-0">${la}</span>
-            <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.a)}</div>
-          </div>
-          ${renderCardImageHtml(card.content.aImage, 'max-h-24')}
-          <div class="flex items-start gap-2">
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">${lbb}</span>
-            <div class="text-sm text-slate-700 ${fontClass}">${sanitizeRichHtml(card.content.b)}</div>
-          </div>
-          ${renderCardImageHtml(card.content.bImage, 'max-h-24')}
-          <div class="flex items-start gap-2">
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">${lc}</span>
-            <div class="text-sm text-slate-600 ${fontClass}">${sanitizeRichHtml(card.content.c)}</div>
-          </div>
-          ${renderCardImageHtml(card.content.cImage, 'max-h-24')}
-        </div>
-      `;
-    } else if (card.card_type === 'order') {
-      summaryHtml = `
-        <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-28')}
-        <p class="text-xs text-slate-600 mt-1">正解順: ${card.content.items.map(escapeHtml).join(' → ')}</p>
-      `;
-    } else if (card.card_type === 'multi_element') {
-      summaryHtml = `
-        <div class="font-bold text-slate-800 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-28')}
-        <p class="text-xs text-slate-600 mt-1">要素(${card.content.answers.length}個): ${card.content.answers.map(escapeHtml).join(' / ')}</p>
-      `;
-    } else if (card.card_type === 'cloze') {
-      const formatted = sanitizeRichHtml(card.content.text).replace(/\{\{(.+?)\}\}/g, '<span class="font-bold text-emerald-700 underline">[$1]</span>');
-      summaryHtml = `
-        <div class="text-slate-800 ${fontClass}">${formatted}</div>
-        ${renderCardImageHtml(card.content.image, 'max-h-28')}
-      `;
-    }
-    const metaText = [
-      card.page_number !== null && card.page_number !== undefined ? `P.${card.page_number}` : '',
-      card.question_number || ''
-    ].filter(Boolean).join(' / ');
-    const tagsHtml = (card.tags || []).map(t =>
-      `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`
-    ).join('');
-    return `
-      <div id="card-item-${card.id}" class="bg-white p-4 rounded-xl shadow-2xs border ${isWeak ? 'border-rose-200' : 'border-slate-200/80'} space-y-3">
-        <div class="flex justify-between items-start gap-3">
-          <div class="space-y-1 flex-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-[11px] font-bold text-slate-400">#${idx + 1}</span>
-              <span class="text-xs font-semibold px-2 py-0.5 rounded ${badge.color}">${badge.label}</span>
-              ${isWeak ? '<span class="text-xs font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">🔥 要復習</span>' : ''}
-              ${accuracyHtml}
-              ${metaText ? `<span class="text-xs text-slate-400">・${escapeHtml(metaText)}</span>` : ''}
-              ${tagsHtml}
-            </div>
-            <div class="pt-1">${summaryHtml}</div>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
-              class="text-xl leading-none p-1 rounded-lg transition ${isStarred ? 'text-amber-400 hover:text-amber-500' : 'text-slate-300 hover:text-amber-400'}"
-              title="${isStarred ? '星マークを外す' : '星マークをつける'}">
-              ${isStarred ? '★' : '☆'}
-            </button>
-            ${state.isDeckOwner ? `
-              <button type="button" onclick="window.openEditCard('${card.id}')" class="text-xs bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 px-2.5 py-1 rounded font-medium transition">✎ 編集</button>
-              <button type="button" onclick="window.deleteCard('${card.id}')" class="text-xs text-rose-500 hover:bg-rose-50 px-2.5 py-1 rounded font-medium transition">削除</button>
-            ` : ''}
-          </div>
-        </div>
-        <div id="card-edit-form-${card.id}" class="hidden pt-3 border-t border-slate-100 bg-slate-50 p-3.5 rounded-lg space-y-2.5"></div>
-      </div>
-    `;
+    return renderUniversalFlashcardItem(card, idx, {
+      stat: latestStatsByCard[card.id],
+      isWeak: state.weakCards.some(w => w.id === card.id),
+      isStarred: state.starredCardIds.has(card.id),
+      isOwner: state.isDeckOwner
+    });
   }).join('');
 }
 
