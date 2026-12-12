@@ -1,5 +1,5 @@
 // js/testMode.js
-import { escapeHtml } from './config.js';
+import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { showView } from './router.js';
 import {
@@ -30,6 +30,7 @@ import {
   stopAllStudyTimers,
   stopQuestionTimerOnly
 } from './studyTimer.js';
+import { formatRaceTime } from './testLeaderboard.js';
 
 let testState = {
   questions: [],
@@ -46,15 +47,91 @@ let testState = {
   context: 'deck',
   allPoolCards: [],
   rangeFilter: null,
-  rangeSummary: ''
+  rangeSummary: '',
+  isRetryWrong: false,
+  personalBestMs: null
 };
 
 let activeTestKeyHandler = null;
+let testStopwatchInterval = null;
+let testQuestionStartedAt = null;
+
+function formatStopwatchDisplay(ms = 0) {
+  const safeMs = Math.max(0, Math.floor(Number(ms) || 0));
+  const totalSec = Math.floor(safeMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  const tenths = Math.floor((safeMs % 1000) / 100);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+function getCurrentStopwatchMs() {
+  const base = testState.totalTimeMs || 0;
+  const running = testQuestionStartedAt ? Math.max(0, performance.now() - testQuestionStartedAt) : 0;
+  return base + running;
+}
+
+function updateTestStopwatchUI() {
+  const el = document.getElementById('test-stopwatch-value');
+  if (!el) return;
+  el.textContent = formatStopwatchDisplay(getCurrentStopwatchMs());
+}
+
+function startTestStopwatch() {
+  stopTestStopwatch();
+  testQuestionStartedAt = performance.now();
+  updateTestStopwatchUI();
+  testStopwatchInterval = setInterval(updateTestStopwatchUI, 100);
+}
+
+function pauseTestStopwatch() {
+  if (testStopwatchInterval) {
+    clearInterval(testStopwatchInterval);
+    testStopwatchInterval = null;
+  }
+  testQuestionStartedAt = null;
+  updateTestStopwatchUI();
+}
+
+function stopTestStopwatch() {
+  if (testStopwatchInterval) {
+    clearInterval(testStopwatchInterval);
+    testStopwatchInterval = null;
+  }
+  testQuestionStartedAt = null;
+}
 
 function cleanupTestKeyHandler() {
   if (activeTestKeyHandler) {
     document.removeEventListener('keydown', activeTestKeyHandler);
     activeTestKeyHandler = null;
+  }
+}
+
+async function fetchPersonalBestForCurrentTest(targetType, targetId, format, questionCount, isReverse) {
+  if (!state.currentUser || !targetId) return;
+  try {
+    const { data } = await supabaseClient
+      .from('test_records')
+      .select('best_time_ms')
+      .eq('user_id', state.currentUser.id)
+      .eq('target_type', targetType)
+      .eq('target_id', targetId)
+      .eq('format', format)
+      .eq('question_count', questionCount)
+      .eq('is_reverse', Boolean(isReverse))
+      .limit(1);
+
+    if (data && data[0]?.best_time_ms) {
+      testState.personalBestMs = data[0].best_time_ms;
+      const bestEl = document.getElementById('test-stopwatch-best');
+      if (bestEl) {
+        bestEl.textContent = `BEST ${formatRaceTime(testState.personalBestMs)}`;
+        bestEl.classList.remove('hidden');
+      }
+    }
+  } catch (err) {
+    console.error('Failed to fetch personal best:', err);
   }
 }
 
@@ -93,6 +170,7 @@ function hasActiveRangeFilter(filter) {
 
 function finishTestEarlyByWholeTimeout() {
   stopAllStudyTimers();
+  stopTestStopwatch();
   cleanupTestKeyHandler();
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
@@ -145,6 +223,7 @@ function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
   testState.totalTimeMs = (testState.totalTimeMs || 0) + safeMs;
   testState.answeredCount = (testState.answeredCount || 0) + 1;
   testState.timings.push({ card, isCorrect, timeMs: safeMs });
+  pauseTestStopwatch();
 
   if (isCorrect) {
     testState.correctCount++;
@@ -700,6 +779,7 @@ function startTestSession(cards, format, meta = {}) {
   cleanupFlashcardGestures();
   cleanupTestKeyHandler();
   stopAllStudyTimers();
+  stopTestStopwatch();
 
   const context = meta.context || state.studyContext || 'deck';
   const allPoolCards = meta.allPoolCards || (context === 'folder' ? state.folderAllCards : state.currentCards) || [];
@@ -749,8 +829,26 @@ function startTestSession(cards, format, meta = {}) {
     allPoolCards,
     rangeFilter: meta.rangeFilter || null,
     rangeSummary: meta.rangeSummary || '',
-    isRetryWrong: Boolean(meta.isRetryWrong)
+    isRetryWrong: Boolean(meta.isRetryWrong),
+    personalBestMs: null
   };
+
+  const targetId = context === 'folder' ? state.currentFolder?.id : state.currentDeck?.id;
+  const isStandardCategory =
+    Boolean(targetId) &&
+    !testState.isRetryWrong &&
+    !hasActiveRangeFilter(testState.rangeFilter) &&
+    state.studyScope === 'all';
+
+  if (isStandardCategory && questions.length > 0) {
+    fetchPersonalBestForCurrentTest(
+      context,
+      targetId,
+      format,
+      questions.length,
+      Boolean(state.studyOptions.reverse)
+    );
+  }
 
   const modeBadge = document.getElementById('study-mode-badge');
   modeBadge.textContent = testState.modeLabel;
@@ -783,6 +881,7 @@ function renderTestQuestion() {
 
   if (testState.currentIndex >= total) {
     stopAllStudyTimers();
+    stopTestStopwatch();
     updateTestProgressUI(total, total, 'bg-emerald-500');
     container.classList.remove('overflow-hidden');
     container.classList.add('overflow-y-auto');
@@ -869,9 +968,20 @@ function renderTestQuestion() {
     ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🔥 ${testState.streakCount}連続正解</span>`
     : '';
 
+  const stopwatchPillHtml = `
+    <div id="test-stopwatch-badge" title="経過時間ストップウォッチ（解説表示中は一時停止）"
+      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200/90 text-slate-700 select-none">
+      <span class="text-xs leading-none">⏱</span>
+      <span id="test-stopwatch-value" class="text-xs font-extrabold font-mono tabular-nums text-slate-800">${formatStopwatchDisplay(testState.totalTimeMs || 0)}</span>
+      <span id="test-stopwatch-best" class="${testState.personalBestMs ? '' : 'hidden'} text-[10px] font-bold text-amber-700 bg-amber-100/90 px-1.5 py-0.2 rounded-full tabular-nums">
+        ${testState.personalBestMs ? `BEST ${formatRaceTime(testState.personalBestMs)}` : ''}
+      </span>
+    </div>
+  `;
+
   const headerBar = `
-    <div class="shrink-0 flex justify-between items-center mb-2 min-h-[36px]">
-      <div class="flex flex-wrap items-center gap-1.5">
+    <div class="shrink-0 flex justify-between items-center gap-2 mb-2 min-h-[36px]">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${metaBadge}
         ${tagsBadges}
         ${threeWayBadge}
@@ -879,6 +989,7 @@ function renderTestQuestion() {
         ${streakBadge}
       </div>
       <div class="flex items-center gap-2 shrink-0">
+        ${stopwatchPillHtml}
         <div id="study-question-timer-wrap" class="hidden inline-flex items-center justify-center"></div>
         <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
           class="text-2xl leading-none p-1 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
@@ -918,6 +1029,8 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-violet-600 hover:bg-violet-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
+    startTestStopwatch();
 
     let answered = false;
     const buttons = [...container.querySelectorAll('.test-choice-btn')];
@@ -1006,6 +1119,8 @@ function renderTestQuestion() {
       </div>
     `;
 
+    startTestStopwatch();
+
     const revealAnswer = () => {
       stopQuestionTimerOnly();
       document.getElementById('image-self-answer-area').classList.remove('hidden');
@@ -1048,6 +1163,8 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
+    startTestStopwatch();
 
     const inputEl = document.getElementById('test-written-input');
     inputEl.focus();
@@ -1122,6 +1239,8 @@ function renderTestQuestion() {
       </div>
     `;
 
+    startTestStopwatch();
+
     const selectedBox = document.getElementById('order-selected-box');
     const poolBox = document.getElementById('order-pool-box');
 
@@ -1191,6 +1310,8 @@ function renderTestQuestion() {
       </div>
     `;
 
+    startTestStopwatch();
+
     const finishMultiTest = (forceFail = false) => {
       stopQuestionTimerOnly();
       const elapsedMs = consumeQuestionResponseTimeMs();
@@ -1249,6 +1370,8 @@ function renderTestQuestion() {
         <button id="test-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
       </div>
     `;
+
+    startTestStopwatch();
 
     const finishClozeTest = (forceFail = false) => {
       stopQuestionTimerOnly();
