@@ -11,6 +11,7 @@ import { loadMyClasses, openClassPage, renderLibraryClassesList } from './classe
 import { loadMyFolders, openFolderPage, renderLibraryFoldersList } from './folders.js';
 import { initDeckMergeEvents } from './deckMerge.js';
 import { getPinnedHomeEventId } from './calendar.js';
+import { renderUniversalDeckCard } from './universalCards.js';
 
 let cachedMyDecks = [];
 let cachedSavedDecks = [];
@@ -43,58 +44,25 @@ function getLocalDateStr(dateObj) {
 
 function renderDeckCardHtml(deck, options = {}) {
   const { isSaved = false, isPublic = false, badgeLabel = null, isFeatured = false } = options;
-  const vb = visBadgeMap[deck.visibility || 'private'];
-
-  const badgeHtml = badgeLabel
-    ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300/80 shrink-0">${escapeHtml(badgeLabel)}</span>`
+  const variant = isFeatured
+    ? 'featured'
     : isSaved
-      ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 shrink-0">⭐ 保存済み</span>`
+      ? 'saved'
       : isPublic
-        ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80 shrink-0">🌐 全体公開</span>`
-        : `<span class="${vb.cls} shrink-0">${vb.text}</span>`;
+        ? 'public'
+        : 'auto';
 
-  const creatorName = state.profileCache[deck.user_id] || '作成者';
-  const lastStudiedTs = cachedDeckLogTimes[deck.id];
-  const dateInfo = lastStudiedTs
-    ? `最終学習 ${new Date(lastStudiedTs).toLocaleDateString('ja-JP')}`
-    : `作成 ${new Date(deck.created_at).toLocaleDateString('ja-JP')}`;
-
-  const likesCount = Number(deck.likes_count || 0);
-  const likesBadge = (isPublic || likesCount > 0)
-    ? `<span class="text-[11px] font-bold text-rose-500 tabular-nums">♥ ${likesCount}</span>`
-    : '';
-
-  const footerLeft = (isSaved || isPublic)
-    ? `<button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="text-xs text-slate-600 hover:text-indigo-600 font-medium flex items-center gap-1.5 truncate transition">
-        <span class="w-4 h-4 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-[9px] shrink-0">👤</span>
-        <span class="truncate">${escapeHtml(creatorName)}</span>
-      </button>`
-    : `<span class="text-[11px] font-medium text-slate-400 tabular-nums">${dateInfo}</span>`;
-
-  const accentCls = isFeatured || isSaved
-    ? 'sc-item-card-saved'
-    : isPublic
-      ? 'sc-item-card-public'
-      : 'sc-item-card-deck';
-
-  return `
-    <div onclick="window.openDeck('${deck.id}')" class="sc-item-card ${accentCls} cursor-pointer">
-      <div class="space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          ${badgeHtml}
-          ${likesBadge}
-        </div>
-        <div class="space-y-1">
-          <h3 class="sc-card-title text-[15px] font-extrabold line-clamp-1 leading-snug">${escapeHtml(deck.title)}</h3>
-          <p class="text-xs text-indigo-600/90 font-semibold line-clamp-1">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
-        </div>
-      </div>
-      <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
-        ${footerLeft}
-        <span class="sc-card-arrow text-xs font-extrabold text-indigo-600 shrink-0">開く →</span>
-      </div>
-    </div>
-  `;
+  return renderUniversalDeckCard(deck, {
+    variant,
+    isSaved,
+    isPublic,
+    isFeatured,
+    badgeLabel,
+    creatorName: state.profileCache[deck.user_id] || '作成者',
+    lastStudiedTs: cachedDeckLogTimes[deck.id],
+    showCreator: isSaved || isPublic || isFeatured,
+    actionLabel: '開く →'
+  });
 }
 /**
  * セット一覧の並び替えロジック
