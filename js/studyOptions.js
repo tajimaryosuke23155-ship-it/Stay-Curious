@@ -2,6 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { stripHtmlToText } from './richText.js';
+import { getTimerPrefs, setPerQuestionTimer, setWholeSessionTimer } from './studyTimer.js';
 
 export async function loadUserStarredCards() {
   if (!state.currentUser) {
@@ -73,7 +74,7 @@ export function parseTagsInput(rawStr = '') {
   return [
     ...new Set(
       String(rawStr || '')
-        .split(/[,、，\s ]+/)
+        .split(/[,、，\s]+/)
         .map(s => s.trim())
         .filter(Boolean)
     )
@@ -109,19 +110,15 @@ export function filterCardsByRangeAndTags(cards = [], filters = {}) {
     questionQuery = '',
     selectedTags = []
   } = filters;
-
   const hasPageFrom = pageFrom !== null && pageFrom !== '' && !Number.isNaN(Number(pageFrom));
   const hasPageTo = pageTo !== null && pageTo !== '' && !Number.isNaN(Number(pageTo));
   const fromNum = hasPageFrom ? Number(pageFrom) : null;
   const toNum = hasPageTo ? Number(pageTo) : null;
-
   const qTokens = String(questionQuery || '')
     .split(/[,、，]+/)
     .map(s => s.trim().toLowerCase())
     .filter(Boolean);
-
   const tagSet = new Set((selectedTags || []).map(t => String(t).trim()).filter(Boolean));
-
   return (cards || []).filter(card => {
     // 1. ページ範囲チェック
     if (fromNum !== null || toNum !== null) {
@@ -132,7 +129,6 @@ export function filterCardsByRangeAndTags(cards = [], filters = {}) {
       if (fromNum !== null && p < fromNum) return false;
       if (toNum !== null && p > toNum) return false;
     }
-
     // 2. 問題番号チェック（カンマ区切り複数指定・部分一致）
     if (qTokens.length > 0) {
       const qVal = String(card.question_number || '').toLowerCase();
@@ -140,7 +136,6 @@ export function filterCardsByRangeAndTags(cards = [], filters = {}) {
         return false;
       }
     }
-
     // 3. タグ（任意区切り）チェック（選択されたタグのいずれかを持つカード）
     if (tagSet.size > 0) {
       const cardTags = Array.isArray(card.tags) ? card.tags : [];
@@ -148,7 +143,6 @@ export function filterCardsByRangeAndTags(cards = [], filters = {}) {
         return false;
       }
     }
-
     return true;
   });
 }
@@ -246,7 +240,7 @@ export function prepareCardsForStudy(cards, options = {}) {
 }
 
 /**
- * 学習開始前セットアップモーダル（範囲絞り込み ＋ すべて / ⭐ 星付き / 🔥 苦手 ＋ 3面カード選択 ＋ シャッフル / 表裏反転）
+ * 学習開始前セットアップモーダル（範囲絞り込み ＋ すべて / ⭐ 星付き / 🔥 苦手 ＋ 3面カード選択 ＋ シャッフル / 表裏反転 ＋ 制限時間タイマー）
  */
 export function openStudySetupModal({ allCards, weakCards = [], title = '学習オプション', onStart }) {
   if (!allCards || allCards.length === 0) {
@@ -259,23 +253,25 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     modal.className = 'fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto';
     document.body.appendChild(modal);
   }
-
   const weakIdSet = new Set((weakCards || []).map(c => c.id));
   const availableTags = collectUniqueTags(allCards);
   const hasAnyPage = allCards.some(c => c.page_number !== null && c.page_number !== undefined && c.page_number !== '');
   const hasAnyQNum = allCards.some(c => Boolean(c.question_number));
   const hasAnyRangeMeta = hasAnyPage || hasAnyQNum || availableTags.length > 0;
-
   const pageNums = allCards
     .map(c => c.page_number)
     .filter(p => p !== null && p !== undefined && p !== '' && !Number.isNaN(Number(p)))
     .map(Number);
   const minPagePlaceholder = pageNums.length > 0 ? `例: ${Math.min(...pageNums)}` : '開始P';
   const maxPagePlaceholder = pageNums.length > 0 ? `例: ${Math.max(...pageNums)}` : '終了P';
-
   const hasThreeWay = allCards.some(c => c.card_type === 'three_way');
   const labels = getThreeWayLabels(allCards);
   const currentPair = state.studyOptions.threeWayPair || 'ab';
+
+  const timerPrefs = getTimerPrefs();
+  let draftQSec = timerPrefs.perQuestionSec;
+  let draftQAction = timerPrefs.perQuestionAction;
+  let draftWMin = timerPrefs.wholeSessionMin;
 
   const rangeSectionHtml = hasAnyRangeMeta ? `
     <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-3">
@@ -283,7 +279,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
         <span class="text-xs font-extrabold text-slate-700">🎯 出題範囲を絞り込む（任意）</span>
         <button type="button" id="setup-reset-range-btn" class="text-[11px] font-bold text-indigo-600 hover:underline">条件をリセット</button>
       </div>
-
       ${(hasAnyPage || hasAnyQNum) ? `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           ${hasAnyPage ? `
@@ -298,7 +293,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
               </div>
             </div>
           ` : ''}
-
           ${hasAnyQNum ? `
             <div>
               <label class="block text-[11px] font-bold text-slate-500 mb-1">🔢 問題番号（カンマ区切り可）</label>
@@ -308,7 +302,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
           ` : ''}
         </div>
       ` : ''}
-
       ${availableTags.length > 0 ? `
         <div>
           <label class="block text-[11px] font-bold text-slate-500 mb-1.5">🏷️ 区切り・タグで絞り込み（複数選択可）</label>
@@ -359,10 +352,8 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
         </h3>
         <button type="button" id="close-study-setup-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
-
       <div class="space-y-4">
         ${rangeSectionHtml}
-
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-2">出題対象を選択</label>
           <div class="space-y-2">
@@ -389,9 +380,7 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
             </label>
           </div>
         </div>
-
         ${threeWaySectionHtml}
-
         <div class="pt-2 border-t border-slate-100">
           <label class="block text-xs font-bold text-slate-600 mb-2">出題オプション（学習中も右上の⚙️から変更できます）</label>
           <div class="grid grid-cols-2 gap-2.5">
@@ -405,8 +394,57 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
             </label>
           </div>
         </div>
-      </div>
 
+        <!-- 制限時間タイマー（任意・プリセット＋自由入力） -->
+        <div class="pt-2 border-t border-slate-100 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-700">⏱ 制限時間タイマー（任意・併用可）</span>
+            <span class="text-[10px] text-slate-400">0または空欄でOFF</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-extrabold text-teal-800">1問ごとの制限時間（秒）</span>
+              <select id="setup-timer-q-action" class="border border-slate-200 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-600 bg-white">
+                <option value="wrong" ${draftQAction === 'wrong' ? 'selected' : ''}>切れたら不正解</option>
+                <option value="flip" ${draftQAction === 'flip' ? 'selected' : ''}>切れたらめくる</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${[0, 5, 10, 15, 30].map(sec => `
+                <button type="button" data-setup-q-preset="${sec}"
+                  class="setup-q-preset px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+                  ${sec === 0 ? 'OFF' : `${sec}秒`}
+                </button>
+              `).join('')}
+              <div class="flex items-center gap-1 ml-auto">
+                <input type="number" id="setup-timer-q-input" min="0" max="600" placeholder="自由入力"
+                  value="${draftQSec > 0 ? draftQSec : ''}"
+                  class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <span class="text-[11px] font-bold text-slate-500">秒</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <span class="block text-[11px] font-extrabold text-indigo-800">全問（全体）の制限時間（分）</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${[0, 3, 5, 10, 15].map(min => `
+                <button type="button" data-setup-w-preset="${min}"
+                  class="setup-w-preset px-2.5 py-1 rounded-lg text-[11px] font-bold border transition">
+                  ${min === 0 ? 'OFF' : `${min}分`}
+                </button>
+              `).join('')}
+              <div class="flex items-center gap-1 ml-auto">
+                <input type="number" id="setup-timer-w-input" min="0" max="180" placeholder="自由入力"
+                  value="${draftWMin > 0 ? draftWMin : ''}"
+                  class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <span class="text-[11px] font-bold text-slate-500">分</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="flex gap-2 pt-1">
         <button type="button" id="cancel-study-setup-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
         <button type="button" id="confirm-study-setup-btn" class="w-2/3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-bold shadow transition">
@@ -417,8 +455,56 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
   `;
   modal.classList.remove('hidden');
 
-  const selectedTagsSet = new Set();
+  const qInputEl = document.getElementById('setup-timer-q-input');
+  const wInputEl = document.getElementById('setup-timer-w-input');
+  const qActionEl = document.getElementById('setup-timer-q-action');
 
+  function syncSetupTimerButtons() {
+    modal.querySelectorAll('.setup-q-preset').forEach(btn => {
+      const sec = Number(btn.dataset.setupQPreset || 0);
+      const active = draftQSec === sec;
+      btn.className = active
+        ? 'setup-q-preset px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-teal-600 bg-teal-50 text-teal-800 transition'
+        : 'setup-q-preset px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition';
+    });
+    modal.querySelectorAll('.setup-w-preset').forEach(btn => {
+      const min = Number(btn.dataset.setupWPreset || 0);
+      const active = draftWMin === min;
+      btn.className = active
+        ? 'setup-w-preset px-2.5 py-1 rounded-lg text-[11px] font-extrabold border border-indigo-600 bg-indigo-50 text-indigo-800 transition'
+        : 'setup-w-preset px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition';
+    });
+  }
+  syncSetupTimerButtons();
+
+  modal.querySelectorAll('.setup-q-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      draftQSec = Number(btn.dataset.setupQPreset || 0);
+      if (qInputEl) qInputEl.value = draftQSec > 0 ? String(draftQSec) : '';
+      syncSetupTimerButtons();
+    });
+  });
+  qInputEl?.addEventListener('input', () => {
+    draftQSec = Math.max(0, Math.min(600, Math.floor(Number(qInputEl.value) || 0)));
+    syncSetupTimerButtons();
+  });
+  qActionEl?.addEventListener('change', () => {
+    draftQAction = qActionEl.value === 'flip' ? 'flip' : 'wrong';
+  });
+
+  modal.querySelectorAll('.setup-w-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      draftWMin = Number(btn.dataset.setupWPreset || 0);
+      if (wInputEl) wInputEl.value = draftWMin > 0 ? String(draftWMin) : '';
+      syncSetupTimerButtons();
+    });
+  });
+  wInputEl?.addEventListener('input', () => {
+    draftWMin = Math.max(0, Math.min(180, Math.floor(Number(wInputEl.value) || 0)));
+    syncSetupTimerButtons();
+  });
+
+  const selectedTagsSet = new Set();
   function getFilteredPools() {
     const pageFrom = document.getElementById('setup-page-from')?.value ?? '';
     const pageTo = document.getElementById('setup-page-to')?.value ?? '';
@@ -458,7 +544,6 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
         allRadio.checked = true;
       }
     };
-
     toggleRowState(allRadio, 'setup-scope-label-all', baseCards.length);
     toggleRowState(starredRadio, 'setup-scope-label-starred', starred.length);
     toggleRowState(weakRadio, 'setup-scope-label-weak', weak.length);
@@ -505,6 +590,7 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
   const closeModal = () => modal.classList.add('hidden');
   document.getElementById('close-study-setup-btn').onclick = closeModal;
   document.getElementById('cancel-study-setup-btn').onclick = closeModal;
+
   document.getElementById('confirm-study-setup-btn').onclick = () => {
     const scope = modal.querySelector('input[name="study-setup-scope"]:checked')?.value || 'all';
     const shuffle = document.getElementById('setup-opt-shuffle').checked;
@@ -516,11 +602,14 @@ export function openStudySetupModal({ allCards, weakCards = [], title = '学習�
     state.studyOptions.reverse = reverse;
     state.studyOptions.threeWayPair = threeWayPair;
 
+    // タイマー設定を保存
+    setPerQuestionTimer(draftQSec, draftQAction);
+    setWholeSessionTimer(draftWMin);
+
     const { baseCards, starred, weak } = getFilteredPools();
     let selectedCards = baseCards;
     if (scope === 'starred') selectedCards = starred;
     else if (scope === 'weak') selectedCards = weak;
-
     if (selectedCards.length === 0) {
       return alert('指定した条件に該当するカードがありません。');
     }
@@ -564,6 +653,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     message = 'まずは間違えた問題に星をつけて繰り返し覚えましょう 🌱';
     badgeColor = 'bg-rose-100 text-rose-700';
   }
+
   const wrongListHtml = wrongCards.length > 0
     ? `
       <div class="text-left space-y-2.5 pt-4 border-t border-slate-100 max-w-2xl mx-auto">
@@ -600,6 +690,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
         間違えた問題はありませんでした！この調子で次のセットも進めましょう。
       </div>
     `;
+
   containerEl.innerHTML = `
     <div class="text-center space-y-6 py-4 my-auto">
       <div>
@@ -651,6 +742,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       </div>
     </div>
   `;
+
   requestAnimationFrame(() => {
     setTimeout(() => {
       const chartEl = document.getElementById('result-donut-chart');
@@ -663,6 +755,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       }
     }, 60);
   });
+
   const starAllBtn = document.getElementById('result-star-all-wrong-btn');
   if (starAllBtn && state.currentUser) {
     starAllBtn.addEventListener('click', async () => {
@@ -681,6 +774,7 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       starAllBtn.disabled = true;
     });
   }
+
   const retryWrongBtn = document.getElementById('result-retry-wrong-btn');
   if (retryWrongBtn && callbacks.onRetryWrong) {
     retryWrongBtn.addEventListener('click', callbacks.onRetryWrong);
