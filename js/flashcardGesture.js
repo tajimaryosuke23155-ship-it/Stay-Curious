@@ -28,15 +28,17 @@ function ensureMaximizeCardStyles() {
       max-height: 100% !important;
       width: 100%;
       border-radius: 1.5rem;
-      touch-action: none;
-      user-select: none;
-      transition: box-shadow 0.18s ease;
+      touch-action: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+      -webkit-touch-callout: none !important;
+      will-change: transform;
     }
     #flashcard-gesture-mount .fc-swipe-wrapper.fc-glow-right {
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.8), 0 18px 36px -10px rgba(16, 185, 129, 0.3);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.85), 0 18px 36px -10px rgba(16, 185, 129, 0.3);
     }
     #flashcard-gesture-mount .fc-swipe-wrapper.fc-glow-left {
-      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.8), 0 18px 36px -10px rgba(244, 63, 94, 0.3);
+      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.85), 0 18px 36px -10px rgba(244, 63, 94, 0.3);
     }
     #flashcard-gesture-mount .fc-card-inner {
       height: 100% !important;
@@ -72,9 +74,10 @@ function ensureMaximizeCardStyles() {
     }
     #flashcard-gesture-mount .fc-tint-overlay {
       border-radius: 1.5rem !important;
+      pointer-events: none;
     }
     #flashcard-gesture-mount .fc-tint-badge {
-      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.14s ease-out;
     }
     #flashcard-gesture-mount .fc-tint-badge.is-ready {
       transform: scale(1.12);
@@ -143,6 +146,9 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   const badgeRight = container.querySelector('#fc-badge-right');
   const badgeLeft = container.querySelector('#fc-badge-left');
 
+  // ネイティブの画像ドラッグ等を完全に無効化
+  wrapper.addEventListener('dragstart', (e) => e.preventDefault());
+
   if (undoFromDirection === 'right' || undoFromDirection === 'left') {
     const isFromRight = undoFromDirection === 'right';
     wrapper.style.transition = 'none';
@@ -182,6 +188,16 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     inner.classList.toggle('is-flipped', isFlipped);
   }
 
+  function snapBackToCenter() {
+    wrapper.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
+    wrapper.style.transform = 'translate(0px, 0px) rotate(0deg)';
+    wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
+    badgeRight?.classList.remove('is-ready');
+    badgeLeft?.classList.remove('is-ready');
+    tintRight.style.opacity = '0';
+    tintLeft.style.opacity = '0';
+  }
+
   function triggerSwipeResult(direction, exitDy = 0) {
     if (isAnimatingOut) return;
     isAnimatingOut = true;
@@ -207,143 +223,121 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     }
   }
 
+  let activePointerId = null;
   let startX = 0;
   let startY = 0;
   let currentX = 0;
   let currentY = 0;
-  // 折り返し地点（最も左に行ったX、最も右に行ったX）と直前の進行方向を記録
-  let minSwipeX = 0;
-  let maxSwipeX = 0;
-  let lastMoveX = 0;
-  let lastIntent = 0; // 1: 右, -1: 左, 0: なし
-  let isPointerDown = false;
   let hasMoved = false;
-  let lastThresholdState = 0;
 
-  const SWIPE_THRESHOLD = 34;
-  const REVERSAL_THRESHOLD = 28; // 一度逆方向に動かした後、切り返したとみなす距離
+  // 直近のポインター移動履歴（指を離した瞬間の進行方向・速度を見るため）
+  let recentMoves = [];
 
-  function triggerHapticPulse() {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      try { navigator.vibrate(12); } catch {}
-    }
-  }
+  const SWIPE_THRESHOLD = 36;
 
-  /**
-   * 現在のX座標と折り返し履歴から「今の意図（右・左・未確定）」と進捗率を算出する
-   */
-  function evaluateSwipeIntent() {
-    const reboundFromLeft = currentX - minSwipeX;   // 最左端からどれだけ右へ戻したか
-    const reboundFromRight = maxSwipeX - currentX;  // 最右端からどれだけ左へ戻したか
-
-    // 左に深く引いた状態から右へ切り返した場合（startXより左にいても即座に右意図に切り替える）
-    if (minSwipeX <= -20 && reboundFromLeft >= REVERSAL_THRESHOLD && currentX >= lastMoveX - 2) {
-      const ratio = Math.min(reboundFromLeft / (REVERSAL_THRESHOLD + 16), 1);
-      return { intent: 1, ratio };
+  function getCurrentDirection() {
+    // 1. 直近120ms以内に大きく切り返していればその方向を優先
+    if (recentMoves.length >= 2) {
+      const oldest = recentMoves[0];
+      const latest = recentMoves[recentMoves.length - 1];
+      const swingDx = latest.x - oldest.x;
+      if (swingDx >= 32) return 1;
+      if (swingDx <= -32) return -1;
     }
-
-    // 右に深く引いた状態から左へ切り返した場合（startXより右にいても即座に左意図に切り替える）
-    if (maxSwipeX >= 20 && reboundFromRight >= REVERSAL_THRESHOLD && currentX <= lastMoveX + 2) {
-      const ratio = Math.min(reboundFromRight / (REVERSAL_THRESHOLD + 16), 1);
-      return { intent: -1, ratio };
-    }
-
-    // 通常の中心基準判定
-    if (currentX >= SWIPE_THRESHOLD) {
-      return { intent: 1, ratio: 1 };
-    }
-    if (currentX <= -SWIPE_THRESHOLD) {
-      return { intent: -1, ratio: 1 };
-    }
-
-    // 閾値未満のドラッグ中のビジュアル表示（切り返し途中ならそちらの色を優先）
-    if (minSwipeX <= -20 && reboundFromLeft > 12) {
-      return { intent: 0, visualDir: 1, ratio: Math.min(reboundFromLeft / REVERSAL_THRESHOLD, 0.9) };
-    }
-    if (maxSwipeX >= 20 && reboundFromRight > 12) {
-      return { intent: 0, visualDir: -1, ratio: Math.min(reboundFromRight / REVERSAL_THRESHOLD, 0.9) };
-    }
-
-    if (currentX > 3) {
-      return { intent: 0, visualDir: 1, ratio: Math.min(currentX / SWIPE_THRESHOLD, 1) };
-    }
-    if (currentX < -3) {
-      return { intent: 0, visualDir: -1, ratio: Math.min(Math.abs(currentX) / SWIPE_THRESHOLD, 1) };
-    }
-    return { intent: 0, visualDir: 0, ratio: 0 };
+    // 2. 開始位置からの現在位置で判定
+    if (currentX >= SWIPE_THRESHOLD) return 1;
+    if (currentX <= -SWIPE_THRESHOLD) return -1;
+    return 0;
   }
 
   wrapper.addEventListener('pointerdown', (e) => {
     if (isAnimatingOut) return;
+    if (activePointerId !== null) return;
     if (e.target.closest('[data-no-flip], button, a, input')) return;
 
-    isPointerDown = true;
+    activePointerId = e.pointerId;
     hasMoved = false;
-    lastThresholdState = 0;
     startX = e.clientX;
     startY = e.clientY;
     currentX = 0;
     currentY = 0;
-    minSwipeX = 0;
-    maxSwipeX = 0;
-    lastMoveX = 0;
-    lastIntent = 0;
+    recentMoves = [{ x: 0, t: performance.now() }];
+
     wrapper.style.transition = 'none';
     wrapper.classList.add('is-dragging');
-    wrapper.setPointerCapture(e.pointerId);
+    try {
+      wrapper.setPointerCapture(e.pointerId);
+    } catch {}
   });
 
   wrapper.addEventListener('pointermove', (e) => {
-    if (!isPointerDown || isAnimatingOut) return;
+    // 指が離れる（pointerup）までは、いかなる場合も絶対に自動確定しない。100%指を追うだけ。
+    if (activePointerId !== e.pointerId || isAnimatingOut) return;
+
+    const now = performance.now();
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
 
-    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
       hasMoved = true;
     }
 
-    lastMoveX = currentX;
     currentX = dx;
     currentY = dy;
-    if (dx < minSwipeX) minSwipeX = dx;
-    if (dx > maxSwipeX) maxSwipeX = dx;
+    recentMoves.push({ x: dx, t: now });
+    // 直近140ms分の軌跡だけを保持
+    while (recentMoves.length > 2 && now - recentMoves[0].t > 140) {
+      recentMoves.shift();
+    }
 
     const rotateDeg = dx * 0.04;
     wrapper.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotateDeg}deg)`;
 
-    const state = evaluateSwipeIntent();
-    lastIntent = state.intent;
-    const dir = state.intent !== 0 ? state.intent : (state.visualDir || 0);
-
+    const dir = getCurrentDirection();
     if (dir === 1) {
-      tintRight.style.opacity = String(state.ratio);
+      tintRight.style.opacity = '1';
       tintLeft.style.opacity = '0';
+      wrapper.classList.add('fc-glow-right');
+      wrapper.classList.remove('fc-glow-left');
+      badgeRight?.classList.add('is-ready');
+      badgeLeft?.classList.remove('is-ready');
     } else if (dir === -1) {
-      tintLeft.style.opacity = String(state.ratio);
+      tintLeft.style.opacity = '1';
       tintRight.style.opacity = '0';
+      wrapper.classList.add('fc-glow-left');
+      wrapper.classList.remove('fc-glow-right');
+      badgeLeft?.classList.add('is-ready');
+      badgeRight?.classList.remove('is-ready');
     } else {
-      tintRight.style.opacity = '0';
-      tintLeft.style.opacity = '0';
+      // まだ閾値未満の途中段階：位置に応じて薄く色だけ見せる
+      wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
+      badgeRight?.classList.remove('is-ready');
+      badgeLeft?.classList.remove('is-ready');
+      if (dx > 4) {
+        tintRight.style.opacity = String(Math.min(dx / SWIPE_THRESHOLD, 0.85));
+        tintLeft.style.opacity = '0';
+      } else if (dx < -4) {
+        tintLeft.style.opacity = String(Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 0.85));
+        tintRight.style.opacity = '0';
+      } else {
+        tintRight.style.opacity = '0';
+        tintLeft.style.opacity = '0';
+      }
     }
-
-    if (state.intent !== lastThresholdState) {
-      if (state.intent !== 0) triggerHapticPulse();
-      lastThresholdState = state.intent;
-    }
-    wrapper.classList.toggle('fc-glow-right', state.intent === 1);
-    wrapper.classList.toggle('fc-glow-left', state.intent === -1);
-    badgeRight?.classList.toggle('is-ready', state.intent === 1);
-    badgeLeft?.classList.toggle('is-ready', state.intent === -1);
   });
 
-  function endPointer(e) {
-    if (!isPointerDown) return;
-    isPointerDown = false;
+  // 指が本当に離れた瞬間（pointerup）だけ判定・確定する
+  wrapper.addEventListener('pointerup', (e) => {
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
     wrapper.classList.remove('is-dragging');
-    if (wrapper.hasPointerCapture(e.pointerId)) {
-      wrapper.releasePointerCapture(e.pointerId);
-    }
+    try {
+      if (wrapper.hasPointerCapture(e.pointerId)) {
+        wrapper.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
 
+    // ほとんど動かずに離した場合はタップとして裏返す
     if (!hasMoved && Math.abs(currentX) < 10 && Math.abs(currentY) < 10) {
       wrapper.style.transition = '';
       wrapper.style.transform = '';
@@ -354,26 +348,23 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       return;
     }
 
-    const finalState = evaluateSwipeIntent();
-    const resolvedIntent = finalState.intent !== 0 ? finalState.intent : lastIntent;
-
-    if (resolvedIntent === 1) {
+    const finalDir = getCurrentDirection();
+    if (finalDir === 1) {
       triggerSwipeResult('right', currentY);
-    } else if (resolvedIntent === -1) {
+    } else if (finalDir === -1) {
       triggerSwipeResult('left', currentY);
     } else {
-      wrapper.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
-      wrapper.style.transform = '';
-      wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
-      badgeRight?.classList.remove('is-ready');
-      badgeLeft?.classList.remove('is-ready');
-      tintRight.style.opacity = '0';
-      tintLeft.style.opacity = '0';
+      snapBackToCenter();
     }
-  }
+  });
 
-  wrapper.addEventListener('pointerup', endPointer);
-  wrapper.addEventListener('pointercancel', endPointer);
+  // システム側でキャンセルされた場合（pointercancel）は絶対に勝手に確定せず中央へ戻す
+  wrapper.addEventListener('pointercancel', (e) => {
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
+    wrapper.classList.remove('is-dragging');
+    snapBackToCenter();
+  });
 
   activeKeyHandler = (e) => {
     const tag = document.activeElement?.tagName;
