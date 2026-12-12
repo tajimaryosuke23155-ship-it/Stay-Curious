@@ -9,6 +9,7 @@ import { renderUniversalDeckCard } from './universalCards.js';
 let cachedClasses = [];
 let availableClassCandidateDecks = [];
 let selectedClassDeckIds = new Set();
+let isClassAddPickerOpen = false;
 
 export async function getUserClasses() {
   if (!state.currentUser) return [];
@@ -25,7 +26,6 @@ export async function getUserClasses() {
 export function renderLibraryClassesList() {
   const listEl = document.getElementById('classes-list');
   if (!listEl) return;
-
   const sortMode = document.getElementById('lib-classes-sort')?.value || 'recent';
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
 
@@ -99,6 +99,8 @@ export async function openClassPage(classId, skipPushState = false, isBackNav = 
   }
 
   state.currentClass = cls;
+  isClassAddPickerOpen = false;
+
   if (!skipPushState) updateUrlParams({ class: cls.id });
   applyReturnButtonLabel('class-back-btn', '← ライブラリ（クラス）に戻る');
   showView('class');
@@ -138,20 +140,53 @@ function renderClassMultiSelectPicker() {
     wrapper.insertBefore(pickerEl, selectEl);
   }
 
+  // 閉じているときはコンパクトな開閉ボタンのみ表示
+  if (!isClassAddPickerOpen) {
+    addBtn.classList.add('hidden');
+    const remainCount = availableClassCandidateDecks.length;
+    pickerEl.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" id="open-class-deck-picker-btn"
+          class="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition">
+          <span>＋ マイ単語帳をクラスに共有する</span>
+          ${remainCount > 0 ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-indigo-600">${remainCount}件追加可</span>` : ''}
+        </button>
+      </div>
+    `;
+    pickerEl.querySelector('#open-class-deck-picker-btn')?.addEventListener('click', () => {
+      isClassAddPickerOpen = true;
+      renderClassMultiSelectPicker();
+    });
+    return;
+  }
+
+  // 開いているときの表示
+  addBtn.classList.remove('hidden');
+
   if (availableClassCandidateDecks.length === 0) {
     pickerEl.innerHTML = `
-      <p class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
-        追加できるマイ単語帳がありません（すべてこのクラスに共有済みです）
-      </p>
+      <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+        <p class="text-xs text-slate-500">追加できるマイ単語帳がありません（すべてこのクラスに共有済みです）</p>
+        <button type="button" id="close-class-deck-picker-btn" class="text-xs font-bold text-slate-500 hover:text-slate-800 shrink-0">▲ 閉じる</button>
+      </div>
     `;
-    addBtn.disabled = true;
-    addBtn.textContent = 'クラスに追加';
-    addBtn.className = 'bg-slate-300 text-slate-500 text-xs font-bold px-5 py-2.5 rounded-xl cursor-not-allowed';
+    pickerEl.querySelector('#close-class-deck-picker-btn')?.addEventListener('click', () => {
+      isClassAddPickerOpen = false;
+      renderClassMultiSelectPicker();
+    });
+    addBtn.classList.add('hidden');
     return;
   }
 
   const existingSearch = document.getElementById('class-multi-deck-search')?.value || '';
   pickerEl.innerHTML = `
+    <div class="flex items-center justify-between pb-1">
+      <span class="text-xs font-extrabold text-slate-700">共有するマイ単語帳を選択</span>
+      <button type="button" id="close-class-deck-picker-btn"
+        class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+        ▲ 閉じる
+      </button>
+    </div>
     <div class="flex flex-wrap items-center gap-2">
       <input type="text" id="class-multi-deck-search" value="${escapeHtml(existingSearch)}"
         placeholder="🔍 タイトル・教科書名で絞り込み..."
@@ -208,6 +243,10 @@ function renderClassMultiSelectPicker() {
     }
   };
 
+  pickerEl.querySelector('#close-class-deck-picker-btn')?.addEventListener('click', () => {
+    isClassAddPickerOpen = false;
+    renderClassMultiSelectPicker();
+  });
   pickerEl.querySelector('#class-multi-deck-search')?.addEventListener('input', renderChecklist);
   pickerEl.querySelector('#class-multi-select-all-btn')?.addEventListener('click', () => {
     const kw = (document.getElementById('class-multi-deck-search')?.value || '').trim().toLowerCase();
@@ -277,7 +316,7 @@ async function loadClassDecksAndMembers(classId) {
   document.getElementById('class-decks-count').textContent = validDeckRows.length;
 
   if (validDeckRows.length === 0) {
-    decksListEl.innerHTML = '<p class="text-slate-500 text-sm bg-white p-4 rounded-xl">このクラスにはまだ単語帳が共有されていません。上のリストからマイ単語帳をまとめて追加しましょう！</p>';
+    decksListEl.innerHTML = '<p class="col-span-full text-slate-500 text-sm bg-white p-5 rounded-2xl border border-slate-200/80 text-center">このクラスにはまだ単語帳が共有されていません。「＋ マイ単語帳をクラスに共有する」から追加しましょう！</p>';
     return;
   }
 
@@ -402,6 +441,7 @@ export function initClassEvents() {
       btn.disabled = false;
     } else {
       selectedClassDeckIds.clear();
+      isClassAddPickerOpen = false;
       await loadClassDecksAndMembers(state.currentClass.id);
     }
   });
