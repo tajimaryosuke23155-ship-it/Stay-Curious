@@ -14,6 +14,8 @@
   <!-- Supabase JS SDK (CDN) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <!-- Google Identity Services (Googleスプレッドシート直接連携用) -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -815,6 +817,10 @@
                 class="sc-btn-primary text-xs px-3.5 py-2 shrink-0">
                 🔀 複数セットを統合
               </button>
+              <button type="button" id="open-qr-scanner-lib-btn"
+                class="sc-btn-secondary text-xs px-3.5 py-2 shrink-0 flex items-center gap-1">
+                <span>📷 QR読み取り</span>
+              </button>
               <div class="flex-1 md:w-64">
                 <input type="text" id="library-search-input" placeholder="🔍 名前・教科書・説明で検索..."
                   class="w-full border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-medium bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition">
@@ -910,10 +916,17 @@
               </div>
             </form>
             <form id="join-class-form" class="sc-card p-5 space-y-3" onsubmit="return false;">
-              <h3 class="text-sm font-extrabold text-slate-900">🔑 招待コードでクラスに参加</h3>
-              <p class="text-xs text-slate-500">招待リンクを開くか、8桁のコードを入力して参加できます。</p>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900">🔑 招待コード・QRでクラスに参加</h3>
+                <button type="button" id="open-qr-scanner-class-btn"
+                  class="inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition shrink-0">
+                  <span>📷</span>
+                  <span>QR読み取り</span>
+                </button>
+              </div>
+              <p class="text-xs text-slate-500">8桁の招待コードを入力するか、招待QRコードをカメラで読み取って参加できます。</p>
               <div class="flex gap-2">
-                <input type="text" id="join-class-code-input" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs uppercase font-mono bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="例: A1B2C3D4">
+                <input type="text" id="join-class-code-input" maxlength="8" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs uppercase font-mono bg-slate-50 focus:bg-white focus:outline-none focus:border-indigo-500" placeholder="例: A1B2C3D4">
                 <button id="join-class-btn" type="button" class="bg-teal-600 hover:bg-teal-700 active:scale-[0.98] text-white text-xs font-bold px-4 py-2 rounded-xl shrink-0 transition">参加</button>
               </div>
             </form>
@@ -1271,10 +1284,13 @@
                       <option value="public">🌐 全体公開（一覧に表示）</option>
                     </select>
                   </div>
-                  <div id="share-link-box" class="hidden flex items-center gap-2">
-                    <input type="text" id="share-url-input" readonly class="text-xs bg-white border rounded-lg px-2.5 py-1.5 w-48 md:w-64 text-slate-500">
+                  <div id="share-link-box" class="hidden flex flex-wrap items-center gap-2">
+                    <input type="text" id="share-url-input" readonly class="text-xs bg-white border rounded-lg px-2.5 py-1.5 w-44 md:w-56 text-slate-500">
                     <button id="copy-share-url-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
                       🔗 URLをコピー
+                    </button>
+                    <button id="show-deck-qr-btn" type="button" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                      <span>📱 QRコード</span>
                     </button>
                   </div>
                 </div>
@@ -1454,16 +1470,17 @@
           <div id="class-owner-actions" class="flex gap-2"></div>
         </div>
         <div class="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100 flex flex-wrap items-center justify-between gap-3">
-          <div class="text-xs text-indigo-900">
+          <div class="flex items-center gap-2 text-xs text-indigo-900">
             <span class="font-bold">🔑 招待コード:</span>
-            <code id="class-invite-code" class="bg-white px-2 py-0.5 rounded border border-indigo-200 font-mono font-bold text-indigo-700 ml-1"></code>
-          </div>
-          <div class="flex items-center gap-2">
-            <input type="text" id="class-invite-url-input" readonly class="text-xs bg-white border border-indigo-200 rounded-lg px-2.5 py-1.5 w-48 md:w-64 text-slate-600">
-            <button id="copy-class-invite-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
-              🔗 招待URLをコピー
+            <code id="class-invite-code" class="bg-white px-2.5 py-1 rounded-lg border border-indigo-200 font-mono font-extrabold text-sm text-indigo-700 tracking-wider"></code>
+            <button id="copy-class-code-btn" type="button" class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+              📋 コピー
             </button>
           </div>
+          <button id="show-class-qr-btn" type="button" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-2xs transition flex items-center gap-1.5">
+            <span>📱 招待QRコードを表示</span>
+          </button>
+        </div>
         </div>
       </div>
       <div class="bg-white p-5 rounded-2xl shadow-2xs border border-slate-200/80 space-y-3">
