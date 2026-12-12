@@ -218,6 +218,8 @@ export function ensureSoundToggleInStudyPopover() {
 
   row.querySelector('#live-opt-sound')?.addEventListener('change', (e) => {
     setStudySoundEnabled(e.target.checked);
+    const testBtn = document.getElementById('test-sound-toggle-btn');
+    if (testBtn) testBtn.textContent = e.target.checked ? '🔊' : '🔇';
     if (e.target.checked) {
       playTone(659.25, 0, 0.14, 0.07, 'triangle');
     }
