@@ -3,6 +3,8 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { stripHtmlToText } from './richText.js';
 import { getTimerPrefs, setPerQuestionTimer, setWholeSessionTimer } from './studyTimer.js';
+// js/studyOptions.js の先頭付近の import に追加
+import { mountTestLeaderboardPanel } from './testLeaderboard.js';
 
 export function formatDurationJa(totalMs = 0) {
   const safeMs = Math.max(0, Math.round(Number(totalMs) || 0));
