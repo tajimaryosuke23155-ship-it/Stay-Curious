@@ -4,6 +4,7 @@ import { state } from './state.js';
 import { fetchDisplayNames } from './auth.js';
 import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext, applyReturnButtonLabel } from './router.js';
 import { sortByRecentUsage } from './recentTracker.js';
+import { renderUniversalDeckCard } from './universalCards.js';
 
 let cachedClasses = [];
 let availableClassCandidateDecks = [];
@@ -283,19 +284,20 @@ async function loadClassDecksAndMembers(classId) {
   decksListEl.innerHTML = validDeckRows.map(row => {
     const deck = row.decks;
     const creatorName = state.profileCache[deck.user_id] || '作成者';
-    const canRemove = state.currentUser && (deck.user_id === state.currentUser.id || row.added_by === state.currentUser.id || state.currentClass.owner_id === state.currentUser.id);
-    return `
-      <div onclick="window.openDeck('${deck.id}')" class="bg-white p-5 rounded-xl shadow hover:shadow-md cursor-pointer transition border border-slate-100 hover:border-indigo-300 flex justify-between items-start gap-3">
-        <div>
-          <h4 class="text-lg font-bold text-slate-800">${escapeHtml(deck.title)}</h4>
-          <p class="text-xs text-indigo-600 font-semibold mt-0.5">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
-          <button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="mt-2 inline-flex items-center gap-1 text-xs text-slate-600 hover:text-indigo-600 hover:underline font-medium">
-            👤 ${escapeHtml(creatorName)}
-          </button>
-        </div>
-        ${canRemove ? `<button type="button" onclick="event.stopPropagation(); window.removeDeckFromClass('${classId}', '${deck.id}')" class="text-xs text-rose-500 hover:bg-rose-50 px-2 py-1 rounded font-medium shrink-0">共有解除</button>` : ''}
-      </div>
-    `;
+    const canRemove = state.currentUser && (
+      deck.user_id === state.currentUser.id ||
+      row.added_by === state.currentUser.id ||
+      state.currentClass.owner_id === state.currentUser.id
+    );
+    return renderUniversalDeckCard(deck, {
+      variant: 'class',
+      creatorName,
+      showCreator: true,
+      actionLabel: '開く →',
+      removeAction: canRemove
+        ? { label: '共有解除', onClick: `window.removeDeckFromClass('${classId}', '${deck.id}')` }
+        : null
+    });
   }).join('');
 }
 
