@@ -1,10 +1,10 @@
 // js/flashcardGesture.js
 let activeCleanupFn = null;
-let fcMaximizeStyleInjected = false;
+let fcStyleInjected = false;
 
-function ensureMaximizeCardStyles() {
-  if (fcMaximizeStyleInjected || typeof document === 'undefined') return;
-  fcMaximizeStyleInjected = true;
+function ensureFlashcardStyles() {
+  if (fcStyleInjected || typeof document === 'undefined') return;
+  fcStyleInjected = true;
   const style = document.createElement('style');
   style.textContent = `
     #flashcard-gesture-mount {
@@ -13,6 +13,13 @@ function ensureMaximizeCardStyles() {
       display: flex;
       flex-direction: column;
       touch-action: none !important;
+      overscroll-behavior: none !important;
+    }
+    #flashcard-gesture-mount * {
+      touch-action: none !important;
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
     }
     #flashcard-gesture-mount .fc-scene {
       flex: 1 1 0%;
@@ -21,20 +28,21 @@ function ensureMaximizeCardStyles() {
       max-width: 100%;
       display: flex;
       flex-direction: column;
-      touch-action: none !important;
+      perspective: 1200px;
     }
     #flashcard-gesture-mount .fc-swipe-wrapper {
+      position: relative;
       flex: 1 1 0%;
       min-height: 0;
       height: 100% !important;
       max-height: 100% !important;
       width: 100%;
       border-radius: 1.5rem;
-      touch-action: none !important;
-      user-select: none !important;
-      -webkit-user-select: none !important;
-      -webkit-touch-callout: none !important;
+      cursor: grab;
       will-change: transform;
+    }
+    #flashcard-gesture-mount .fc-swipe-wrapper:active {
+      cursor: grabbing;
     }
     #flashcard-gesture-mount .fc-swipe-wrapper.fc-glow-right {
       box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.85), 0 18px 36px -10px rgba(16, 185, 129, 0.3);
@@ -43,16 +51,30 @@ function ensureMaximizeCardStyles() {
       box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.85), 0 18px 36px -10px rgba(244, 63, 94, 0.3);
     }
     #flashcard-gesture-mount .fc-card-inner {
+      position: relative;
+      width: 100%;
       height: 100% !important;
       min-height: 0 !important;
-      touch-action: none !important;
+      transform-style: preserve-3d;
+      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #flashcard-gesture-mount .fc-card-inner.is-flipped {
+      transform: rotateY(180deg);
     }
     #flashcard-gesture-mount .fc-face {
+      position: absolute;
+      inset: 0;
       height: 100% !important;
       min-height: 0 !important;
       padding: 1.5rem 1.5rem 2.5rem !important;
-      overflow-y: auto;
-      touch-action: none !important;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden !important;
+      overscroll-behavior: none !important;
       border-radius: 1.5rem !important;
     }
     #flashcard-gesture-mount .fc-face-front {
@@ -72,19 +94,35 @@ function ensureMaximizeCardStyles() {
       pointer-events: none;
     }
     #flashcard-gesture-mount .fc-face-back {
+      transform: rotateY(180deg);
       background: linear-gradient(180deg, #fdfcf9 0%, #f0fdf4 100%) !important;
       border: 1.5px solid rgba(167, 243, 208, 0.95) !important;
       box-shadow: 0 10px 28px -10px rgba(16, 185, 129, 0.1), inset 0 4px 0 0 #10b981 !important;
     }
     #flashcard-gesture-mount .fc-tint-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: flex-start;
+      padding: 1.25rem;
+      opacity: 0;
       border-radius: 1.5rem !important;
       pointer-events: none;
     }
+    #flashcard-gesture-mount .fc-tint-right {
+      justify-content: flex-start;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.03) 70%);
+    }
+    #flashcard-gesture-mount .fc-tint-left {
+      justify-content: flex-end;
+      background: linear-gradient(225deg, rgba(244, 63, 94, 0.18) 0%, rgba(244, 63, 94, 0.03) 70%);
+    }
     #flashcard-gesture-mount .fc-tint-badge {
-      transition: transform 0.14s ease-out;
+      transition: transform 0.15s ease-out;
     }
     #flashcard-gesture-mount .fc-tint-badge.is-ready {
-      transform: scale(1.12);
+      transform: scale(1.1);
     }
   `;
   document.head.appendChild(style);
@@ -99,7 +137,7 @@ export function cleanupFlashcardGestures() {
 
 export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKnow, onDontKnow, onUndo, undoFromDirection = null }) {
   cleanupFlashcardGestures();
-  ensureMaximizeCardStyles();
+  ensureFlashcardStyles();
 
   let isFlipped = false;
   let isAnimatingOut = false;
@@ -150,46 +188,42 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   const badgeRight = container.querySelector('#fc-badge-right');
   const badgeLeft = container.querySelector('#fc-badge-left');
 
+  // ネイティブドラッグ抑止
   wrapper.addEventListener('dragstart', (e) => e.preventDefault());
 
-  function setWrapperTransform(transformStr, transitionStr = null) {
-    if (transitionStr !== null) {
-      if (transitionStr === '') wrapper.style.removeProperty('transition');
-      else wrapper.style.setProperty('transition', transitionStr, 'important');
-    }
-    if (transformStr === '') {
-      wrapper.style.removeProperty('transform');
-    } else {
-      wrapper.style.setProperty('transform', transformStr, 'important');
-    }
-  }
+  // iPadOS Safariが上下スワイプをスクロール扱いするのを物理的に遮断
+  const preventTouchScroll = (e) => {
+    if (e.target.closest('[data-no-flip], button, a, input')) return;
+    if (e.cancelable) e.preventDefault();
+  };
+  wrapper.addEventListener('touchmove', preventTouchScroll, { passive: false });
 
+  // 「1つ戻る」で戻ってきたときの登場アニメーション
   if (undoFromDirection === 'right' || undoFromDirection === 'left') {
     const isFromRight = undoFromDirection === 'right';
-    setWrapperTransform(
-      isFromRight ? 'translate(115%, -18px) rotate(13deg)' : 'translate(-115%, -18px) rotate(-13deg)',
-      'none'
-    );
+    wrapper.style.transition = 'none';
+    wrapper.style.transform = isFromRight
+      ? 'translate3d(115%, -18px, 0) rotate(12deg)'
+      : 'translate3d(-115%, -18px, 0) rotate(-12deg)';
     wrapper.style.opacity = '0.25';
 
-    if (isFromRight) tintRight.style.opacity = '0.9';
-    else tintLeft.style.opacity = '0.9';
+    if (isFromRight) tintRight.style.opacity = '0.85';
+    else tintLeft.style.opacity = '0.85';
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        setWrapperTransform(
-          'translate(0px, 0px) rotate(0deg)',
-          'transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease'
-        );
+        wrapper.style.transition = 'transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.26s ease';
         tintRight.style.transition = 'opacity 0.32s ease';
         tintLeft.style.transition = 'opacity 0.32s ease';
 
+        wrapper.style.transform = 'translate3d(0px, 0px, 0) rotate(0deg)';
         wrapper.style.opacity = '1';
         tintRight.style.opacity = '0';
         tintLeft.style.opacity = '0';
 
         setTimeout(() => {
-          setWrapperTransform('', '');
+          wrapper.style.transition = 'none';
+          wrapper.style.transform = 'translate3d(0px, 0px, 0) rotate(0deg)';
           wrapper.style.opacity = '';
           tintRight.style.transition = '';
           tintLeft.style.transition = '';
@@ -204,20 +238,18 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     inner.classList.toggle('is-flipped', isFlipped);
   }
 
-  function snapBackToCenter() {
-    setWrapperTransform('translate(0px, 0px) rotate(0deg)', 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)');
+  function resetVisualIndicators() {
     wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
     badgeRight?.classList.remove('is-ready');
     badgeLeft?.classList.remove('is-ready');
     tintRight.style.opacity = '0';
     tintLeft.style.opacity = '0';
+  }
 
-    // アニメーション完了後にインラインの transform / transition を完全に掃除し、次のドラッグを阻害しないようにする
-    setTimeout(() => {
-      if (!isDragging && !isAnimatingOut) {
-        setWrapperTransform('', '');
-      }
-    }, 260);
+  function snapBackToCenter() {
+    resetVisualIndicators();
+    wrapper.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
+    wrapper.style.transform = 'translate3d(0px, 0px, 0) rotate(0deg)';
   }
 
   function triggerSwipeResult(direction, exitDy = 0) {
@@ -225,78 +257,87 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     isAnimatingOut = true;
     cleanupFlashcardGestures();
 
-    const clampedDy = Math.max(-220, Math.min(220, exitDy * 1.15));
+    const clampedDy = Math.max(-220, Math.min(220, exitDy * 1.1));
+    wrapper.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease';
 
     if (direction === 'right') {
       wrapper.classList.add('fc-glow-right');
+      wrapper.classList.remove('fc-glow-left');
       tintRight.style.opacity = '1';
       tintLeft.style.opacity = '0';
-      setWrapperTransform(
-        `translate(118%, ${clampedDy}px) rotate(13deg)`,
-        'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease'
-      );
+      wrapper.style.transform = `translate3d(120%, ${clampedDy}px, 0) rotate(13deg)`;
       wrapper.style.opacity = '0';
-      setTimeout(() => onKnow(), 240);
+      setTimeout(() => onKnow(), 230);
     } else {
       wrapper.classList.add('fc-glow-left');
+      wrapper.classList.remove('fc-glow-right');
       tintLeft.style.opacity = '1';
       tintRight.style.opacity = '0';
-      setWrapperTransform(
-        `translate(-118%, ${clampedDy}px) rotate(-13deg)`,
-        'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease'
-      );
+      wrapper.style.transform = `translate3d(-120%, ${clampedDy}px, 0) rotate(-13deg)`;
       wrapper.style.opacity = '0';
-      setTimeout(() => onDontKnow(), 240);
+      setTimeout(() => onDontKnow(), 230);
     }
   }
 
-  // 最初にタップ・クリックした座標 A (startX, startY) との純粋な位置関係で判定
-  let isDragging = false;
-  let activeTouchId = null;
-  let activeMouse = false;
-  let startX = 0; // 点AのX座標
-  let startY = 0; // 点AのY座標
-  let currentX = 0; // 点AからのX差分
-  let currentY = 0; // 点AからのY差分
-  let maxDistanceFromA = 0;
+  // --- シンプルな単一ポインター追跡 ---
+  let activePointerId = null;
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let dx = 0;
+  let dy = 0;
+  let maxDist = 0;
 
-  const DEADZONE_X = 32;
+  // 最初に触れた位置からの横しきい値（この範囲内で離せばキャンセルして中央へ戻る）
+  const SWIPE_THRESHOLD = 40;
+  // 素早いフリック時の緩和しきい値
+  const FLICK_THRESHOLD = 24;
+  const FLICK_MAX_MS = 260;
 
-  function beginDragAt(clientX, clientY) {
+  const onPointerDown = (e) => {
     if (isAnimatingOut) return;
-    isDragging = true;
-    startX = clientX;
-    startY = clientY;
-    currentX = 0;
-    currentY = 0;
-    maxDistanceFromA = 0;
-    setWrapperTransform('translate(0px, 0px) rotate(0deg)', 'none');
-    wrapper.classList.add('is-dragging');
-  }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('[data-no-flip], button, a, input')) return;
 
-  function updateDragAt(clientX, clientY) {
-    if (!isDragging || isAnimatingOut) return;
+    // すでに別の指で操作中なら無視
+    if (activePointerId !== null) return;
 
-    const dx = clientX - startX;
-    const dy = clientY - startY;
-    currentX = dx;
-    currentY = dy;
+    activePointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    startTime = performance.now();
+    dx = 0;
+    dy = 0;
+    maxDist = 0;
 
+    // 戻りアニメーション途中でも即座に追従を再開できるよう transition を切る
+    wrapper.style.transition = 'none';
+
+    try {
+      wrapper.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+
+  const onPointerMove = (e) => {
+    if (activePointerId !== e.pointerId || isAnimatingOut) return;
+
+    dx = e.clientX - startX;
+    dy = e.clientY - startY;
     const dist = Math.hypot(dx, dy);
-    if (dist > maxDistanceFromA) maxDistanceFromA = dist;
+    if (dist > maxDist) maxDist = dist;
 
-    // 手が離れるまで絶対に自動リセットや確定を行わず、100%点Aからの差分だけ追従する
-    const rotateDeg = dx * 0.04;
-    setWrapperTransform(`translate(${dx}px, ${dy}px) rotate(${rotateDeg}deg)`, 'none');
+    // 指を離すまでは、ただひたすら指の位置に1:1で追従する
+    const rotateDeg = dx * 0.035;
+    wrapper.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rotateDeg}deg)`;
 
-    if (dx > DEADZONE_X) {
+    if (dx > SWIPE_THRESHOLD) {
       tintRight.style.opacity = '1';
       tintLeft.style.opacity = '0';
       wrapper.classList.add('fc-glow-right');
       wrapper.classList.remove('fc-glow-left');
       badgeRight?.classList.add('is-ready');
       badgeLeft?.classList.remove('is-ready');
-    } else if (dx < -DEADZONE_X) {
+    } else if (dx < -SWIPE_THRESHOLD) {
       tintLeft.style.opacity = '1';
       tintRight.style.opacity = '0';
       wrapper.classList.add('fc-glow-left');
@@ -307,125 +348,67 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
       badgeRight?.classList.remove('is-ready');
       badgeLeft?.classList.remove('is-ready');
-      if (dx > 6) {
-        tintRight.style.opacity = String((dx / DEADZONE_X) * 0.55);
+      if (dx > 8) {
+        tintRight.style.opacity = String(((dx - 8) / (SWIPE_THRESHOLD - 8)) * 0.6);
         tintLeft.style.opacity = '0';
-      } else if (dx < -6) {
-        tintLeft.style.opacity = String((Math.abs(dx) / DEADZONE_X) * 0.55);
+      } else if (dx < -8) {
+        tintLeft.style.opacity = String(((Math.abs(dx) - 8) / (SWIPE_THRESHOLD - 8)) * 0.6);
         tintRight.style.opacity = '0';
       } else {
         tintRight.style.opacity = '0';
         tintLeft.style.opacity = '0';
       }
     }
-  }
+  };
 
-  function finishDragAt() {
-    if (!isDragging) return;
-    isDragging = false;
-    wrapper.classList.remove('is-dragging');
+  const releasePointer = (e, wasCancelled = false) => {
+    if (activePointerId !== e.pointerId) return;
+    activePointerId = null;
 
-    // 点Aからほとんど動かずに指を離した場合はタップとして裏返す
-    if (maxDistanceFromA < 10) {
-      setWrapperTransform('', '');
-      wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
-      tintRight.style.opacity = '0';
-      tintLeft.style.opacity = '0';
+    try {
+      if (wrapper.hasPointerCapture(e.pointerId)) {
+        wrapper.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+
+    if (isAnimatingOut) return;
+
+    if (wasCancelled) {
+      snapBackToCenter();
+      return;
+    }
+
+    // ほとんど動かずに離した場合はタップとしてカードを裏返す
+    if (maxDist < 10) {
+      resetVisualIndicators();
+      wrapper.style.transition = 'none';
+      wrapper.style.transform = 'translate3d(0px, 0px, 0) rotate(0deg)';
       toggleFlip();
       return;
     }
 
-    // 完全に手が離れた瞬間に、点Aとの最終位置関係で判定する
-    if (currentX > DEADZONE_X) {
-      triggerSwipeResult('right', currentY);
-    } else if (currentX < -DEADZONE_X) {
-      triggerSwipeResult('left', currentY);
+    const elapsed = performance.now() - startTime;
+    const isQuickFlick = elapsed <= FLICK_MAX_MS;
+
+    // 離した瞬間の最終座標で判定
+    if (dx > SWIPE_THRESHOLD || (isQuickFlick && dx > FLICK_THRESHOLD)) {
+      triggerSwipeResult('right', dy);
+    } else if (dx < -SWIPE_THRESHOLD || (isQuickFlick && dx < -FLICK_THRESHOLD)) {
+      triggerSwipeResult('left', dy);
     } else {
-      // 点Aの近くで手が離れたので元の位置に戻る
       snapBackToCenter();
     }
-  }
-
-  // --- タッチ操作（iPad / iPhone / Android） ---
-  const onTouchStart = (e) => {
-    if (isAnimatingOut) return;
-    if (e.target.closest('[data-no-flip], button, a, input')) return;
-
-    // まだ追跡中の指がなければ最初の1本目を基準点Aとして記録
-    if (activeTouchId === null && e.changedTouches.length > 0) {
-      const t = e.changedTouches[0];
-      activeTouchId = t.identifier;
-      beginDragAt(t.clientX, t.clientY);
-    }
   };
 
-  const onTouchMove = (e) => {
-    if (activeTouchId === null || !isDragging) return;
-    const t = [...e.touches].find(touch => touch.identifier === activeTouchId);
-    if (!t) return;
+  const onPointerUp = (e) => releasePointer(e, false);
+  const onPointerCancel = (e) => releasePointer(e, true);
 
-    if (e.cancelable) e.preventDefault();
-    updateDragAt(t.clientX, t.clientY);
-  };
+  wrapper.addEventListener('pointerdown', onPointerDown);
+  wrapper.addEventListener('pointermove', onPointerMove);
+  wrapper.addEventListener('pointerup', onPointerUp);
+  wrapper.addEventListener('pointercancel', onPointerCancel);
 
-  const onTouchEnd = (e) => {
-    if (activeTouchId === null) return;
-    const t = [...e.changedTouches].find(touch => touch.identifier === activeTouchId);
-    if (!t) return;
-
-    // 追跡していた指が画面から完全に離れたときだけ終了処理を行う
-    activeTouchId = null;
-    updateDragAt(t.clientX, t.clientY);
-    finishDragAt();
-  };
-
-  const onTouchCancel = (e) => {
-    if (activeTouchId === null) return;
-    const t = [...e.changedTouches].find(touch => touch.identifier === activeTouchId);
-    if (!t) return;
-
-    // まだ画面上に別の指が残っている場合は勝手に戻さない
-    if (e.touches && e.touches.length > 0) {
-      activeTouchId = e.touches[0].identifier;
-      return;
-    }
-    activeTouchId = null;
-    isDragging = false;
-    wrapper.classList.remove('is-dragging');
-    snapBackToCenter();
-  };
-
-  wrapper.addEventListener('touchstart', onTouchStart, { passive: true });
-  wrapper.addEventListener('touchmove', onTouchMove, { passive: false });
-  wrapper.addEventListener('touchend', onTouchEnd, { passive: true });
-  wrapper.addEventListener('touchcancel', onTouchCancel, { passive: true });
-
-  // --- マウス・Apple Pencil操作 ---
-  const onMouseDown = (e) => {
-    if (isAnimatingOut || activeTouchId !== null) return;
-    if (e.button !== 0) return;
-    if (e.target.closest('[data-no-flip], button, a, input')) return;
-
-    activeMouse = true;
-    beginDragAt(e.clientX, e.clientY);
-  };
-
-  const onMouseMove = (e) => {
-    if (!activeMouse || !isDragging) return;
-    updateDragAt(e.clientX, e.clientY);
-  };
-
-  const onMouseUp = (e) => {
-    if (!activeMouse) return;
-    activeMouse = false;
-    updateDragAt(e.clientX, e.clientY);
-    finishDragAt();
-  };
-
-  wrapper.addEventListener('mousedown', onMouseDown);
-  window.addEventListener('mousemove', onMouseMove);
-  window.addEventListener('mouseup', onMouseUp);
-
+  // キーボードショートカット
   const onKeyDown = (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -449,10 +432,12 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
 
   window.addEventListener('keydown', onKeyDown);
 
-  // カード切り替え・終了時に window リスナーも含めてすべて確実に解除
   activeCleanupFn = () => {
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('mouseup', onMouseUp);
+    wrapper.removeEventListener('touchmove', preventTouchScroll);
+    wrapper.removeEventListener('pointerdown', onPointerDown);
+    wrapper.removeEventListener('pointermove', onPointerMove);
+    wrapper.removeEventListener('pointerup', onPointerUp);
+    wrapper.removeEventListener('pointercancel', onPointerCancel);
     window.removeEventListener('keydown', onKeyDown);
   };
 
