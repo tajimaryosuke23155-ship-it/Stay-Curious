@@ -81,6 +81,16 @@ function computeTestSlowCorrectCards() {
     .sort((a, b) => b.timeMs - a.timeMs);
 }
 
+function hasActiveRangeFilter(filter) {
+  if (!filter) return false;
+  return Boolean(
+    String(filter.pageFrom || '').trim() ||
+    String(filter.pageTo || '').trim() ||
+    String(filter.questionQuery || '').trim() ||
+    (Array.isArray(filter.selectedTags) && filter.selectedTags.length > 0)
+  );
+}
+
 function finishTestEarlyByWholeTimeout() {
   stopAllStudyTimers();
   cleanupTestKeyHandler();
@@ -98,7 +108,8 @@ function finishTestEarlyByWholeTimeout() {
       modeLabel: `${testState.modeLabel}（時間終了）`,
       totalTimeMs: testState.totalTimeMs || 0,
       answeredCount: testState.answeredCount || 0,
-      slowCorrectCards: computeTestSlowCorrectCards()
+      slowCorrectCards: computeTestSlowCorrectCards(),
+      leaderboardParams: null
     },
     {
       onRetryWrong: () => {
@@ -106,13 +117,16 @@ function finishTestEarlyByWholeTimeout() {
           context: testState.context,
           allPoolCards: testState.allPoolCards,
           rangeFilter: testState.rangeFilter,
-          rangeSummary: testState.rangeSummary
+          rangeSummary: testState.rangeSummary,
+          isRetryWrong: true
         });
       },
       onRetryAll: () => {
         startTestSession(shuffleArray(testState.questions.map(q => q.card)), testState.format, {
           context: testState.context,
           allPoolCards: testState.allPoolCards,
+          limitVal: testState.limitVal,
+          scope: state.studyScope,
           rangeFilter: testState.rangeFilter,
           rangeSummary: testState.rangeSummary
         });
@@ -651,7 +665,7 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
   const weakCards = isFolder ? (state.folderWeakCards || []) : (state.weakCards || []);
   const weakIdSet = new Set(weakCards.map(c => c.id));
 
-  const baseCards = testState.rangeFilter
+  const baseCards = hasActiveRangeFilter(testState.rangeFilter)
     ? filterCardsByRangeAndTags(allCards, testState.rangeFilter)
     : [...allCards];
 
@@ -734,7 +748,8 @@ function startTestSession(cards, format, meta = {}) {
     context,
     allPoolCards,
     rangeFilter: meta.rangeFilter || null,
-    rangeSummary: meta.rangeSummary || ''
+    rangeSummary: meta.rangeSummary || '',
+    isRetryWrong: Boolean(meta.isRetryWrong)
   };
 
   const modeBadge = document.getElementById('study-mode-badge');
@@ -771,6 +786,17 @@ function renderTestQuestion() {
     updateTestProgressUI(total, total, 'bg-emerald-500');
     container.classList.remove('overflow-hidden');
     container.classList.add('overflow-y-auto');
+
+    const targetId = testState.context === 'folder'
+      ? state.currentFolder?.id
+      : state.currentDeck?.id;
+
+    const isStandardCategory =
+      Boolean(targetId) &&
+      !testState.isRetryWrong &&
+      !hasActiveRangeFilter(testState.rangeFilter) &&
+      state.studyScope === 'all';
+
     renderStudyResultScreen(
       container,
       {
@@ -780,7 +806,17 @@ function renderTestQuestion() {
         modeLabel: testState.modeLabel,
         totalTimeMs: testState.totalTimeMs || 0,
         answeredCount: testState.answeredCount || total,
-        slowCorrectCards: computeTestSlowCorrectCards()
+        slowCorrectCards: computeTestSlowCorrectCards(),
+        leaderboardParams: isStandardCategory ? {
+          targetType: testState.context,
+          targetId,
+          format: testState.format,
+          questionCount: total,
+          isReverse: Boolean(state.studyOptions.reverse),
+          totalTimeMs: testState.totalTimeMs || 0,
+          correctCount: testState.correctCount,
+          totalCount: total
+        } : null
       },
       {
         onRetryWrong: () => {
@@ -788,13 +824,16 @@ function renderTestQuestion() {
             context: testState.context,
             allPoolCards: testState.allPoolCards,
             rangeFilter: testState.rangeFilter,
-            rangeSummary: testState.rangeSummary
+            rangeSummary: testState.rangeSummary,
+            isRetryWrong: true
           });
         },
         onRetryAll: () => {
           startTestSession(shuffleArray(testState.questions.map(q => q.card)), testState.format, {
             context: testState.context,
             allPoolCards: testState.allPoolCards,
+            limitVal: testState.limitVal,
+            scope: state.studyScope,
             rangeFilter: testState.rangeFilter,
             rangeSummary: testState.rangeSummary
           });
