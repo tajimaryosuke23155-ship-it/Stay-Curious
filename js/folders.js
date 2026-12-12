@@ -6,6 +6,7 @@ import { updateUrlParams, showView, switchDashboardSubView, captureReturnContext
 import { startQuizSession } from './study.js';
 import { loadUserStarredCards, openStudySetupModal } from './studyOptions.js';
 import { sortByRecentUsage } from './recentTracker.js';
+import { renderUniversalDeckCard } from './universalCards.js';
 
 
 let cachedFolders = [];
@@ -298,21 +299,16 @@ export async function loadFolderDecksAndSelector(folderId) {
     const deck = row.decks;
     const isMine = deck.user_id === state.currentUser.id;
     const creatorName = state.profileCache[deck.user_id] || '作成者';
-    return `
-      <div onclick="window.openDeck('${deck.id}')" class="bg-white p-5 rounded-xl shadow border border-slate-100 hover:border-amber-300 hover:shadow-md cursor-pointer transition flex justify-between items-start gap-3">
-        <div>
-          <span class="text-xs font-bold px-2 py-0.5 rounded ${isMine ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}">
-            ${isMine ? '📚 マイ単語帳' : '⭐ ライブラリ'}
-          </span>
-          <h4 class="text-lg font-bold text-slate-800 mt-1">${escapeHtml(deck.title)}</h4>
-          <p class="text-xs text-indigo-600 font-semibold mt-0.5">${deck.textbook_name ? escapeHtml(deck.textbook_name) : '教科書未指定'}</p>
-          <button type="button" onclick="event.stopPropagation(); window.openCreatorPage('${deck.user_id}')" class="mt-2 inline-flex items-center gap-1 text-xs text-slate-600 hover:text-indigo-600 hover:underline font-medium">
-            👤 ${escapeHtml(creatorName)}
-          </button>
-        </div>
-        <button type="button" onclick="event.stopPropagation(); window.removeDeckFromFolder('${folderId}','${deck.id}')" class="text-xs bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded font-medium transition shrink-0">フォルダから外す</button>
-      </div>
-    `;
+    return renderUniversalDeckCard(deck, {
+      variant: isMine ? 'mine' : 'saved',
+      creatorName,
+      showCreator: true,
+      actionLabel: '開く →',
+      removeAction: {
+        label: 'フォルダから外す',
+        onClick: `window.removeDeckFromFolder('${folderId}', '${deck.id}')`
+      }
+    });
   }).join('');
 }
 
