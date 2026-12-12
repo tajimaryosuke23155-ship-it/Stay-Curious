@@ -31,6 +31,12 @@ import {
   stopQuestionTimerOnly
 } from './studyTimer.js';
 import { formatRaceTime } from './testLeaderboard.js';
+import {
+  playCorrectSound,
+  playWrongSound,
+  isSoundEnabled,
+  toggleSoundEnabled
+} from './soundEffects.js';
 
 let testState = {
   questions: [],
@@ -74,12 +80,36 @@ function getCurrentStopwatchMs() {
 function updateTestStopwatchUI() {
   const el = document.getElementById('test-stopwatch-value');
   if (!el) return;
-  el.textContent = formatStopwatchDisplay(getCurrentStopwatchMs());
+  const currentMs = getCurrentStopwatchMs();
+  el.textContent = formatStopwatchDisplay(currentMs);
+
+  // 自己ベストがある場合はペースに応じて文字色を変更（ベスト以内=エメラルド / 超過=アンバー）
+  if (testState.personalBestMs && testState.personalBestMs > 0) {
+    if (currentMs <= testState.personalBestMs) {
+      el.className = 'text-base sm:text-lg font-black font-mono tabular-nums tracking-tight text-emerald-300';
+    } else {
+      el.className = 'text-base sm:text-lg font-black font-mono tabular-nums tracking-tight text-amber-300';
+    }
+  }
+}
+
+function setStopwatchRunningVisual(isRunning) {
+  const dot = document.getElementById('test-stopwatch-dot');
+  const pausedTag = document.getElementById('test-stopwatch-paused');
+  if (dot) {
+    dot.className = isRunning
+      ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0'
+      : 'w-2 h-2 rounded-full bg-slate-500 shrink-0';
+  }
+  if (pausedTag) {
+    pausedTag.classList.toggle('hidden', isRunning);
+  }
 }
 
 function startTestStopwatch() {
   stopTestStopwatch();
   testQuestionStartedAt = performance.now();
+  setStopwatchRunningVisual(true);
   updateTestStopwatchUI();
   testStopwatchInterval = setInterval(updateTestStopwatchUI, 100);
 }
@@ -90,6 +120,7 @@ function pauseTestStopwatch() {
     testStopwatchInterval = null;
   }
   testQuestionStartedAt = null;
+  setStopwatchRunningVisual(false);
   updateTestStopwatchUI();
 }
 
@@ -129,6 +160,7 @@ async function fetchPersonalBestForCurrentTest(targetType, targetId, format, que
         bestEl.textContent = `BEST ${formatRaceTime(testState.personalBestMs)}`;
         bestEl.classList.remove('hidden');
       }
+      updateTestStopwatchUI();
     }
   } catch (err) {
     console.error('Failed to fetch personal best:', err);
@@ -172,6 +204,7 @@ function finishTestEarlyByWholeTimeout() {
   stopAllStudyTimers();
   stopTestStopwatch();
   cleanupTestKeyHandler();
+  playWrongSound();
   const container = document.getElementById('study-card-container');
   const total = testState.questions.length;
   updateTestProgressUI(testState.currentIndex, total, 'bg-amber-500');
@@ -228,10 +261,12 @@ function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
   if (isCorrect) {
     testState.correctCount++;
     testState.streakCount = (testState.streakCount || 0) + 1;
+    playCorrectSound(testState.streakCount);
     triggerTestCorrectEffect(container, testState.streakCount);
   } else {
     testState.streakCount = 0;
     testState.wrongCards.push(card);
+    playWrongSound();
   }
 }
 
@@ -873,6 +908,16 @@ function renderThreeWayExtraFeedback(card, fontClass) {
   `;
 }
 
+function bindSoundToggleButton() {
+  const btn = document.getElementById('test-sound-toggle-btn');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const enabled = toggleSoundEnabled();
+    btn.textContent = enabled ? '🔊' : '🔇';
+    btn.title = enabled ? '効果音ON（クリックでミュート）' : '効果音OFF（クリックでON）';
+  });
+}
+
 function renderTestQuestion() {
   cleanupTestKeyHandler();
   stopQuestionTimerOnly();
@@ -954,6 +999,7 @@ function renderTestQuestion() {
   const { card, qMode } = testState.questions[testState.currentIndex];
   const isStarred = state.starredCardIds.has(card.id);
   const fontClass = getFontClass(card.content?.font);
+  const soundOn = isSoundEnabled();
 
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
@@ -968,19 +1014,21 @@ function renderTestQuestion() {
     ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🔥 ${testState.streakCount}連続正解</span>`
     : '';
 
-  const stopwatchPillHtml = `
+  // 視認性を高めたハイコントラスト・大型ストップウォッチHUD
+  const stopwatchHudHtml = `
     <div id="test-stopwatch-badge" title="経過時間ストップウォッチ（解説表示中は一時停止）"
-      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200/90 text-slate-700 select-none">
-      <span class="text-xs leading-none">⏱</span>
-      <span id="test-stopwatch-value" class="text-xs font-extrabold font-mono tabular-nums text-slate-800">${formatStopwatchDisplay(testState.totalTimeMs || 0)}</span>
-      <span id="test-stopwatch-best" class="${testState.personalBestMs ? '' : 'hidden'} text-[10px] font-bold text-amber-700 bg-amber-100/90 px-1.5 py-0.2 rounded-full tabular-nums">
+      class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white shadow-sm border border-slate-700/80 select-none">
+      <span id="test-stopwatch-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+      <span id="test-stopwatch-value" class="text-base sm:text-lg font-black font-mono tabular-nums tracking-tight text-white">${formatStopwatchDisplay(testState.totalTimeMs || 0)}</span>
+      <span id="test-stopwatch-paused" class="hidden text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">PAUSE</span>
+      <span id="test-stopwatch-best" class="${testState.personalBestMs ? '' : 'hidden'} text-[11px] font-extrabold text-amber-300 bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 rounded-md tabular-nums">
         ${testState.personalBestMs ? `BEST ${formatRaceTime(testState.personalBestMs)}` : ''}
       </span>
     </div>
   `;
 
   const headerBar = `
-    <div class="shrink-0 flex justify-between items-center gap-2 mb-2 min-h-[36px]">
+    <div class="shrink-0 flex flex-wrap justify-between items-center gap-2 mb-3 min-h-[42px]">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         ${metaBadge}
         ${tagsBadges}
@@ -988,8 +1036,13 @@ function renderTestQuestion() {
         ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-violet-50 text-violet-600">⇄ 表裏反転</span>' : ''}
         ${streakBadge}
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        ${stopwatchPillHtml}
+      <div class="flex items-center gap-2 shrink-0 ml-auto">
+        ${stopwatchHudHtml}
+        <button type="button" id="test-sound-toggle-btn"
+          title="${soundOn ? '効果音ON（クリックでミュート）' : '効果音OFF（クリックでON）'}"
+          class="text-base leading-none p-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 transition">
+          ${soundOn ? '🔊' : '🔇'}
+        </button>
         <div id="study-question-timer-wrap" class="hidden inline-flex items-center justify-center"></div>
         <button type="button" data-star-card-id="${card.id}" onclick="window.handleToggleStar('${card.id}')"
           class="text-2xl leading-none p-1 rounded-lg transition ${isStarred ? 'text-amber-400' : 'text-slate-300 hover:text-amber-400'}">
@@ -1030,6 +1083,7 @@ function renderTestQuestion() {
       </div>
     `;
 
+    bindSoundToggleButton();
     startTestStopwatch();
 
     let answered = false;
@@ -1119,6 +1173,7 @@ function renderTestQuestion() {
       </div>
     `;
 
+    bindSoundToggleButton();
     startTestStopwatch();
 
     const revealAnswer = () => {
@@ -1164,6 +1219,7 @@ function renderTestQuestion() {
       </div>
     `;
 
+    bindSoundToggleButton();
     startTestStopwatch();
 
     const inputEl = document.getElementById('test-written-input');
@@ -1239,6 +1295,7 @@ function renderTestQuestion() {
       </div>
     `;
 
+    bindSoundToggleButton();
     startTestStopwatch();
 
     const selectedBox = document.getElementById('order-selected-box');
@@ -1310,6 +1367,7 @@ function renderTestQuestion() {
       </div>
     `;
 
+    bindSoundToggleButton();
     startTestStopwatch();
 
     const finishMultiTest = (forceFail = false) => {
@@ -1371,6 +1429,7 @@ function renderTestQuestion() {
       </div>
     `;
 
+    bindSoundToggleButton();
     startTestStopwatch();
 
     const finishClozeTest = (forceFail = false) => {
