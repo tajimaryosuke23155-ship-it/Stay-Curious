@@ -38,6 +38,8 @@ import {
   toggleSoundEnabled
 } from './soundEffects.js';
 
+const WRONG_PENALTY_MS = 5000; // 不正解1回あたりのペナルティー（+5.0秒）
+
 let testState = {
   questions: [],
   currentIndex: 0,
@@ -45,6 +47,7 @@ let testState = {
   streakCount: 0,
   wrongCards: [],
   totalTimeMs: 0,
+  penaltyTimeMs: 0,
   answeredCount: 0,
   timings: [],
   modeLabel: '📝 テスト',
@@ -90,6 +93,24 @@ function updateTestStopwatchUI() {
     } else {
       el.className = 'text-base sm:text-lg font-black font-mono tabular-nums tracking-tight text-amber-300';
     }
+  }
+}
+
+function triggerStopwatchPenaltyFlash(penaltyMs = WRONG_PENALTY_MS) {
+  const badge = document.getElementById('test-stopwatch-badge');
+  const penaltyEl = document.getElementById('test-stopwatch-penalty-pop');
+  if (badge) {
+    badge.classList.add('ring-2', 'ring-rose-500', 'bg-rose-950');
+    setTimeout(() => {
+      badge.classList.remove('ring-2', 'ring-rose-500', 'bg-rose-950');
+    }, 900);
+  }
+  if (penaltyEl) {
+    penaltyEl.textContent = `+${(penaltyMs / 1000).toFixed(1)}s`;
+    penaltyEl.classList.remove('hidden');
+    setTimeout(() => {
+      penaltyEl.classList.add('hidden');
+    }, 1600);
   }
 }
 
@@ -218,6 +239,7 @@ function finishTestEarlyByWholeTimeout() {
       wrongCards: testState.wrongCards,
       modeLabel: `${testState.modeLabel}（時間終了）`,
       totalTimeMs: testState.totalTimeMs || 0,
+      penaltyTimeMs: testState.penaltyTimeMs || 0,
       answeredCount: testState.answeredCount || 0,
       slowCorrectCards: computeTestSlowCorrectCards(),
       leaderboardParams: null
@@ -253,7 +275,10 @@ function finishTestEarlyByWholeTimeout() {
 
 function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
   const safeMs = typeof elapsedMs === 'number' && elapsedMs > 0 ? elapsedMs : 0;
-  testState.totalTimeMs = (testState.totalTimeMs || 0) + safeMs;
+  const penaltyMs = isCorrect ? 0 : WRONG_PENALTY_MS;
+
+  testState.totalTimeMs = (testState.totalTimeMs || 0) + safeMs + penaltyMs;
+  testState.penaltyTimeMs = (testState.penaltyTimeMs || 0) + penaltyMs;
   testState.answeredCount = (testState.answeredCount || 0) + 1;
   testState.timings.push({ card, isCorrect, timeMs: safeMs });
   pauseTestStopwatch();
@@ -267,6 +292,7 @@ function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
     testState.streakCount = 0;
     testState.wrongCards.push(card);
     playWrongSound();
+    triggerStopwatchPenaltyFlash(penaltyMs);
   }
 }
 
@@ -532,6 +558,11 @@ export function openTestSetupModal(context = 'deck') {
             <input type="checkbox" id="test-reverse-chk" ${state.studyOptions.reverse ? 'checked' : ''} class="rounded text-violet-600 focus:ring-violet-500">
             <span class="text-xs font-bold text-slate-700">⇄ 表裏反転</span>
           </label>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+          <span>🏆 タイムアタック公式ルール</span>
+          <span class="font-bold">正答率80%以上で登録 / 不正解は <strong>+5.0秒</strong> 加算</span>
         </div>
 
         <div class="pt-2 border-t border-slate-100 space-y-2.5">
@@ -855,6 +886,7 @@ function startTestSession(cards, format, meta = {}) {
     streakCount: 0,
     wrongCards: [],
     totalTimeMs: 0,
+    penaltyTimeMs: 0,
     answeredCount: 0,
     timings: [],
     modeLabel,
@@ -949,6 +981,7 @@ function renderTestQuestion() {
         wrongCards: testState.wrongCards,
         modeLabel: testState.modeLabel,
         totalTimeMs: testState.totalTimeMs || 0,
+        penaltyTimeMs: testState.penaltyTimeMs || 0,
         answeredCount: testState.answeredCount || total,
         slowCorrectCards: computeTestSlowCorrectCards(),
         leaderboardParams: isStandardCategory ? {
@@ -1014,12 +1047,12 @@ function renderTestQuestion() {
     ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🔥 ${testState.streakCount}連続正解</span>`
     : '';
 
-  // 視認性を高めたハイコントラスト・大型ストップウォッチHUD
   const stopwatchHudHtml = `
-    <div id="test-stopwatch-badge" title="経過時間ストップウォッチ（解説表示中は一時停止）"
-      class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white shadow-sm border border-slate-700/80 select-none">
+    <div id="test-stopwatch-badge" title="経過時間ストップウォッチ（不正解1回につき +5.0秒 加算）"
+      class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white shadow-sm border border-slate-700/80 select-none transition-colors duration-300">
       <span id="test-stopwatch-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
       <span id="test-stopwatch-value" class="text-base sm:text-lg font-black font-mono tabular-nums tracking-tight text-white">${formatStopwatchDisplay(testState.totalTimeMs || 0)}</span>
+      <span id="test-stopwatch-penalty-pop" class="hidden text-xs font-black px-2 py-0.5 rounded-md bg-rose-500 text-white animate-bounce tabular-nums">+5.0s</span>
       <span id="test-stopwatch-paused" class="hidden text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">PAUSE</span>
       <span id="test-stopwatch-best" class="${testState.personalBestMs ? '' : 'hidden'} text-[11px] font-extrabold text-amber-300 bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 rounded-md tabular-nums">
         ${testState.personalBestMs ? `BEST ${formatRaceTime(testState.personalBestMs)}` : ''}
@@ -1115,7 +1148,10 @@ function renderTestQuestion() {
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
-        <p class="font-bold text-base">${isTimeout ? '⏱ 時間切れ！' : isCorrect ? '🎉 正解！' : `❌ 不正解…${correct.text ? ` 正解は「${escapeHtml(correct.text)}」` : ' 緑枠が正解です'}`}</p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-bold text-base">${isTimeout ? '⏱ 時間切れ！' : isCorrect ? '🎉 正解！' : `❌ 不正解…${correct.text ? ` 正解は「${escapeHtml(correct.text)}」` : ' 緑枠が正解です'}`}</p>
+          ${!isCorrect ? `<span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">⏱ ペナルティー +${(WRONG_PENALTY_MS / 1000).toFixed(1)}秒</span>` : ''}
+        </div>
         ${renderCardImageHtml(card.content.backImage, 'max-h-32')}
         ${renderThreeWayExtraFeedback(card, fontClass)}
       `;
@@ -1167,7 +1203,7 @@ function renderTestQuestion() {
           👀 答えの画像を表示する
         </button>
         <div id="image-self-judge-btns" class="hidden grid grid-cols-2 gap-3">
-          <button id="image-self-wrong-btn" type="button" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-3.5 rounded-xl transition">× 間違えた</button>
+          <button id="image-self-wrong-btn" type="button" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-3.5 rounded-xl transition">× 間違えた (+5秒)</button>
           <button id="image-self-correct-btn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl transition">○ 正解した</button>
         </div>
       </div>
@@ -1242,7 +1278,10 @@ function renderTestQuestion() {
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
       fb.innerHTML = `
-        <p class="font-bold text-base">${isTimeout ? '⏱ 時間切れ！' : isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-bold text-base">${isTimeout ? '⏱ 時間切れ！' : isCorrect ? '🎉 正解！' : '❌ 不正解'}</p>
+          ${!isCorrect ? `<span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">⏱ ペナルティー +${(WRONG_PENALTY_MS / 1000).toFixed(1)}秒</span>` : ''}
+        </div>
         ${plainAnswer ? `<p class="text-sm mt-1">正解: <strong>${escapeHtml(plainAnswer)}</strong></p>` : ''}
         ${renderCardImageHtml(card.content.backImage, 'max-h-32')}
         ${renderThreeWayExtraFeedback(card, fontClass)}
@@ -1327,7 +1366,13 @@ function renderTestQuestion() {
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
-      fb.innerHTML = `<p class="font-bold text-base">${forceFail ? '⏱ 時間切れ！' : isCorrect ? '🎉 正解！' : '❌ 不正解…'}</p><p class="text-sm mt-1">正しい順番: ${card.content.items.map(escapeHtml).join(' → ')}</p>`;
+      fb.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-bold text-base">${forceFail ? '⏱ 時間切れ！' : isCorrect ? '🎉 正解！' : '❌ 不正解…'}</p>
+          ${!isCorrect ? `<span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">⏱ ペナルティー +${(WRONG_PENALTY_MS / 1000).toFixed(1)}秒</span>` : ''}
+        </div>
+        <p class="text-sm mt-1">正しい順番: ${card.content.items.map(escapeHtml).join(' → ')}</p>
+      `;
       document.getElementById('order-reset-btn').classList.add('hidden');
       document.getElementById('order-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
@@ -1391,7 +1436,13 @@ function renderTestQuestion() {
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
-      fb.innerHTML = `<p class="font-bold text-base">${forceFail ? '⏱ 時間切れ！' : isCorrect ? '🎉 完答・正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${card.content.answers.map(escapeHtml).join(' / ')}</p>`;
+      fb.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-bold text-base">${forceFail ? '⏱ 時間切れ！' : isCorrect ? '🎉 完答・正解！' : '❌ 不正解'}</p>
+          ${!isCorrect ? `<span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">⏱ ペナルティー +${(WRONG_PENALTY_MS / 1000).toFixed(1)}秒</span>` : ''}
+        </div>
+        <p class="text-sm mt-1">正解: ${card.content.answers.map(escapeHtml).join(' / ')}</p>
+      `;
       document.getElementById('multi-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
@@ -1447,7 +1498,13 @@ function renderTestQuestion() {
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
-      fb.innerHTML = `<p class="font-bold text-base">${forceFail ? '⏱ 時間切れ！' : isCorrect ? '🎉 全空欄正解！' : '❌ 不正解'}</p><p class="text-sm mt-1">正解: ${answers.map((a, i) => `(${i + 1}) ${escapeHtml(a)}`).join(' / ')}</p>`;
+      fb.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="font-bold text-base">${forceFail ? '⏱ 時間切れ！' : isCorrect ? '🎉 全空欄正解！' : '❌ 不正解'}</p>
+          ${!isCorrect ? `<span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-600 text-white">⏱ ペナルティー +${(WRONG_PENALTY_MS / 1000).toFixed(1)}秒</span>` : ''}
+        </div>
+        <p class="text-sm mt-1">正解: ${answers.map((a, i) => `(${i + 1}) ${escapeHtml(a)}`).join(' / ')}</p>
+      `;
       document.getElementById('cloze-submit-btn').classList.add('hidden');
       document.getElementById('test-next-btn').classList.remove('hidden');
     };
