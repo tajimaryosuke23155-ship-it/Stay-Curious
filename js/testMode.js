@@ -2,7 +2,13 @@
 import { escapeHtml } from './config.js';
 import { state } from './state.js';
 import { showView } from './router.js';
-import { recordLearningLog, exitStudyToOrigin, syncLiveStudySettingsUI } from './study.js';
+import {
+  recordLearningLog,
+  exitStudyToOrigin,
+  syncLiveStudySettingsUI,
+  beginQuestionResponseTimer,
+  consumeQuestionResponseTimeMs
+} from './study.js';
 import {
   prepareCardsForStudy,
   renderStudyResultScreen,
@@ -31,6 +37,9 @@ let testState = {
   correctCount: 0,
   streakCount: 0,
   wrongCards: [],
+  totalTimeMs: 0,
+  answeredCount: 0,
+  timings: [],
   modeLabel: '📝 テスト',
   format: 'choice',
   limitVal: 'all',
@@ -62,6 +71,16 @@ function updateTestProgressUI(currentIndex, total, accentColorClass = 'bg-violet
   }
 }
 
+function computeTestSlowCorrectCards() {
+  const correctTimings = (testState.timings || []).filter(t => t.isCorrect && t.timeMs > 0);
+  if (correctTimings.length < 2) return [];
+  const avgMs = correctTimings.reduce((acc, t) => acc + t.timeMs, 0) / correctTimings.length;
+  const thresholdMs = Math.max(5000, avgMs * 1.5);
+  return correctTimings
+    .filter(t => t.timeMs >= thresholdMs)
+    .sort((a, b) => b.timeMs - a.timeMs);
+}
+
 function finishTestEarlyByWholeTimeout() {
   stopAllStudyTimers();
   cleanupTestKeyHandler();
@@ -76,7 +95,10 @@ function finishTestEarlyByWholeTimeout() {
       totalCount: total,
       correctCount: testState.correctCount,
       wrongCards: testState.wrongCards,
-      modeLabel: `${testState.modeLabel}（時間終了）`
+      modeLabel: `${testState.modeLabel}（時間終了）`,
+      totalTimeMs: testState.totalTimeMs || 0,
+      answeredCount: testState.answeredCount || 0,
+      slowCorrectCards: computeTestSlowCorrectCards()
     },
     {
       onRetryWrong: () => {
@@ -104,7 +126,12 @@ function finishTestEarlyByWholeTimeout() {
   });
 }
 
-function handleTestAnswerOutcome(card, isCorrect, container) {
+function handleTestAnswerOutcome(card, isCorrect, container, elapsedMs = null) {
+  const safeMs = typeof elapsedMs === 'number' && elapsedMs > 0 ? elapsedMs : 0;
+  testState.totalTimeMs = (testState.totalTimeMs || 0) + safeMs;
+  testState.answeredCount = (testState.answeredCount || 0) + 1;
+  testState.timings.push({ card, isCorrect, timeMs: safeMs });
+
   if (isCorrect) {
     testState.correctCount++;
     testState.streakCount = (testState.streakCount || 0) + 1;
@@ -139,6 +166,7 @@ function generateChoices(targetCard, allCards) {
 
   allCards.forEach(rawCard => {
     if (rawCard.id === targetCard.id) return;
+
     let resolved = rawCard;
     if (rawCard.card_type === 'three_way') {
       resolved = resolveThreeWayCard(rawCard, { reverse: isReversed, threeWayPair });
@@ -167,6 +195,7 @@ function generateChoices(targetCard, allCards) {
 
   const uniqueDistractors = shuffleArray([...poolMap.values()]).slice(0, 3);
   const correctChoice = { ...correct, isCorrect: true };
+
   return {
     correct,
     choices: shuffleArray([correctChoice, ...uniqueDistractors])
@@ -290,8 +319,10 @@ export function openTestSetupModal(context = 'deck') {
         </h3>
         <button type="button" id="close-test-modal-btn" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">✕</button>
       </div>
+
       <div class="space-y-4 text-sm">
         ${rangeSectionHtml}
+
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">1. 出題対象を選択</label>
           <div class="space-y-1.5">
@@ -318,7 +349,9 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
+
         ${threeWayHtml}
+
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">2. 出題形式</label>
           <div class="grid grid-cols-3 gap-2">
@@ -342,6 +375,7 @@ export function openTestSetupModal(context = 'deck') {
             </label>
           </div>
         </div>
+
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">3. 出題数</label>
           <div class="grid grid-cols-4 gap-2">
@@ -360,6 +394,7 @@ export function openTestSetupModal(context = 'deck') {
             `).join('')}
           </div>
         </div>
+
         <div class="grid grid-cols-2 gap-2 pt-1">
           <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer select-none">
             <input type="checkbox" id="test-shuffle-chk" checked class="rounded text-violet-600 focus:ring-violet-500">
@@ -371,7 +406,6 @@ export function openTestSetupModal(context = 'deck') {
           </label>
         </div>
 
-        <!-- テスト用タイマー設定（プリセット＋自由入力） -->
         <div class="pt-2 border-t border-slate-100 space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="text-xs font-extrabold text-slate-700">⏱ 制限時間タイマー（任意・併用可）</span>
@@ -415,6 +449,7 @@ export function openTestSetupModal(context = 'deck') {
           </div>
         </div>
       </div>
+
       <div class="flex gap-2 pt-2">
         <button type="button" id="cancel-test-modal-btn" class="w-1/3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">キャンセル</button>
         <button type="button" id="confirm-start-test-btn" class="w-2/3 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:bg-slate-300 text-white text-xs font-bold shadow transition">
@@ -560,7 +595,6 @@ export function openTestSetupModal(context = 'deck') {
   const closeModal = () => modal.classList.add('hidden');
   document.getElementById('close-test-modal-btn').onclick = closeModal;
   document.getElementById('cancel-test-modal-btn').onclick = closeModal;
-
   document.getElementById('confirm-start-test-btn').onclick = () => {
     const format = modal.querySelector('input[name="test-format"]:checked').value;
     const scope = modal.querySelector('input[name="test-scope"]:checked').value;
@@ -637,6 +671,7 @@ export function applyLiveTestSettings(newScope = state.studyScope) {
     threeWayPair: state.studyOptions.threeWayPair || 'ab'
   });
   const limit = testState.limitVal === 'all' ? prepared.length : Math.min(parseInt(testState.limitVal, 10), prepared.length);
+
   startTestSession(prepared.slice(0, limit), testState.format, {
     context: testState.context,
     allPoolCards: allCards,
@@ -654,6 +689,7 @@ function startTestSession(cards, format, meta = {}) {
 
   const context = meta.context || state.studyContext || 'deck';
   const allPoolCards = meta.allPoolCards || (context === 'folder' ? state.folderAllCards : state.currentCards) || [];
+
   state.studyContext = context;
   state.studyActivityType = 'test';
   if (meta.scope) state.studyScope = meta.scope;
@@ -689,6 +725,9 @@ function startTestSession(cards, format, meta = {}) {
     correctCount: 0,
     streakCount: 0,
     wrongCards: [],
+    totalTimeMs: 0,
+    answeredCount: 0,
+    timings: [],
     modeLabel,
     format,
     limitVal: meta.limitVal || 'all',
@@ -738,7 +777,10 @@ function renderTestQuestion() {
         totalCount: total,
         correctCount: testState.correctCount,
         wrongCards: testState.wrongCards,
-        modeLabel: testState.modeLabel
+        modeLabel: testState.modeLabel,
+        totalTimeMs: testState.totalTimeMs || 0,
+        answeredCount: testState.answeredCount || total,
+        slowCorrectCards: computeTestSlowCorrectCards()
       },
       {
         onRetryWrong: () => {
@@ -778,20 +820,16 @@ function renderTestQuestion() {
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '<span></span>';
-
   const tagsBadges = Array.isArray(card.tags) && card.tags.length > 0
     ? card.tags.map(t => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`).join('')
     : '';
-
   const threeWayBadge = card._threeWayMeta
     ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
     : '';
-
   const streakBadge = testState.streakCount >= 2
     ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">🔥 ${testState.streakCount}連続正解</span>`
     : '';
 
-  // Appleタイマー風円グラフスロットを星ボタンの隣に配置
   const headerBar = `
     <div class="shrink-0 flex justify-between items-center mb-2 min-h-[36px]">
       <div class="flex flex-wrap items-center gap-1.5">
@@ -811,10 +849,11 @@ function renderTestQuestion() {
     </div>
   `;
 
+  beginQuestionResponseTimer();
+
   if (card.card_type === 'basic' && qMode === 'choice') {
     const { correct, choices } = generateChoices(card, testState.allPoolCards);
     const hasImageChoices = choices.some(c => c.image);
-
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
@@ -843,16 +882,17 @@ function renderTestQuestion() {
 
     let answered = false;
     const buttons = [...container.querySelectorAll('.test-choice-btn')];
+
     const submitChoice = (selectedIdx, isTimeout = false) => {
       if (answered) return;
       answered = true;
       stopQuestionTimerOnly();
-
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const picked = selectedIdx >= 0 ? choices[selectedIdx] : null;
       const isCorrect = !isTimeout && Boolean(picked && picked.isCorrect);
 
-      handleTestAnswerOutcome(card, isCorrect, container);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
+      handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
 
       buttons.forEach((btn, idx) => {
         btn.disabled = true;
@@ -897,7 +937,6 @@ function renderTestQuestion() {
       }
     };
     document.addEventListener('keydown', activeTestKeyHandler);
-
     startPerQuestionTimer({ onQuestionTimeout: () => submitChoice(-1, true) });
     return;
   }
@@ -939,14 +978,15 @@ function renderTestQuestion() {
 
     const finishSelfJudge = (isCorrect) => {
       stopQuestionTimerOnly();
-      handleTestAnswerOutcome(card, isCorrect, container);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
+      const elapsedMs = consumeQuestionResponseTimeMs();
+      handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
       testState.currentIndex++;
       renderTestQuestion();
     };
+
     document.getElementById('image-self-wrong-btn').addEventListener('click', () => finishSelfJudge(false));
     document.getElementById('image-self-correct-btn').addEventListener('click', () => finishSelfJudge(true));
-
     startPerQuestionTimer({ onQuestionTimeout: revealAnswer });
     return;
   }
@@ -977,13 +1017,13 @@ function renderTestQuestion() {
       if (inputEl.disabled) return;
       const userVal = inputEl.value.trim();
       if (!isTimeout && !userVal) return alert('答えを入力してください');
-
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
+
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = !isTimeout && normalize(userVal) === normalize(plainAnswer);
-
-      handleTestAnswerOutcome(card, isCorrect, container);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
+      handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
 
       inputEl.disabled = true;
       const fb = document.getElementById('test-feedback-box');
@@ -1010,6 +1050,7 @@ function renderTestQuestion() {
       testState.currentIndex++;
       renderTestQuestion();
     });
+
     activeTestKeyHandler = (e) => {
       if (inputEl.disabled && e.key === 'Enter') {
         e.preventDefault();
@@ -1018,7 +1059,6 @@ function renderTestQuestion() {
       }
     };
     document.addEventListener('keydown', activeTestKeyHandler);
-
     startPerQuestionTimer({ onQuestionTimeout: () => submitWritten(true) });
     return;
   }
@@ -1026,7 +1066,6 @@ function renderTestQuestion() {
   if (card.card_type === 'order') {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
-
     container.innerHTML = `
       <div class="max-w-4xl w-full mx-auto flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
         ${headerBar}
@@ -1066,11 +1105,10 @@ function renderTestQuestion() {
 
     const finishOrderTest = (forceFail = false) => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const isCorrect = !forceFail && selectedOrder.length === shuffled.length && selectedOrder.map(idx => shuffled[idx]).every((val, i) => val === card.content.items[i]);
-
-      handleTestAnswerOutcome(card, isCorrect, container);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
-
+      handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
       fb.className = `mt-4 p-3.5 rounded-xl ${isCorrect ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-800 border border-rose-200'}`;
@@ -1086,7 +1124,6 @@ function renderTestQuestion() {
       finishOrderTest(false);
     });
     document.getElementById('test-next-btn').addEventListener('click', () => { testState.currentIndex++; renderTestQuestion(); });
-
     startPerQuestionTimer({ onQuestionTimeout: () => finishOrderTest(true) });
     return;
   }
@@ -1117,6 +1154,7 @@ function renderTestQuestion() {
 
     const finishMultiTest = (forceFail = false) => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const remaining = card.content.answers.map(normalize);
@@ -1129,10 +1167,8 @@ function renderTestQuestion() {
         }
       }
       const isCorrect = ok && remaining.length === 0;
-
-      handleTestAnswerOutcome(card, isCorrect, container);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
-
+      handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const fb = document.getElementById('test-feedback-box');
       fb.classList.remove('hidden');
@@ -1148,7 +1184,6 @@ function renderTestQuestion() {
       finishMultiTest(false);
     });
     document.getElementById('test-next-btn').addEventListener('click', () => { testState.currentIndex++; renderTestQuestion(); });
-
     startPerQuestionTimer({ onQuestionTimeout: () => finishMultiTest(true) });
     return;
   }
@@ -1178,13 +1213,12 @@ function renderTestQuestion() {
 
     const finishClozeTest = (forceFail = false) => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = !forceFail && inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
-
-      handleTestAnswerOutcome(card, isCorrect, container);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
-
+      handleTestAnswerOutcome(card, isCorrect, container, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
       inputs.forEach((el, idx) => {
         el.disabled = true;
         el.classList.add(normalize(el.value) === normalize(answers[idx]) ? 'bg-emerald-200' : 'bg-rose-200');
@@ -1203,7 +1237,6 @@ function renderTestQuestion() {
       finishClozeTest(false);
     });
     document.getElementById('test-next-btn').addEventListener('click', () => { testState.currentIndex++; renderTestQuestion(); });
-
     startPerQuestionTimer({ onQuestionTimeout: () => finishClozeTest(true) });
   }
 }
