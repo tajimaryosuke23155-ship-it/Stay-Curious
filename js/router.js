@@ -6,7 +6,6 @@ let routeHandlers = {
   openDeckByShareId: null,
   openCreatorPage: null,
   openClassPage: null,
-  joinClassByCode: null,
   openFolderPage: null
 };
 
@@ -27,7 +26,6 @@ export function getInitialRouteFromUrl() {
     mode: params.get('mode'),
     creatorId: params.get('creator'),
     classId: params.get('class'),
-    joinCode: params.get('join'),
     folderId: params.get('folder')
   };
 }
@@ -143,7 +141,7 @@ export function applyReturnButtonLabel(btnId, fallbackLabel) {
 export async function navigateBackSmart(fallbackLibTab = 'sets') {
   if (!state.currentUser) return;
   const ctx = returnContext;
-  returnContext = null; // 1回戻ったらクリア
+  returnContext = null;
 
   if (ctx) {
     if (ctx.type === 'class' && ctx.id && routeHandlers.openClassPage) {
@@ -190,7 +188,6 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
     }
   }
 
-  // フォールバック：指定のライブラリタブ（またはホーム）へ
   state.currentDeck = null;
   state.currentClass = null;
   state.currentFolder = null;
@@ -204,7 +201,6 @@ export async function navigateBackSmart(fallbackLibTab = 'sets') {
 }
 
 export function switchDashboardSubView(subView = 'home', syncUrl = false, replace = false, extraParams = {}) {
-  // 旧URLの classes / explore も自動的に統合ライブラリへ誘導
   let target = subView || 'home';
   if (target === 'classes') {
     target = 'library';
@@ -275,6 +271,7 @@ export function showView(viewName) {
     class: 'class-detail-section',
     folder: 'folder-detail-section'
   };
+
   const targetEl = document.getElementById(targetMap[viewName]);
   if (targetEl) targetEl.classList.remove('hidden');
 
@@ -289,9 +286,7 @@ export function initRouterEvents() {
     if (!state.currentUser) return;
     returnContext = null;
     const route = getInitialRouteFromUrl();
-    if (route.joinCode && routeHandlers.joinClassByCode) {
-      await routeHandlers.joinClassByCode(route.joinCode, true);
-    } else if (route.classId && routeHandlers.openClassPage) {
+    if (route.classId && routeHandlers.openClassPage) {
       await routeHandlers.openClassPage(route.classId, true, true);
     } else if (route.folderId && routeHandlers.openFolderPage) {
       await routeHandlers.openFolderPage(route.folderId, true, true);
@@ -324,7 +319,6 @@ export function initRouterEvents() {
   document.getElementById('folder-back-btn')?.addEventListener('click', () => navigateBackSmart('folders'));
   document.getElementById('creator-back-btn')?.addEventListener('click', () => navigateBackSmart('home'));
 
-  // フッター内のナビゲーションリンク
   document.querySelectorAll('[data-footer-nav]').forEach(btn => {
     btn.addEventListener('click', async () => {
       if (!state.currentUser) {
