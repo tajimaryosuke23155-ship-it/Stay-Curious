@@ -1,6 +1,7 @@
 // js/testLeaderboard.js
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
+import { triggerNewRecordEffect } from './studyEffects.js';
 
 export function formatRaceTime(ms = 0) {
   const safeMs = Math.max(0, Math.round(Number(ms) || 0));
@@ -31,10 +32,6 @@ function getCurrentUserLabel() {
   );
 }
 
-/**
- * テスト完了時の自己ベスト判定＆保存、および同条件のランキング取得
- * ※正答率80%以上を公式タイムとして記録（連打による不正タイム防止）
- */
 export async function submitAndFetchTestRecord({
   targetType = 'deck',
   targetId,
@@ -51,9 +48,8 @@ export async function submitAndFetchTestRecord({
 
   const uid = state.currentUser.id;
   const accuracyPct = Math.round((correctCount / totalCount) * 100);
-  const isQualified = accuracyPct >= 80; // 80%以上で公式記録登録
+  const isQualified = accuracyPct >= 80;
 
-  // 1. 既存の自己ベスト取得
   const { data: existingRows } = await supabaseClient
     .from('test_records')
     .select('*')
@@ -103,7 +99,6 @@ export async function submitAndFetchTestRecord({
     }
   }
 
-  // 2. 同じ条件（デッキ/フォルダ × 出題形式 × 出題数 × 表裏反転）の全ユーザー記録を取得
   const { data: leaderboardRows } = await supabaseClient
     .from('test_records')
     .select('user_id, best_time_ms, accuracy_pct, correct_count, user_display_name, updated_at')
@@ -138,9 +133,6 @@ export async function submitAndFetchTestRecord({
   };
 }
 
-/**
- * リザルト画面内の指定コンテナに自己ベスト＆ランキング比較カードを非同期描画する
- */
 export async function mountTestLeaderboardPanel(mountEl, params) {
   if (!mountEl) return;
   mountEl.innerHTML = `
@@ -169,6 +161,11 @@ export async function mountTestLeaderboardPanel(mountEl, params) {
       topEntries,
       currentUserId
     } = result;
+
+    // 自己ベスト更新時はゴールドの紙吹雪エフェクトを発火！
+    if (isNewBest) {
+      triggerNewRecordEffect(mountEl);
+    }
 
     let personalBannerHtml = '';
     if (!isQualified) {
@@ -268,6 +265,109 @@ export async function mountTestLeaderboardPanel(mountEl, params) {
     `;
   } catch (err) {
     console.error('Leaderboard error:', err);
+    mountEl.innerHTML = '';
+  }
+}
+
+/**
+ * デッキ詳細画面（またはフォルダ詳細画面）に自分の自己ベスト＆1位記録一覧を描画する
+ */
+export async function renderTargetBestRecordsPanel(mountEl, { targetType = 'deck', targetId }) {
+  if (!mountEl || !targetId || !state.currentUser) {
+    if (mountEl) mountEl.innerHTML = '';
+    return;
+  }
+
+  try {
+    const uid = state.currentUser.id;
+    const { data: rows, error } = await supabaseClient
+      .from('test_records')
+      .select('user_id, format, question_count, is_reverse, best_time_ms, accuracy_pct, user_display_name')
+      .eq('target_type', targetType)
+      .eq('target_id', targetId)
+      .order('best_time_ms', { ascending: true });
+
+    if (error || !rows || rows.length === 0) {
+      mountEl.innerHTML = '';
+      return;
+    }
+
+    // カテゴリ（format × question_count × is_reverse）ごとに集計
+    const categoryMap = new Map();
+    rows.forEach(row => {
+      const key = `${row.format}__${row.question_count}__${row.is_reverse ? '1' : '0'}`;
+      if (!categoryMap.has(key)) {
+        categoryMap.set(key, {
+          format: row.format,
+          questionCount: row.question_count,
+          isReverse: Boolean(row.is_reverse),
+          entries: []
+        });
+      }
+      categoryMap.get(key).entries.push(row);
+    });
+
+    const categories = [...categoryMap.values()];
+    if (categories.length === 0) {
+      mountEl.innerHTML = '';
+      return;
+    }
+
+    mountEl.innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+            <span>🏆 テストタイム記録（自己ベスト・部門別）</span>
+          </h4>
+          <span class="text-[11px] text-slate-400">正答率80%以上の公式記録</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          ${categories.map(cat => {
+            const topEntry = cat.entries[0];
+            const myIndex = cat.entries.findIndex(e => e.user_id === uid);
+            const myEntry = myIndex >= 0 ? cat.entries[myIndex] : null;
+            const myRank = myIndex >= 0 ? myIndex + 1 : null;
+            const totalPlayers = cat.entries.length;
+            const catTitle = `${getFormatLabel(cat.format)} ・ ${cat.questionCount}問${cat.isReverse ? ' ・ ⇄反転' : ''}`;
+
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between gap-1.5">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[11px] font-bold text-violet-800 bg-violet-100/80 px-2 py-0.5 rounded-md truncate">
+                    ${escapeHtml(catTitle)}
+                  </span>
+                  ${myRank ? `<span class="text-[10px] font-extrabold text-slate-500 shrink-0">${myRank}位/${totalPlayers}人</span>` : `<span class="text-[10px] text-slate-400 shrink-0">${totalPlayers}人参加</span>`}
+                </div>
+                ${myEntry ? `
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[11px] font-bold text-slate-500">自己ベスト</span>
+                    <div class="flex items-center gap-1.5 tabular-nums">
+                      <span class="text-sm font-black text-slate-900">${formatRaceTime(myEntry.best_time_ms)}</span>
+                      <span class="text-[10px] font-bold px-1.5 py-0.2 rounded ${myEntry.accuracy_pct === 100 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200/70 text-slate-600'}">
+                        ${myEntry.accuracy_pct === 100 ? '👑100%' : `${myEntry.accuracy_pct}%`}
+                      </span>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[11px] text-slate-400">あなたの記録</span>
+                    <span class="text-xs font-bold text-slate-400">未挑戦</span>
+                  </div>
+                `}
+                ${topEntry && (!myEntry || topEntry.user_id !== uid) ? `
+                  <div class="text-[10px] text-amber-800 bg-amber-50/90 border border-amber-200/60 px-2 py-0.5 rounded flex justify-between items-center tabular-nums">
+                    <span class="truncate">🥇 ${escapeHtml(topEntry.user_display_name || '1位')}</span>
+                    <span class="font-extrabold ml-1 shrink-0">${formatRaceTime(topEntry.best_time_ms)}</span>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    console.error('Failed to render target best records:', err);
     mountEl.innerHTML = '';
   }
 }
