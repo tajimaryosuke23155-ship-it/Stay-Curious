@@ -10,6 +10,8 @@ let calendarEvents = [];
 let userRemindersMap = new Map(); // event_id -> reminder object
 let userClasses = [];
 let userDecks = [];
+let studyCountByDate = {}; // 'YYYY-MM-DD' -> solved count
+let deckProgressCache = new Map(); // deckId -> { totalCards, weakOrUnstudiedCount }
 let activeCategoryFilter = 'all';
 
 const CATEGORY_META = {
@@ -93,11 +95,49 @@ function getFilteredEvents() {
 }
 
 /**
+ * 紐づけ単語帳の進捗（全枚数・未習熟枚数）を取得して逆算ペースを計算
+ */
+async function ensureLinkedDeckProgress(deckIds) {
+  const uniqueIds = [...new Set((deckIds || []).filter(Boolean))].filter(id => !deckProgressCache.has(id));
+  if (uniqueIds.length === 0 || !state.currentUser) return;
+
+  const { data: cards } = await supabaseClient
+    .from('cards')
+    .select('id, deck_id')
+    .in('deck_id', uniqueIds);
+
+  const cardsList = cards || [];
+  const cardIds = cardsList.map(c => c.id);
+
+  let logsList = [];
+  if (cardIds.length > 0) {
+    const { data: logs } = await supabaseClient
+      .from('learning_logs')
+      .select('card_id, is_correct, reviewed_at')
+      .eq('user_id', state.currentUser.id)
+      .in('card_id', cardIds)
+      .order('reviewed_at', { ascending: false });
+    logsList = logs || [];
+  }
+
+  const latestByCard = new Map();
+  logsList.forEach(l => {
+    if (!latestByCard.has(l.card_id)) latestByCard.set(l.card_id, l.is_correct);
+  });
+
+  uniqueIds.forEach(dId => {
+    const dCards = cardsList.filter(c => c.deck_id === dId);
+    const totalCards = dCards.length;
+    const unmastered = dCards.filter(c => latestByCard.get(c.id) !== true).length;
+    deckProgressCache.set(dId, { totalCards, unmastered });
+  });
+}
+
+/**
  * カレンダーデータと関連マスタを取得して描画
  */
 export async function refreshCalendar(jumpToDateStr = null) {
   if (!state.currentUser) return;
-
   if (jumpToDateStr) {
     selectedDateStr = jumpToDateStr;
     const d = new Date(`${jumpToDateStr}T00:00:00`);
@@ -107,17 +147,34 @@ export async function refreshCalendar(jumpToDateStr = null) {
     }
   }
 
-  const [evRes, remRes, clsRes, deckRes] = await Promise.all([
+  // 直近180日分の学習ログも取得し、カレンダーの日付セルに学習数を反映
+  const sinceDate = new Date();
+  sinceDate.setDate(sinceDate.getDate() - 180);
+
+  const [evRes, remRes, clsRes, deckRes, logsRes] = await Promise.all([
     supabaseClient.from('calendar_events').select('*').order('start_date', { ascending: true }),
     supabaseClient.from('event_reminders').select('*').eq('user_id', state.currentUser.id),
     supabaseClient.from('class_members').select('class_id, classes(id, name)').eq('user_id', state.currentUser.id),
-    supabaseClient.from('decks').select('id, title').eq('user_id', state.currentUser.id).order('created_at', { ascending: false })
+    supabaseClient.from('decks').select('id, title').eq('user_id', state.currentUser.id).order('created_at', { ascending: false }),
+    supabaseClient.from('learning_logs').select('reviewed_at').eq('user_id', state.currentUser.id).gte('reviewed_at', sinceDate.toISOString())
   ]);
 
   calendarEvents = evRes.data || [];
   userRemindersMap = new Map((remRes.data || []).map(r => [r.event_id, r]));
   userClasses = (clsRes.data || []).map(m => m.classes).filter(Boolean);
   userDecks = deckRes.data || [];
+
+  const counts = {};
+  (logsRes.data || []).forEach(row => {
+    if (!row.reviewed_at) return;
+    const dStr = getLocalDateStr(new Date(row.reviewed_at));
+    counts[dStr] = (counts[dStr] || 0) + 1;
+  });
+  studyCountByDate = counts;
+
+  deckProgressCache.clear();
+  const linkedIds = calendarEvents.map(e => e.linked_deck_id).filter(Boolean);
+  await ensureLinkedDeckProgress(linkedIds);
 
   renderUpcomingCountdown();
   renderCalendarGrid();
@@ -130,21 +187,18 @@ export async function refreshCalendar(jumpToDateStr = null) {
 function renderUpcomingCountdown() {
   const box = document.getElementById('calendar-upcoming-banner');
   if (!box) return;
-
   const todayStr = getLocalDateStr(new Date());
   const pinnedId = getPinnedHomeEventId();
-
   const futureEvents = calendarEvents.filter(e => e.end_date >= todayStr);
-  const pinnedEv = pinnedId ? futureEvents.find(e => e.id === pinnedId) : null;
 
+  const pinnedEv = pinnedId ? futureEvents.find(e => e.id === pinnedId) : null;
   const others = futureEvents
     .filter(e => e.id !== pinnedEv?.id && (e.category === 'exam' || e.category === 'mock_exam' || e.visibility !== 'private'))
     .slice(0, pinnedEv ? 2 : 3);
-
   const upcoming = pinnedEv ? [pinnedEv, ...others] : others;
 
   if (upcoming.length === 0) {
-    box.innerHTML = `<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">直近の公開予定・テスト日程はまだ登録されていません。</p>`;
+    box.innerHTML = `<p class="col-span-full text-xs text-slate-400 bg-white p-4 rounded-2xl border border-slate-200/80">直近の公開予定・テスト日程はまだ登録されていません。「＋ 予定を追加する」からテスト日を設定するとカウントダウンが表示されます。</p>`;
     return;
   }
 
@@ -153,24 +207,41 @@ function renderUpcomingCountdown() {
     const diffDays = Math.ceil((new Date(`${ev.start_date}T00:00:00`) - new Date(`${todayStr}T00:00:00`)) / (1000 * 60 * 60 * 24));
     const badgeText = diffDays <= 0 ? '開催中・当日！' : `あと ${diffDays} 日`;
     const meta = CATEGORY_META[ev.category] || CATEGORY_META.personal;
+
+    // 紐づけ単語帳がある場合の逆算ペースヒント
+    let paceHintHtml = '';
+    if (ev.linked_deck_id && deckProgressCache.has(ev.linked_deck_id)) {
+      const prog = deckProgressCache.get(ev.linked_deck_id);
+      if (prog.totalCards > 0) {
+        if (prog.unmastered === 0) {
+          paceHintHtml = `<p class="text-[11px] font-bold text-emerald-600 mt-1">✨ 紐づけ単語帳 全${prog.totalCards}枚マスター済み！</p>`;
+        } else {
+          const daysLeft = Math.max(1, diffDays);
+          const perDay = Math.ceil(prog.unmastered / daysLeft);
+          paceHintHtml = `<p class="text-[11px] font-bold text-indigo-600 mt-1 tabular-nums">🎯 残り${prog.unmastered}枚 → 1日${perDay}枚ペース</p>`;
+        }
+      }
+    }
+
     return `
-      <div data-jump-date="${ev.start_date}" class="cursor-pointer bg-white hover:bg-indigo-50/40 border ${isPinned ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200/80'} rounded-2xl p-3.5 flex items-center justify-between gap-2.5 shadow-2xs transition">
-        <div class="min-w-0">
+      <div data-jump-date="${ev.start_date}" class="cursor-pointer bg-white hover:bg-indigo-50/40 active:scale-[0.99] border ${isPinned ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-slate-200/80'} rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 shadow-2xs transition">
+        <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5 flex-wrap">
             ${isPinned ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-600 text-white">📌 ホーム固定中</span>` : ''}
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.badge}">${meta.label}</span>
           </div>
-          <p class="text-xs font-extrabold text-slate-900 truncate mt-1.5">${escapeHtml(ev.title)}</p>
-          <p class="text-[11px] text-slate-500 mt-0.5">${ev.start_date}${ev.end_date !== ev.start_date ? ` 〜 ${ev.end_date}` : ''}</p>
+          <p class="text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-1.5">${escapeHtml(ev.title)}</p>
+          <p class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${ev.start_date}${ev.end_date !== ev.start_date ? ` 〜 ${ev.end_date}` : ''}</p>
+          ${paceHintHtml}
         </div>
-        <span class="shrink-0 text-xs font-black px-3 py-1.5 rounded-xl ${isPinned ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-white'}">${badgeText}</span>
+        <span class="shrink-0 text-xs font-black px-3 py-2 rounded-xl tabular-nums ${isPinned ? 'bg-indigo-600 text-white' : diffDays <= 3 ? 'bg-rose-600 text-white' : 'bg-slate-800 text-white'}">${badgeText}</span>
       </div>
     `;
   }).join('');
 }
 
 /**
- * 週ごとのスパンバー（複数日予定を一続きの帯で描画）対応の月間カレンダー描画
+ * 週ごとのスパンバー（複数日予定を一続きの帯で描画）＋日別学習数バッジ対応の月間カレンダー描画
  */
 function renderCalendarGrid() {
   const titleEl = document.getElementById('calendar-month-label');
@@ -186,7 +257,6 @@ function renderCalendarGrid() {
   const pinnedId = getPinnedHomeEventId();
   const visibleEvents = getFilteredEvents();
 
-  // 月の全セル（前月・翌月の余白も含めて7日単位の週配列に分割）
   const totalSlots = Math.ceil((firstDayOfWeek + daysInMonth) / 7) * 7;
   const weeks = [];
   for (let slot = 0; slot < totalSlots; slot += 7) {
@@ -204,13 +274,11 @@ function renderCalendarGrid() {
     weeks.push(weekDays);
   }
 
-  const MAX_LANES = 3; // 1週間に重ねて表示する最大段数
-
+  const MAX_LANES = 3;
   const weeksHtml = weeks.map(week => {
     const weekStartStr = week[0].dateStr;
     const weekEndStr = week[6].dateStr;
 
-    // この週と1日でも重なる予定を抽出（期間が長い順・開始日が早い順にソート）
     const weekEvents = visibleEvents
       .filter(ev => ev.start_date <= weekEndStr && ev.end_date >= weekStartStr)
       .sort((a, b) => {
@@ -220,8 +288,7 @@ function renderCalendarGrid() {
         return durB - durA;
       });
 
-    // 重ならないようにレーン（段: 0, 1, 2...）を割り当て
-    const lanes = []; // lanes[laneIdx] = そのレーンの最後の終了列(0..6)
+    const lanes = [];
     const placedSegments = [];
     const overflowCountByCol = [0, 0, 0, 0, 0, 0, 0];
 
@@ -265,10 +332,11 @@ function renderCalendarGrid() {
 
     const usedLanesCount = Math.min(lanes.length, MAX_LANES);
 
-    // 1. 背景の7日分セル（クリック選択・日付バッジ）
+    // 1. 背景の7日分セル（クリック選択・日付バッジ・その日の学習数）
     const bgCellsHtml = week.map(day => {
       const isToday = day.dateStr === todayStr;
       const isSelected = day.dateStr === selectedDateStr;
+      const solvedCnt = studyCountByDate[day.dateStr] || 0;
       const dayTextColor = !day.isCurrentMonth
         ? 'text-slate-300'
         : day.weekday === 0
@@ -277,20 +345,27 @@ function renderCalendarGrid() {
             ? 'text-indigo-600'
             : 'text-slate-700';
 
+      const studyPill = solvedCnt > 0
+        ? `<span class="text-[9px] sm:text-[10px] font-extrabold px-1 sm:px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums leading-tight" title="この日の学習数: ${solvedCnt}問">${solvedCnt}<span class="hidden sm:inline">問</span></span>`
+        : '';
+
       return `
         <button type="button" data-cal-date="${day.dateStr}"
-          class="cal-day-cell min-h-[86px] md:min-h-[104px] p-1.5 border-r last:border-r-0 border-slate-100 text-left flex flex-col justify-between transition focus:outline-none ${
+          class="cal-day-cell min-h-[84px] sm:min-h-[96px] md:min-h-[110px] p-1 sm:p-1.5 border-r last:border-r-0 border-slate-100 text-left flex flex-col justify-between transition focus:outline-none ${
             isSelected
               ? 'bg-indigo-50/75 ring-2 ring-inset ring-indigo-500'
               : day.isCurrentMonth
                 ? 'bg-white hover:bg-slate-50/90'
                 : 'bg-slate-50/50 hover:bg-slate-100/60'
           }">
-          <span class="w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center ${
-            isToday ? 'bg-indigo-600 text-white shadow-2xs' : dayTextColor
-          }">${day.dayNum}</span>
-          <span class="text-[10px] font-bold text-slate-400 pl-0.5 h-3.5">
-            ${overflowCountByCol[day.weekday] > 0 ? `+他${overflowCountByCol[day.weekday]}件` : ''}
+          <div class="w-full flex items-center justify-between gap-0.5">
+            <span class="w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[11px] sm:text-xs font-extrabold flex items-center justify-center shrink-0 ${
+              isToday ? 'bg-indigo-600 text-white shadow-2xs' : dayTextColor
+            }">${day.dayNum}</span>
+            ${studyPill}
+          </div>
+          <span class="text-[9px] sm:text-[10px] font-bold text-slate-400 pl-0.5 h-3.5 truncate">
+            ${overflowCountByCol[day.weekday] > 0 ? `+${overflowCountByCol[day.weekday]}件` : ''}
           </span>
         </button>
       `;
@@ -305,9 +380,9 @@ function renderCalendarGrid() {
 
       const leftPct = (startCol / 7) * 100;
       const widthPct = (span / 7) * 100;
-      const topPx = 30 + lane * 22;
+      const topPx = 28 + lane * 21;
 
-      const radiusCls = `${continuesLeft ? 'rounded-l-none ml-0' : 'rounded-l-md ml-1'} ${continuesRight ? 'rounded-r-none mr-0' : 'rounded-r-md mr-1'}`;
+      const radiusCls = `${continuesLeft ? 'rounded-l-none ml-0' : 'rounded-l-md ml-0.5 sm:ml-1'} ${continuesRight ? 'rounded-r-none mr-0' : 'rounded-r-md mr-0.5 sm:mr-1'}`;
       const barStyleCls = isMultiDay
         ? `${meta.bar} shadow-2xs`
         : `${meta.badge} border`;
@@ -316,13 +391,13 @@ function renderCalendarGrid() {
         <div data-bar-date="${ev.start_date < weekStartStr ? weekStartStr : ev.start_date}"
           style="left: ${leftPct}%; width: ${widthPct}%; top: ${topPx}px;"
           title="${escapeHtml(ev.title)}（${ev.start_date}〜${ev.end_date}）"
-          class="cal-span-bar absolute h-[19px] px-1.5 text-[10px] font-extrabold leading-[19px] truncate cursor-pointer pointer-events-auto transition hover:brightness-95 ${radiusCls} ${barStyleCls}">
-          ${isPinned ? '📌 ' : ''}${escapeHtml(ev.title)}
+          class="cal-span-bar absolute h-[18px] sm:h-[19px] px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-extrabold leading-[18px] sm:leading-[19px] truncate cursor-pointer pointer-events-auto transition hover:brightness-95 ${radiusCls} ${barStyleCls}">
+          ${isPinned ? '📌' : ''}${escapeHtml(ev.title)}
         </div>
       `;
     }).join('');
 
-    const extraMinHeight = usedLanesCount >= 3 ? 'min-h-[106px]' : '';
+    const extraMinHeight = usedLanesCount >= 3 ? 'min-h-[104px] md:min-h-[114px]' : '';
 
     return `
       <div class="relative ${extraMinHeight}">
@@ -336,7 +411,7 @@ function renderCalendarGrid() {
 }
 
 /**
- * 選択中の日付の予定詳細リスト描画
+ * 選択中の日付の予定詳細＋その日の学習実績＋逆算ペースガイド描画
  */
 function renderSelectedDayEvents() {
   const headerEl = document.getElementById('calendar-selected-date-label');
@@ -345,21 +420,31 @@ function renderSelectedDayEvents() {
 
   const dObj = new Date(`${selectedDateStr}T00:00:00`);
   const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+  const solvedCnt = studyCountByDate[selectedDateStr] || 0;
   const formattedLabel = !isNaN(dObj)
-    ? `${dObj.getFullYear()}年${dObj.getMonth() + 1}月${dObj.getDate()}日（${dayNames[dObj.getDay()]}）の予定`
-    : `${selectedDateStr} の予定`;
-  headerEl.textContent = formattedLabel;
+    ? `${dObj.getFullYear()}年${dObj.getMonth() + 1}月${dObj.getDate()}日（${dayNames[dObj.getDay()]}）`
+    : selectedDateStr;
+
+  headerEl.innerHTML = `
+    <span class="inline-flex flex-wrap items-center gap-2">
+      <span>${formattedLabel} の予定</span>
+      ${solvedCnt > 0
+        ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">✅ この日の学習: ${solvedCnt}問</span>`
+        : ''}
+    </span>
+  `;
 
   const dayEvents = getFilteredEvents().filter(e => e.start_date <= selectedDateStr && e.end_date >= selectedDateStr);
   const pinnedId = getPinnedHomeEventId();
+  const todayStr = getLocalDateStr(new Date());
 
   if (dayEvents.length === 0) {
     listEl.innerHTML = `
       <div class="py-7 text-center space-y-2 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
-        <p class="text-xs font-bold text-slate-400">この日の予定はありません</p>
+        <p class="text-xs font-bold text-slate-400">この日の予定はまだ登録されていません</p>
         <button type="button" onclick="document.getElementById('cal-quick-add-selected-btn').click()"
-          class="text-xs font-extrabold text-indigo-600 hover:underline">
-          ＋ 予定を登録する
+          class="text-xs font-extrabold text-indigo-600 hover:underline py-1 px-3">
+          ＋ この日に予定を登録する
         </button>
       </div>
     `;
@@ -373,9 +458,40 @@ function renderSelectedDayEvents() {
     const reminder = userRemindersMap.get(ev.id);
     const isPinned = ev.id === pinnedId;
 
+    // 紐づけ単語帳の対策ガイド＆逆算ペース
+    let linkedDeckBoxHtml = '';
+    if (ev.linked_deck_id) {
+      const prog = deckProgressCache.get(ev.linked_deck_id);
+      const diffDays = Math.ceil((new Date(`${ev.start_date}T00:00:00`) - new Date(`${todayStr}T00:00:00`)) / (1000 * 60 * 60 * 24));
+      let paceText = '';
+      if (prog && prog.totalCards > 0) {
+        if (prog.unmastered === 0) {
+          paceText = `全${prog.totalCards}枚を習得済みです！仕上げの総復習をしましょう。`;
+        } else if (diffDays > 0) {
+          const perDay = Math.ceil(prog.unmastered / diffDays);
+          paceText = `本番まであと${diffDays}日 ・ 未習得 ${prog.unmastered}/${prog.totalCards}枚 → 1日 ${perDay}枚 ペースで完了！`;
+        } else {
+          paceText = `未習得 ${prog.unmastered}/${prog.totalCards}枚 を直前チェック！`;
+        }
+      }
+
+      linkedDeckBoxHtml = `
+        <div class="mt-2.5 p-3 rounded-xl bg-indigo-50/80 border border-indigo-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="space-y-0.5 min-w-0">
+            <p class="text-xs font-extrabold text-indigo-950">📚 対策単語帳が紐づけられています</p>
+            ${paceText ? `<p class="text-[11px] font-bold text-indigo-700">${paceText}</p>` : ''}
+          </div>
+          <button type="button" data-open-linked-deck="${ev.linked_deck_id}"
+            class="shrink-0 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-2xs transition text-center">
+            今すぐ対策する →
+          </button>
+        </div>
+      `;
+    }
+
     return `
       <div class="p-4 rounded-2xl border ${isPinned ? 'border-indigo-300 bg-indigo-50/20' : 'border-slate-200 bg-white'} space-y-2.5 shadow-2xs">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
             ${isPinned ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-600 text-white">📌 ホーム固定中</span>` : ''}
             <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${cat.badge}">${cat.label}</span>
@@ -383,7 +499,7 @@ function renderSelectedDayEvents() {
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" data-toggle-pin="${ev.id}"
-              class="text-xs font-bold px-2.5 py-1 rounded-lg border transition ${
+              class="text-xs font-bold px-2.5 py-1.5 rounded-lg border transition ${
                 isPinned
                   ? 'bg-indigo-600 border-indigo-600 text-white'
                   : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
@@ -391,7 +507,7 @@ function renderSelectedDayEvents() {
               ${isPinned ? '📌 固定解除' : '📌 ホーム固定'}
             </button>
             <button type="button" data-toggle-remind="${ev.id}"
-              class="text-xs font-bold px-2.5 py-1 rounded-lg border transition ${
+              class="text-xs font-bold px-2.5 py-1.5 rounded-lg border transition ${
                 reminder
                   ? 'bg-amber-50 border-amber-300 text-amber-800'
                   : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-amber-50'
@@ -399,26 +515,20 @@ function renderSelectedDayEvents() {
               ${reminder ? '🔔 リマインドON' : '🔕 リマインド'}
             </button>
             ${isOwner ? `
-              <button type="button" data-edit-event="${ev.id}" class="text-xs font-bold text-slate-600 hover:bg-slate-100 px-2 py-1 rounded-lg transition">編集</button>
-              <button type="button" data-delete-event="${ev.id}" class="text-xs font-bold text-rose-500 hover:bg-rose-50 px-2 py-1 rounded-lg transition">削除</button>
+              <button type="button" data-edit-event="${ev.id}" class="text-xs font-bold text-slate-600 hover:bg-slate-100 px-2.5 py-1.5 rounded-lg transition">編集</button>
+              <button type="button" data-delete-event="${ev.id}" class="text-xs font-bold text-rose-500 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition">削除</button>
             ` : ''}
           </div>
         </div>
         <div>
-          <h4 class="text-sm font-extrabold text-slate-900">${escapeHtml(ev.title)}</h4>
-          <p class="text-xs text-slate-500 mt-0.5">
+          <h4 class="text-sm sm:text-base font-extrabold text-slate-900">${escapeHtml(ev.title)}</h4>
+          <p class="text-xs text-slate-500 mt-0.5 tabular-nums">
             🗓️ ${ev.start_date}${ev.end_date !== ev.start_date ? ` 〜 ${ev.end_date}` : ''}
             ${ev.start_time ? ` ・ ⏰ ${ev.start_time.slice(0, 5)}〜` : ' ・ 終日'}
           </p>
-          ${ev.description ? `<p class="text-xs text-slate-600 mt-1.5 bg-slate-50 p-2.5 rounded-xl">${escapeHtml(ev.description)}</p>` : ''}
+          ${ev.description ? `<p class="text-xs text-slate-600 mt-2 bg-slate-50 p-3 rounded-xl leading-relaxed">${escapeHtml(ev.description)}</p>` : ''}
         </div>
-        ${ev.linked_deck_id ? `
-          <div class="pt-1">
-            <button type="button" data-open-linked-deck="${ev.linked_deck_id}" class="text-xs font-bold text-indigo-600 hover:underline">
-              📚 紐づけられた単語帳を開いて対策する →
-            </button>
-          </div>
-        ` : ''}
+        ${linkedDeckBoxHtml}
       </div>
     `;
   }).join('');
@@ -436,13 +546,11 @@ function openEventModal(defaultDate = selectedDateStr, editEventObj = null) {
   const editIdInput = document.getElementById('cal-ev-edit-id');
   const pinCheckbox = document.getElementById('cal-ev-pin-home');
 
-  // クラス選択肢
   const classSel = document.getElementById('cal-ev-class-id');
   classSel.innerHTML = userClasses.length > 0
     ? userClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')
     : `<option value="">参加中のクラスがありません</option>`;
 
-  // 単語帳リンク選択肢
   const deckSel = document.getElementById('cal-ev-linked-deck');
   deckSel.innerHTML = `<option value="">紐づけない</option>` +
     userDecks.map(d => `<option value="${d.id}">${escapeHtml(d.title)}</option>`).join('');
@@ -458,6 +566,7 @@ function openEventModal(defaultDate = selectedDateStr, editEventObj = null) {
     document.getElementById('cal-ev-visibility').value = editEventObj.visibility || 'private';
     document.getElementById('cal-ev-class-wrap').classList.toggle('hidden', editEventObj.visibility !== 'class');
     if (editEventObj.class_id) classSel.value = editEventObj.class_id;
+
     document.getElementById('cal-ev-start-date').value = editEventObj.start_date;
     document.getElementById('cal-ev-end-date').value = editEventObj.end_date || editEventObj.start_date;
     document.getElementById('cal-ev-start-time').value = editEventObj.start_time ? editEventObj.start_time.slice(0, 5) : '';
@@ -488,12 +597,8 @@ function openEventModal(defaultDate = selectedDateStr, editEventObj = null) {
   modal.classList.remove('hidden');
 }
 
-/**
- * 公開予定・クラス予定作成時に他のメンバーへ新着通知を配る
- */
 async function broadcastNewSharedEvent(eventRow) {
   let targetUserIds = [];
-
   if (eventRow.visibility === 'class' && eventRow.class_id) {
     const { data } = await supabaseClient
       .from('class_members')
@@ -507,7 +612,6 @@ async function broadcastNewSharedEvent(eventRow) {
       .limit(500);
     targetUserIds = (data || []).map(r => r.id).filter(id => id !== state.currentUser.id);
   }
-
   if (targetUserIds.length === 0) return;
 
   const isPublic = eventRow.visibility === 'public';
@@ -520,7 +624,6 @@ async function broadcastNewSharedEvent(eventRow) {
     link_id: eventRow.id,
     event_date: eventRow.start_date
   }));
-
   await supabaseClient.from('notifications').insert(rows);
 }
 
@@ -561,27 +664,24 @@ export function initCalendarEvents(handlers = {}) {
     document.getElementById('calendar-event-modal')?.classList.add('hidden');
   });
 
-  // カテゴリフィルター切り替え
   document.querySelectorAll('.cal-cat-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       activeCategoryFilter = btn.dataset.calCatFilter || 'all';
       document.querySelectorAll('.cal-cat-filter-btn').forEach(b => {
         const active = b.dataset.calCatFilter === activeCategoryFilter;
         b.className = active
-          ? 'cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-slate-800 text-white transition'
-          : 'cal-cat-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition';
+          ? 'cal-cat-filter-btn px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-slate-900 text-white transition'
+          : 'cal-cat-filter-btn px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition';
       });
       renderCalendarGrid();
       renderSelectedDayEvents();
     });
   });
 
-  // 公開範囲「クラス限定」選択時のみクラス選択欄を表示
   document.getElementById('cal-ev-visibility')?.addEventListener('change', (e) => {
     document.getElementById('cal-ev-class-wrap')?.classList.toggle('hidden', e.target.value !== 'class');
   });
 
-  // 開始日変更時に終了日が前なら自動で合わせる
   document.getElementById('cal-ev-start-date')?.addEventListener('change', (e) => {
     const endInput = document.getElementById('cal-ev-end-date');
     if (endInput && endInput.value < e.target.value) {
@@ -589,7 +689,6 @@ export function initCalendarEvents(handlers = {}) {
     }
   });
 
-  // 予定の保存（新規登録＆編集）処理
   document.getElementById('save-cal-event-btn')?.addEventListener('click', async () => {
     if (!state.currentUser) return;
     const editId = document.getElementById('cal-ev-edit-id')?.value || '';
@@ -645,14 +744,12 @@ export function initCalendarEvents(handlers = {}) {
       savedEvent = data;
     }
 
-    // 📌 ホームカウントダウン固定状態の反映
     if (pinToHome) {
       setPinnedHomeEventId(savedEvent.id);
     } else if (getPinnedHomeEventId() === savedEvent.id) {
       setPinnedHomeEventId(null);
     }
 
-    // リマインド登録・更新
     const existingRem = userRemindersMap.get(savedEvent.id);
     if (remindVal === 'none') {
       if (existingRem) {
@@ -673,7 +770,6 @@ export function initCalendarEvents(handlers = {}) {
       }
     }
 
-    // 新規公開予定なら関係者へ通知配信
     if (!editId && (visibility === 'public' || visibility === 'class')) {
       await broadcastNewSharedEvent(savedEvent);
     }
@@ -684,7 +780,6 @@ export function initCalendarEvents(handlers = {}) {
     await checkDueReminders();
   });
 
-  // 日付セルまたはスパンバークリックで日付選択
   document.getElementById('calendar-days-grid')?.addEventListener('click', (e) => {
     const bar = e.target.closest('.cal-span-bar');
     if (bar && bar.dataset.barDate) {
@@ -700,14 +795,12 @@ export function initCalendarEvents(handlers = {}) {
     renderSelectedDayEvents();
   });
 
-  // 直近カウントダウンクリックでその日にジャンプ
   document.getElementById('calendar-upcoming-banner')?.addEventListener('click', (e) => {
     const card = e.target.closest('[data-jump-date]');
     if (!card) return;
     refreshCalendar(card.dataset.jumpDate);
   });
 
-  // 予定詳細リスト内のアクション（ホーム固定トグル・編集・削除・リマインド・単語帳を開く）
   document.getElementById('calendar-selected-events-list')?.addEventListener('click', async (e) => {
     const pinBtn = e.target.closest('[data-toggle-pin]');
     if (pinBtn) {
