@@ -29,12 +29,6 @@ let cachedEvaluatedBadges = [];
 let currentBadgeFilterGroup = 'all';
 let currentBadgeOnlyUnlocked = false;
 
-const visBadgeMap = {
-  private: { text: '🔒 非公開', cls: 'sc-pill' },
-  link: { text: '🔗 限定公開', cls: 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/80' },
-  public: { text: '🌐 全体公開', cls: 'text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200/80' }
-};
-
 function getLocalDateStr(dateObj) {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -64,9 +58,7 @@ function renderDeckCardHtml(deck, options = {}) {
     actionLabel: '開く →'
   });
 }
-/**
- * セット一覧の並び替えロジック
- */
+
 function sortDecksList(decks, sortMode) {
   const arr = [...decks];
   if (sortMode === 'likes') {
@@ -85,14 +77,11 @@ function sortDecksList(decks, sortMode) {
   return sortByRecentUsage(arr, 'decks', cachedDeckLogTimes);
 }
 
-/**
- * ライブラリ「セット」タブの描画
- */
 export function renderLibrarySetsGrid() {
   const gridEl = document.getElementById('library-sets-grid');
   if (!gridEl) return;
-
   const keyword = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
+
   let sourceList = [];
   let emptyText = '';
   let renderOpts = {};
@@ -160,9 +149,6 @@ export function renderLibrarySetsGrid() {
   }).join('');
 }
 
-/**
- * ライブラリ内のメインタブ（セット / フォルダ / クラス）切り替え
- */
 export function switchLibraryTab(tabName = 'sets', setFilterOverride = null) {
   const validTabs = ['sets', 'folders', 'classes'];
   currentLibraryTab = validTabs.includes(tabName) ? tabName : 'sets';
@@ -236,11 +222,9 @@ export async function loadSavedDecks() {
     .from('saved_decks')
     .select('deck_id, decks(*)')
     .eq('user_id', state.currentUser.id);
-
   if (error) return;
   cachedSavedDecks = (rows || []).map(r => r.decks).filter(Boolean);
   await fetchDisplayNames(cachedSavedDecks.map(d => d.user_id));
-
   if (currentLibraryTab === 'sets' && currentSetFilter === 'saved') {
     renderLibrarySetsGrid();
   }
@@ -299,7 +283,6 @@ function renderHomeFeaturedSection() {
     const creatorName = escapeHtml(state.profileCache[deck.user_id] || '公式・運営');
     const subText = deck.textbook_name ? escapeHtml(deck.textbook_name) : 'おすすめ単語帳';
     const likesCount = Number(deck.likes_count || 0);
-
     return `
       <div onclick="window.openDeck('${deck.id}')" class="sc-item-card sc-item-card-saved cursor-pointer">
         <div class="space-y-2">
@@ -321,9 +304,6 @@ function renderHomeFeaturedSection() {
   }).join('');
 }
 
-/**
- * ホーム画面の「〇〇〇〇まであと〇〇日」カウントダウンカードを更新
- */
 async function renderHomeEventCountdown() {
   const titleEl = document.getElementById('home-countdown-title');
   const daysEl = document.getElementById('home-countdown-days');
@@ -386,11 +366,9 @@ async function renderHomeEventCountdown() {
   }
 }
 
-/**
- * ホーム画面のコンパクトサマリー描画
- */
 export async function renderHomeCompactSummaries(safeLogs = []) {
   if (!state.currentUser) return;
+
   await renderHomeEventCountdown();
   renderHomeFeaturedSection();
 
@@ -410,6 +388,7 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       recentDeckIds.push(id);
     }
   });
+
   (safeLogs || []).forEach(log => {
     const dId = log.cards?.deck_id;
     if (dId && !seenDeckIds.has(dId)) {
@@ -417,6 +396,7 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       recentDeckIds.push(dId);
     }
   });
+
   [...cachedMyDecks, ...cachedSavedDecks].forEach(d => {
     if (!seenDeckIds.has(d.id)) {
       seenDeckIds.add(d.id);
@@ -449,6 +429,7 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
 
   const top8Contents = combinedItems.slice(0, 8);
   const recentContentsEl = document.getElementById('home-recent-contents-list');
+
   if (recentContentsEl) {
     if (top8Contents.length === 0) {
       recentContentsEl.innerHTML = `
@@ -482,6 +463,7 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
             </div>
           `;
         }
+
         const d = item.data;
         const isMine = d.user_id === state.currentUser.id;
         return `
@@ -517,7 +499,6 @@ export async function renderHomeCompactSummaries(safeLogs = []) {
       .from('class_members')
       .select('class_id, role, classes(id, name, description, created_at)')
       .eq('user_id', state.currentUser.id);
-
     const classes = (memberships || [])
       .filter(m => m.classes)
       .map(m => ({ ...m.classes, myRole: m.role }));
@@ -625,6 +606,7 @@ export async function loadLearningStats() {
       }
       deckStatsMap[dId].attempts++;
       if (log.is_correct) deckStatsMap[dId].correct++;
+
       if (log.reviewed_at) {
         const ts = new Date(log.reviewed_at).getTime();
         if (!latestLogTimeByDeck[dId] || ts > latestLogTimeByDeck[dId]) {
@@ -632,12 +614,14 @@ export async function loadLearningStats() {
         }
       }
     }
+
     if (log.reviewed_at) {
       const dt = new Date(log.reviewed_at);
       const dateStr = getLocalDateStr(dt);
       activeDatesSet.add(dateStr);
       logsCountByDate[dateStr] = (logsCountByDate[dateStr] || 0) + 1;
       weekdayCounts[dt.getDay()]++;
+
       const h = dt.getHours();
       if (h >= 5 && h < 12) timeBandCounts.morning++;
       else if (h >= 12 && h < 17) timeBandCounts.afternoon++;
@@ -647,6 +631,7 @@ export async function loadLearningStats() {
   });
 
   cachedDeckLogTimes = latestLogTimeByDeck;
+
   const statStudiedEl = document.getElementById('stat-studied-decks');
   if (statStudiedEl) statStudiedEl.textContent = studiedDeckIds.size;
 
@@ -683,6 +668,18 @@ export async function loadLearningStats() {
   const todaySolved = logsCountByDate[todayStr] || 0;
   const goalPct = Math.min(100, Math.round((todaySolved / dailyGoal) * 100));
 
+  // レポート画面内の今日の学習目標進捗バーも同期
+  const statsGoalLabel = document.getElementById('stats-daily-goal-label');
+  const statsGoalBar = document.getElementById('stats-daily-goal-bar');
+  if (statsGoalLabel) statsGoalLabel.textContent = `${todaySolved} / ${dailyGoal}問 (${goalPct}%)`;
+  if (statsGoalBar) {
+    statsGoalBar.style.width = `${goalPct}%`;
+    statsGoalBar.className = goalPct >= 100
+      ? 'h-full bg-emerald-500 rounded-full transition-all duration-500'
+      : 'h-full bg-indigo-600 rounded-full transition-all duration-500';
+  }
+
+  // ホーム画面のノルマリング・バー
   const homeGoalBar = document.getElementById('home-daily-goal-bar');
   const homeGoalText = document.getElementById('home-daily-goal-text');
   const homeGoalSub = document.getElementById('home-daily-goal-sub');
@@ -711,7 +708,7 @@ export async function loadLearningStats() {
     homeGoalRing.classList.toggle('text-indigo-600', goalPct < 100);
   }
 
-// ホーム直近7日間ドット（オレンジアクセントで継続の達成感を視認）
+  // ホーム直近7日間ドット
   const weekDotsEl = document.getElementById('home-week-dots');
   if (weekDotsEl) {
     const dayLabels = ['日', '月', '火', '水', '木', '金', '土'];
@@ -754,7 +751,7 @@ export async function loadLearningStats() {
   if (badgeEl) { badgeEl.textContent = badgeText; badgeEl.className = badgeCls; }
   if (homeBadgeEl) { homeBadgeEl.textContent = badgeText; homeBadgeEl.className = badgeCls; }
 
-  // 直近14日間の学習推移グラフ
+  // 直近14日間の学習推移グラフ（スマホでも日付数字が重ならないレスポンシブ設計）
   const chart14El = document.getElementById('stats-14days-chart');
   if (chart14El) {
     const days14 = [];
@@ -765,27 +762,30 @@ export async function loadLearningStats() {
       const dStr = getLocalDateStr(d);
       const cnt = logsCountByDate[dStr] || 0;
       sum14 += cnt;
-      days14.push({ date: d, dStr, cnt, isToday: offset === 0 });
+      days14.push({ date: d, dStr, cnt, isToday: offset === 0, idx: offset + 13 });
     }
     const max14 = Math.max(1, ...days14.map(x => x.cnt));
     chart14El.style.gridTemplateColumns = 'repeat(14, minmax(0, 1fr))';
     chart14El.innerHTML = days14.map(item => {
       const hPct = item.cnt === 0 ? 5 : Math.max(12, Math.round((item.cnt / max14) * 100));
       const barColor = item.isToday
-        ? 'bg-indigo-600'
+        ? 'bg-indigo-600 ring-2 ring-indigo-200'
         : item.cnt >= dailyGoal
-          ? 'bg-slate-800'
+          ? 'bg-emerald-500'
           : item.cnt > 0
             ? 'bg-indigo-400'
             : 'bg-slate-200';
+      // スマホ幅では偶数インデックスと今日のみラベル表示して重なりを防止
+      const labelVisibility = (item.isToday || item.idx % 2 === 1) ? 'block' : 'hidden sm:block';
       return `
-        <div class="flex flex-col items-center justify-end h-full gap-1" title="${item.dStr}: ${item.cnt}問">
-          <span class="text-[9px] font-bold text-slate-500 tabular-nums leading-none">${item.cnt > 0 ? item.cnt : ''}</span>
-          <div class="w-full max-w-[18px] rounded-t-md ${barColor} transition-all" style="height: ${hPct}%"></div>
-          <span class="text-[9px] font-bold tabular-nums ${item.isToday ? 'text-indigo-600' : 'text-slate-400'}">${item.date.getDate()}</span>
+        <div class="flex flex-col items-center justify-end h-full gap-1 group" title="${item.dStr}: ${item.cnt}問">
+          <span class="text-[8px] sm:text-[9px] font-bold text-slate-500 tabular-nums leading-none">${item.cnt > 0 ? item.cnt : ''}</span>
+          <div class="w-full max-w-[16px] sm:max-w-[20px] rounded-t-md ${barColor} transition-all group-hover:brightness-95" style="height: ${hPct}%"></div>
+          <span class="${labelVisibility} text-[8px] sm:text-[9px] font-bold tabular-nums ${item.isToday ? 'text-indigo-600 font-extrabold' : 'text-slate-400'}">${item.isToday ? '今日' : item.date.getDate()}</span>
         </div>
       `;
     }).join('');
+
     const total14El = document.getElementById('stats-14days-total');
     const avg14El = document.getElementById('stats-14days-avg');
     if (total14El) total14El.textContent = `14日間合計: ${sum14.toLocaleString()}問`;
@@ -797,23 +797,28 @@ export async function loadLearningStats() {
   if (monthlyCalEl) {
     const dayHeaders = ['日', '月', '火', '水', '木', '金', '土'];
     const monthsHtml = [];
+
     for (let mOffset = -1; mOffset <= 0; mOffset++) {
       const targetDate = new Date(today.getFullYear(), today.getMonth() + mOffset, 1);
       const year = targetDate.getFullYear();
       const month = targetDate.getMonth();
       const firstWeekday = targetDate.getDay();
       const daysInMonth = new Date(year, month + 1, 0).getDate();
+
       let monthTotalLogs = 0;
+      let activeDaysInMonth = 0;
       const cells = [];
 
       for (let blank = 0; blank < firstWeekday; blank++) {
-        cells.push(`<div class="h-12 rounded-xl bg-transparent"></div>`);
+        cells.push(`<div class="h-10 sm:h-12 rounded-xl bg-transparent"></div>`);
       }
+
       for (let day = 1; day <= daysInMonth; day++) {
         const dObj = new Date(year, month, day);
         const dStr = getLocalDateStr(dObj);
         const cnt = logsCountByDate[dStr] || 0;
         monthTotalLogs += cnt;
+        if (cnt > 0) activeDaysInMonth++;
         const isToday = dStr === todayStr;
 
         let cardCls = 'bg-slate-50/80 border-slate-200/70 text-slate-400';
@@ -828,19 +833,23 @@ export async function loadLearningStats() {
           cardCls = 'bg-indigo-50 border-indigo-200 text-indigo-900';
           countTextCls = 'text-indigo-600';
         }
+
         cells.push(`
-          <div class="h-12 rounded-xl border p-1 flex flex-col justify-between items-center transition tabular-nums ${cardCls} ${isToday ? 'ring-2 ring-slate-900 ring-offset-1' : ''}">
-            <span class="text-[11px] font-extrabold leading-none">${day}</span>
-            <span class="text-[9px] font-bold leading-none ${countTextCls}">${cnt > 0 ? `${cnt}問` : '-'}</span>
+          <div title="${dStr}: ${cnt}問" class="h-10 sm:h-12 rounded-xl border p-0.5 sm:p-1 flex flex-col justify-between items-center transition tabular-nums ${cardCls} ${isToday ? 'ring-2 ring-slate-900 ring-offset-1' : ''}">
+            <span class="text-[10px] sm:text-[11px] font-extrabold leading-none">${day}</span>
+            <span class="text-[8px] sm:text-[9px] font-bold leading-none ${countTextCls}">${cnt > 0 ? `${cnt}<span class="hidden sm:inline">問</span>` : '-'}</span>
           </div>
         `);
       }
 
       monthsHtml.push(`
-        <div class="bg-slate-50/60 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
-          <div class="flex justify-between items-center px-1">
+        <div class="bg-slate-50/60 border border-slate-200/80 rounded-2xl p-3 sm:p-3.5 space-y-2.5">
+          <div class="flex justify-between items-center px-1 gap-2">
             <span class="text-sm font-extrabold text-slate-900 tabular-nums">${year}年 ${month + 1}月</span>
-            <span class="sc-pill sc-pill-accent tabular-nums">計 ${monthTotalLogs}問</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-bold text-slate-500 tabular-nums">${activeDaysInMonth}日学習</span>
+              <span class="sc-pill sc-pill-accent tabular-nums">計 ${monthTotalLogs}問</span>
+            </div>
           </div>
           <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-400">
             ${dayHeaders.map((h, i) => `<span class="${i === 0 ? 'text-rose-400' : i === 6 ? 'text-indigo-400' : ''}">${h}</span>`).join('')}
@@ -851,10 +860,11 @@ export async function loadLearningStats() {
         </div>
       `);
     }
+
     monthlyCalEl.innerHTML = monthsHtml.join('');
   }
 
-  // 実績バッジ評価
+  // 実績バッジ評価＆達成プログレスバー
   const joinedOtherClasses = (joinedClassesRows || []).filter(r => r.classes?.owner_id !== uid);
   cachedEvaluatedBadges = evaluateAllBadgesWithDates({
     userId: uid,
@@ -867,9 +877,14 @@ export async function loadLearningStats() {
     savedDecksAsc: savedDecksRows || [],
     dailyGoal
   });
+
   const unlockedCount = cachedEvaluatedBadges.filter(b => b.isUnlocked).length;
+  const totalBadges = cachedEvaluatedBadges.length;
   const achCountEl = document.getElementById('stats-total-badges-count');
-  if (achCountEl) achCountEl.textContent = `獲得 ${unlockedCount} / ${cachedEvaluatedBadges.length}`;
+  if (achCountEl) {
+    const pct = totalBadges > 0 ? Math.round((unlockedCount / totalBadges) * 100) : 0;
+    achCountEl.textContent = `獲得 ${unlockedCount} / ${totalBadges} (${pct}%)`;
+  }
   rerenderBadgesCollection();
 
   // 今すぐ復習すべき苦手セット TOP3 & よく学習しているセットの習熟度
@@ -884,15 +899,26 @@ export async function loadLearningStats() {
       .slice(0, 3);
 
     if (weakTop3.length === 0) {
-      weakEl.innerHTML = `<p class="text-xs text-slate-400 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">現在、正答率85%未満の苦手セットはありません。素晴らしい調子です！</p>`;
+      weakEl.innerHTML = `<p class="text-xs text-slate-500 bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200/70">✨ 現在、正答率85%未満の苦手セットはありません。素晴らしい定着度です！</p>`;
     } else {
-      weakEl.innerHTML = weakTop3.map(ds => `
-        <div onclick="window.openDeck('${ds.id}')" class="p-3 rounded-xl bg-slate-50 border border-slate-200/90 hover:border-rose-300 cursor-pointer transition flex items-center justify-between gap-2 group">
-          <div class="min-w-0">
-            <p class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(ds.title)}</p>
-            <p class="text-[11px] font-bold text-rose-600 mt-0.5 tabular-nums">正答率 ${ds.pct}%（${ds.attempts}問演習）</p>
+      weakEl.innerHTML = weakTop3.map((ds, idx) => `
+        <div onclick="window.openDeck('${ds.id}')" class="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 hover:border-rose-300 active:scale-[0.99] cursor-pointer transition flex items-center justify-between gap-2.5 group">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 shrink-0">#${idx + 1}</span>
+              <p class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${escapeHtml(ds.title)}</p>
+            </div>
+            <div class="flex items-center gap-2 mt-1.5">
+              <div class="w-24 h-1.5 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                <div class="h-full bg-rose-500 rounded-full" style="width: ${ds.pct}%"></div>
+              </div>
+              <p class="text-[11px] font-bold text-rose-600 tabular-nums">正答率 ${ds.pct}%（${ds.attempts}問）</p>
+            </div>
           </div>
-          <span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 rounded-lg bg-slate-900 group-hover:bg-rose-600 text-white transition">復習する →</span>
+          <button type="button" onclick="event.stopPropagation(); window.openDeck('${ds.id}', 'weak')"
+            class="shrink-0 text-[11px] font-extrabold px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow-2xs transition">
+            🔥 苦手復習 →
+          </button>
         </div>
       `).join('');
     }
@@ -906,15 +932,16 @@ export async function loadLearningStats() {
     } else {
       masteryEl.innerHTML = deckStatsArr.map(ds => {
         const pct = Math.round((ds.correct / ds.attempts) * 100);
-        const barColor = pct >= 80 ? 'bg-indigo-600' : pct >= 50 ? 'bg-slate-700' : 'bg-rose-500';
+        const barColor = pct >= 80 ? 'bg-emerald-500' : pct >= 50 ? 'bg-indigo-600' : 'bg-rose-500';
+        const badgeColor = pct >= 80 ? 'text-emerald-700' : pct >= 50 ? 'text-indigo-700' : 'text-rose-600';
         return `
           <div onclick="window.openDeck('${ds.id}')" class="p-3 rounded-xl border border-slate-200/80 hover:border-indigo-300 cursor-pointer transition space-y-1.5">
             <div class="flex justify-between items-center gap-2">
               <p class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(ds.title)}</p>
-              <span class="text-xs font-extrabold text-slate-800 tabular-nums shrink-0">正答率 ${pct}% <span class="text-[11px] font-medium text-slate-400">(${ds.attempts}問)</span></span>
+              <span class="text-xs font-extrabold ${badgeColor} tabular-nums shrink-0">正答率 ${pct}% <span class="text-[11px] font-medium text-slate-400">(${ds.attempts}問)</span></span>
             </div>
-            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div class="h-full ${barColor} rounded-full" style="width: ${pct}%"></div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${barColor} rounded-full transition-all duration-500" style="width: ${pct}%"></div>
             </div>
           </div>
         `;
@@ -922,24 +949,31 @@ export async function loadLearningStats() {
     }
   }
 
-  // 曜日別・時間帯別の学習リズム
+  // 曜日別・時間帯別の学習リズム（ピーク曜日・時間帯のハイライト付き）
   const weekdayEl = document.getElementById('stats-weekday-chart');
   const timebandEl = document.getElementById('stats-timeband-summary');
   if (weekdayEl) {
     const labels = ['日', '月', '火', '水', '木', '金', '土'];
     const maxCnt = Math.max(1, ...weekdayCounts);
+    const topWeekdayCnt = Math.max(...weekdayCounts);
     weekdayEl.innerHTML = weekdayCounts.map((cnt, idx) => {
       const hPct = cnt === 0 ? 6 : Math.max(14, Math.round((cnt / maxCnt) * 100));
-      const barCls = cnt > 0 ? 'bg-indigo-600' : 'bg-slate-200';
+      const isPeak = cnt > 0 && cnt === topWeekdayCnt;
+      const barCls = isPeak
+        ? 'bg-indigo-600 ring-2 ring-indigo-200'
+        : cnt > 0
+          ? 'bg-indigo-400'
+          : 'bg-slate-200';
       return `
         <div class="flex flex-col items-center justify-end h-full gap-1">
-          <span class="text-[10px] font-bold text-slate-500 tabular-nums">${cnt}</span>
-          <div class="w-full max-w-[28px] rounded-t-lg ${barCls} transition-all" style="height: ${hPct}%"></div>
-          <span class="text-[11px] font-extrabold text-slate-600">${labels[idx]}</span>
+          <span class="text-[10px] font-bold ${isPeak ? 'text-indigo-700 font-extrabold' : 'text-slate-500'} tabular-nums">${cnt}</span>
+          <div class="w-full max-w-[30px] rounded-t-lg ${barCls} transition-all" style="height: ${hPct}%"></div>
+          <span class="text-[11px] font-extrabold ${isPeak ? 'text-indigo-700' : idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-indigo-500' : 'text-slate-600'}">${labels[idx]}</span>
         </div>
       `;
     }).join('');
   }
+
   if (timebandEl) {
     const bands = [
       { label: '🌅 朝 (5-12時)', count: timeBandCounts.morning },
@@ -947,12 +981,16 @@ export async function loadLearningStats() {
       { label: '🌆 夜 (17-22時)', count: timeBandCounts.evening },
       { label: '🌙 深夜 (22-5時)', count: timeBandCounts.night }
     ];
-    timebandEl.innerHTML = bands.map(b => `
-      <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/70">
-        <p class="text-[10px] font-bold text-slate-500">${b.label}</p>
-        <p class="text-xs font-extrabold text-slate-900 mt-0.5 tabular-nums">${b.count}問</p>
-      </div>
-    `).join('');
+    const maxBand = Math.max(...bands.map(b => b.count));
+    timebandEl.innerHTML = bands.map(b => {
+      const isTop = b.count > 0 && b.count === maxBand;
+      return `
+        <div class="p-2.5 rounded-xl border transition ${isTop ? 'bg-indigo-50/80 border-indigo-300' : 'bg-slate-50 border-slate-200/70'}">
+          <p class="text-[10px] font-bold ${isTop ? 'text-indigo-800' : 'text-slate-500'}">${b.label}</p>
+          <p class="text-xs sm:text-sm font-extrabold ${isTop ? 'text-indigo-700' : 'text-slate-900'} mt-0.5 tabular-nums">${b.count.toLocaleString()}問${isTop ? ' 🔥' : ''}</p>
+        </div>
+      `;
+    }).join('');
   }
 
   return safeLogs;
@@ -980,6 +1018,7 @@ export function initDashboardEvents() {
     drawerBackdrop?.classList.remove('hidden');
     drawerPanel?.classList.remove('-translate-x-full');
   };
+
   const closeDrawer = () => {
     notifPopover?.classList.add('hidden');
     syncNotifBtnState();
@@ -1074,6 +1113,7 @@ export function initDashboardEvents() {
   document.getElementById('lib-folders-sort')?.addEventListener('change', () => {
     renderLibraryFoldersList();
   });
+
   document.getElementById('lib-classes-sort')?.addEventListener('change', () => {
     renderLibraryClassesList();
   });
