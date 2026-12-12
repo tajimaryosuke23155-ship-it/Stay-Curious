@@ -47,7 +47,7 @@ export function renderLibraryClassesList() {
     listEl.innerHTML = `<p class="col-span-full text-slate-500 text-sm bg-white p-6 rounded-2xl border border-slate-200/80 text-center">${
       keyword
         ? '一致するクラスが見つかりません。'
-        : 'まだ参加しているクラスはありません。上のフォームから新しいクラスを作成するか、招待コードで参加しましょう。'
+        : 'まだ参加しているクラスはありません。上のフォームから新しいクラスを作成するか、招待コード・QRコードで参加しましょう。'
     }</p>`;
     return;
   }
@@ -109,10 +109,6 @@ export async function openClassPage(classId, skipPushState = false, isBackNav = 
   document.getElementById('class-detail-desc').textContent = cls.description || '説明なし';
   document.getElementById('class-invite-code').textContent = cls.invite_code;
 
-  const inviteUrl = new URL(window.location.href);
-  inviteUrl.search = `?join=${cls.invite_code}`;
-  document.getElementById('class-invite-url-input').value = inviteUrl.toString();
-
   const isOwner = state.currentUser && cls.owner_id === state.currentUser.id;
   const actionsEl = document.getElementById('class-owner-actions');
   if (isOwner) {
@@ -140,7 +136,6 @@ function renderClassMultiSelectPicker() {
     wrapper.insertBefore(pickerEl, selectEl);
   }
 
-  // 閉じているときはコンパクトな開閉ボタンのみ表示
   if (!isClassAddPickerOpen) {
     addBtn.classList.add('hidden');
     const remainCount = availableClassCandidateDecks.length;
@@ -160,7 +155,6 @@ function renderClassMultiSelectPicker() {
     return;
   }
 
-  // 開いているときの表示
   addBtn.classList.remove('hidden');
 
   if (availableClassCandidateDecks.length === 0) {
@@ -371,7 +365,7 @@ export async function joinClassByCode(rawCode, skipPushState = false) {
 }
 
 export function initClassEvents() {
-  document.getElementById('create-class-btn').addEventListener('click', async () => {
+  document.getElementById('create-class-btn')?.addEventListener('click', async () => {
     const nameEl = document.getElementById('new-class-name');
     const descEl = document.getElementById('new-class-desc');
     const name = nameEl.value.trim();
@@ -396,28 +390,28 @@ export function initClassEvents() {
     await openClassPage(created.id);
   });
 
-  document.getElementById('join-class-btn').addEventListener('click', async () => {
+  document.getElementById('join-class-btn')?.addEventListener('click', async () => {
     const input = document.getElementById('join-class-code-input');
     await joinClassByCode(input.value);
     input.value = '';
   });
 
-  document.getElementById('copy-class-invite-btn').addEventListener('click', async () => {
-    const input = document.getElementById('class-invite-url-input');
-    const btn = document.getElementById('copy-class-invite-btn');
+  // 招待コード（8桁）コピーボタン
+  document.getElementById('copy-class-code-btn')?.addEventListener('click', async () => {
+    const code = document.getElementById('class-invite-code')?.textContent?.trim();
+    const btn = document.getElementById('copy-class-code-btn');
+    if (!code || !btn) return;
     try {
-      await navigator.clipboard.writeText(input.value);
+      await navigator.clipboard.writeText(code);
       const orig = btn.textContent;
       btn.textContent = '✓ コピー完了！';
       setTimeout(() => { btn.textContent = orig; }, 2000);
     } catch {
-      input.select();
-      document.execCommand('copy');
-      alert('招待URLをコピーしました！');
+      alert(`招待コード: ${code}`);
     }
   });
 
-  document.getElementById('class-add-deck-btn').addEventListener('click', async () => {
+  document.getElementById('class-add-deck-btn')?.addEventListener('click', async () => {
     if (!state.currentClass || !state.currentUser) return;
     const deckIds = [...selectedClassDeckIds];
     if (deckIds.length === 0) return alert('追加するマイ単語帳を1つ以上選択してください');
@@ -447,6 +441,7 @@ export function initClassEvents() {
   });
 
   window.openClassPage = openClassPage;
+  window.joinClassByCode = joinClassByCode;
 
   window.removeDeckFromClass = async function(classId, deckId) {
     if (!confirm('この単語帳のクラス共有を解除しますか？')) return;
