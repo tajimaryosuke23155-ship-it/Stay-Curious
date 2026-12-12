@@ -1729,6 +1729,72 @@
       }, 3000);
     })();
   </script>
+  <!-- 📱 QRコード表示モーダル（クラス招待・単語帳共有） -->
+  <div id="qr-display-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 text-center">
+      <div class="flex items-center justify-between">
+        <span id="qr-display-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700">📱 QRコード</span>
+        <button type="button" id="close-qr-display-modal-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 font-bold transition">✕</button>
+      </div>
+      <div>
+        <h3 id="qr-display-title" class="text-lg font-extrabold text-slate-900 line-clamp-2">タイトル</h3>
+        <p id="qr-display-subtitle" class="text-xs text-slate-500 mt-1">カメラで読み取るとすぐに開けます</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border-2 border-slate-200 inline-flex items-center justify-center mx-auto shadow-2xs">
+        <div id="qr-display-canvas-box" class="w-[220px] h-[220px] flex items-center justify-center"></div>
+      </div>
+      <div id="qr-display-code-box" class="hidden bg-slate-50 border border-slate-200 rounded-xl py-2 px-3">
+        <p class="text-[10px] font-bold text-slate-400">招待コード</p>
+        <p id="qr-display-code-text" class="text-lg font-mono font-black text-indigo-700 tracking-widest mt-0.5"></p>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="download-qr-image-btn" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-800 transition">
+          💾 画像を保存
+        </button>
+        <button type="button" id="close-qr-display-footer-btn" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white transition">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📷 アプリ内カメラQRリーダーモーダル -->
+  <div id="qr-scanner-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">📷 QRコードを読み取る</h3>
+          <p class="text-[11px] text-slate-500">クラス招待・共有単語帳のQRコードを枠内に映してください</p>
+        </div>
+        <button type="button" id="close-qr-scanner-btn" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 font-bold transition">✕</button>
+      </div>
+      <div class="relative bg-slate-900 aspect-square w-full overflow-hidden flex items-center justify-center">
+        <video id="qr-scanner-video" class="w-full h-full object-cover" playsinline muted></video>
+        <canvas id="qr-scanner-canvas" class="hidden"></canvas>
+        <!-- スキャンガイド枠 -->
+        <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div class="w-56 h-56 border-2 border-white/80 rounded-3xl shadow-[0_0_0_9999px_rgba(15,23,42,0.45)] relative">
+            <span class="absolute -top-1 -left-1 w-6 h-6 border-t-4 border-l-4 border-teal-400 rounded-tl-xl"></span>
+            <span class="absolute -top-1 -right-1 w-6 h-6 border-t-4 border-r-4 border-teal-400 rounded-tr-xl"></span>
+            <span class="absolute -bottom-1 -left-1 w-6 h-6 border-b-4 border-l-4 border-teal-400 rounded-bl-xl"></span>
+            <span class="absolute -bottom-1 -right-1 w-6 h-6 border-b-4 border-r-4 border-teal-400 rounded-br-xl"></span>
+          </div>
+        </div>
+        <p id="qr-scanner-status" class="absolute bottom-3 left-3 right-3 text-center text-xs font-bold text-white bg-slate-900/75 px-3 py-1.5 rounded-full">
+          カメラを起動中...
+        </p>
+      </div>
+      <div class="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+        <label class="cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">
+          <span>🖼️ 画像から読み取る</span>
+          <input type="file" id="qr-scanner-file-input" accept="image/*" class="hidden">
+        </label>
+        <button type="button" id="cancel-qr-scanner-btn" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/70 transition">
+          キャンセル
+        </button>
+      </div>
+    </div>
+  </div>
 </body>
 </body>
 </html>
