@@ -18,15 +18,6 @@ import {
   ensureTimerControlsInPopover
 } from './studyTimer.js';
 
-function shuffleArray(array) {
-  const arr = [...array];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 function getContextPoolCards() {
   if (state.studyContext === 'folder') {
     return {
@@ -47,9 +38,6 @@ function getScopeLabel(scope, context) {
   return `${prefix}全問学習`;
 }
 
-/**
- * 文字数と画像の有無に応じて最適なフォントサイズクラスを返す
- */
 function getDynamicCardFontSize(htmlContent, hasImage = false, isBack = false) {
   const plainLen = stripHtmlToText(htmlContent || '').trim().length;
   if (hasImage) {
@@ -115,12 +103,22 @@ function finishStudySessionEarlyByTimeout() {
 }
 
 export function syncLiveStudySettingsUI() {
+  const isTest = state.studyActivityType === 'test';
   ensureTimerControlsInPopover({
+    hideActionSelect: isTest,
     onTimerChanged: (kind) => {
       if (kind === 'whole') {
-        startWholeSessionTimer({ onWholeTimeout: finishStudySessionEarlyByTimeout });
+        if (isTest) {
+          applyLiveTestSettings(state.studyScope);
+        } else {
+          startWholeSessionTimer({ onWholeTimeout: finishStudySessionEarlyByTimeout });
+        }
       } else if (kind === 'question') {
-        if (state.studyActivityType === 'study') renderCurrentQuestion();
+        if (isTest) {
+          applyLiveTestSettings(state.studyScope);
+        } else {
+          renderCurrentQuestion();
+        }
       }
     }
   });
@@ -335,7 +333,6 @@ export function renderCurrentQuestion() {
   const card = state.studyQueue[state.currentStudyIndex];
   const fontClass = getFontClass(card.content?.font);
 
-  // 要復習判定（苦手リストに含まれているカード）
   const pools = getContextPoolCards();
   const isWeakCard = pools.weak.some(w => w.id === card.id);
 
@@ -355,19 +352,9 @@ export function renderCurrentQuestion() {
     ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
     : '';
 
-  // 1問ごとタイマー用の極細ゲージ（有効時のみ表示される）
-  const questionTimerBarHtml = `
-    <div id="study-question-timer-wrap" class="hidden shrink-0 flex items-center gap-2 mb-1.5">
-      <div class="flex-1 h-1 bg-slate-200/80 rounded-full overflow-hidden">
-        <div id="study-question-timer-fill" class="h-full bg-teal-500" style="width: 100%;"></div>
-      </div>
-      <span id="study-question-timer-label" class="text-[11px] font-mono font-bold text-teal-700 tabular-nums">10s</span>
-    </div>
-  `;
-
+  // Appleタイマー風の円グラフスロット + 星ボタンを右上に配置
   const headerBar = `
-    ${questionTimerBarHtml}
-    <div class="shrink-0 flex justify-between items-center mb-1.5 sm:mb-2">
+    <div class="shrink-0 flex justify-between items-center mb-1.5 sm:mb-2 min-h-[36px]">
       <div class="flex flex-wrap items-center gap-1.5">
         ${weakBadge}
         ${metaBadge}
@@ -375,7 +362,10 @@ export function renderCurrentQuestion() {
         ${threeWayBadge}
         ${card._isReversed && !card._threeWayMeta ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-600">⇄ 表裏反転</span>' : ''}
       </div>
-      ${renderCardStarButton(card.id)}
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="study-question-timer-wrap" class="hidden inline-flex items-center justify-center"></div>
+        ${renderCardStarButton(card.id)}
+      </div>
     </div>
   `;
 
@@ -414,12 +404,20 @@ export function renderCurrentQuestion() {
             <span class="hidden sm:inline text-xs opacity-75 font-mono">(→)</span>
           </button>
         </div>
-        <div class="mt-1.5 text-center h-5 flex items-center justify-center">
+        <div class="mt-2 text-center min-h-[34px] flex items-center justify-center">
           ${canUndo ? `
-            <button id="flashcard-undo-btn" type="button" class="text-xs text-slate-400 hover:text-slate-700 underline transition">
-              ↺ 1つ前のカードに戻る (Z)
+            <button id="flashcard-undo-btn" type="button"
+              class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white hover:bg-slate-100 active:scale-95 text-slate-700 hover:text-slate-900 border border-slate-300 shadow-2xs text-xs font-extrabold transition">
+              <span class="text-sm leading-none">↺</span>
+              <span>1つ前のカードに戻る</span>
+              <span class="hidden sm:inline text-[10px] font-mono px-1.5 py-0.2 bg-slate-100 rounded text-slate-500">Z</span>
             </button>
-          ` : ''}
+          ` : `
+            <span class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-slate-100/70 text-slate-300 border border-slate-200/60 text-xs font-bold select-none">
+              <span class="text-sm leading-none">↺</span>
+              <span>1つ前のカードに戻る</span>
+            </span>
+          `}
         </div>
       </div>
     `;
@@ -481,10 +479,10 @@ export function renderCurrentQuestion() {
 
     startPerQuestionTimer({
       onQuestionTimeout: (action) => {
-        if (action === 'flip') {
-          gestureCtrl.flip();
-        } else {
+        if (action === 'wrong') {
           gestureCtrl.swipeLeft();
+        } else {
+          gestureCtrl.flip();
         }
       }
     });
@@ -758,6 +756,15 @@ export async function exitStudyToOrigin() {
     updateUrlParams({});
     showView('dashboard');
   }
+}
+
+function shuffleArray(array) {
+  const arr = [...array];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 export function initStudyEvents() {
