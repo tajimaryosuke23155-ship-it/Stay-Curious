@@ -28,13 +28,15 @@ function ensureMaximizeCardStyles() {
       max-height: 100% !important;
       width: 100%;
       border-radius: 1.5rem;
+      touch-action: none;
+      user-select: none;
       transition: box-shadow 0.18s ease;
     }
     #flashcard-gesture-mount .fc-swipe-wrapper.fc-glow-right {
-      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.75), 0 18px 36px -10px rgba(16, 185, 129, 0.28);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.8), 0 18px 36px -10px rgba(16, 185, 129, 0.3);
     }
     #flashcard-gesture-mount .fc-swipe-wrapper.fc-glow-left {
-      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.75), 0 18px 36px -10px rgba(244, 63, 94, 0.28);
+      box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.8), 0 18px 36px -10px rgba(244, 63, 94, 0.3);
     }
     #flashcard-gesture-mount .fc-card-inner {
       height: 100% !important;
@@ -98,20 +100,17 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   container.innerHTML = `
     <div class="fc-scene w-full mx-auto">
       <div id="fc-swipe-wrapper" class="fc-swipe-wrapper">
-        <!-- 右スワイプ時の緑色オーバーレイ -->
         <div id="fc-tint-right" class="fc-tint-overlay fc-tint-right">
           <span id="fc-badge-right" class="fc-tint-badge px-4 py-1.5 rounded-xl bg-emerald-600 text-white font-extrabold text-sm sm:text-base tracking-wider shadow-md">
             覚えた！ ✓
           </span>
         </div>
-        <!-- 左スワイプ時の赤色オーバーレイ -->
         <div id="fc-tint-left" class="fc-tint-overlay fc-tint-left">
           <span id="fc-badge-left" class="fc-tint-badge px-4 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold text-sm sm:text-base tracking-wider shadow-md">
             もう一度 ↺
           </span>
         </div>
 
-        <!-- 3D回転するカード本体 -->
         <div id="fc-card-inner" class="fc-card-inner">
           <div class="fc-face fc-face-front">
             ${frontHtml}
@@ -128,7 +127,6 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
         </div>
       </div>
 
-      <!-- 操作ヒントバー（PCのみ表示） -->
       <div class="hidden md:flex flex-wrap justify-center items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400 shrink-0">
         <span><kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-slate-600 font-mono">Space</kbd> 裏返す</span>
         <span><kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded text-slate-600 font-mono">←</kbd> もう一度</span>
@@ -189,9 +187,8 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     isAnimatingOut = true;
     cleanupFlashcardGestures();
 
-    // 速すぎず心地よく飛んでいく余韻のあるトランジション
     wrapper.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease';
-    const clampedDy = Math.max(-130, Math.min(130, exitDy * 1.35));
+    const clampedDy = Math.max(-220, Math.min(220, exitDy * 1.15));
 
     if (direction === 'right') {
       wrapper.classList.add('fc-glow-right');
@@ -217,12 +214,12 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   let currentY = 0;
   let isPointerDown = false;
   let hasMoved = false;
-  let lastThresholdState = 0; // -1: left ready, 0: neutral, 1: right ready
+  let lastThresholdState = 0;
 
-  // スワイプ判定をより大きく・軽く（48px移動、素早いフリックなら32pxで確定）
-  const SWIPE_THRESHOLD = 48;
-  const FLICK_MIN_DISTANCE = 32;
-  const FLICK_MAX_DURATION = 320;
+  // 非常に寛容な閾値（34px移動、素早いフリックなら20pxで判定・上向き下向きスワイプも自由に追従）
+  const SWIPE_THRESHOLD = 34;
+  const FLICK_MIN_DISTANCE = 20;
+  const FLICK_MAX_DURATION = 380;
 
   function triggerHapticPulse() {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -248,6 +245,7 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   });
 
   wrapper.addEventListener('pointermove', (e) => {
+    // 手が離れる（pointerup）までは、どれほど大きく動かしても絶対に飛ばず手に追従し続ける
     if (!isPointerDown || isAnimatingOut) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
@@ -259,16 +257,15 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     currentX = dx;
     currentY = dy;
 
-    // 斜めスワイプにも自然に追従
-    const followY = dy * 0.4;
-    const rotateDeg = dx * 0.042;
-    wrapper.style.transform = `translate(${dx}px, ${followY}px) rotate(${rotateDeg}deg)`;
+    // 上向き・下向きスワイプでもカードがそのまま手に吸い付いて自由に動く
+    const rotateDeg = dx * 0.04;
+    wrapper.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotateDeg}deg)`;
 
     const ratio = Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 1);
-    if (dx > 4) {
+    if (dx > 3) {
       tintRight.style.opacity = String(ratio);
       tintLeft.style.opacity = '0';
-    } else if (dx < -4) {
+    } else if (dx < -3) {
       tintLeft.style.opacity = String(ratio);
       tintRight.style.opacity = '0';
     } else {
@@ -276,7 +273,6 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       tintLeft.style.opacity = '0';
     }
 
-    // 判定ライン到達時のハプティクス（微振動）＆枠線発光フィードバック
     const nextThresholdState = dx >= SWIPE_THRESHOLD ? 1 : dx <= -SWIPE_THRESHOLD ? -1 : 0;
     if (nextThresholdState !== lastThresholdState) {
       if (nextThresholdState !== 0) triggerHapticPulse();
@@ -289,6 +285,7 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   });
 
   function endPointer(e) {
+    // 完全に手が離れた瞬間に初めて確定またはキャンセルを判定する
     if (!isPointerDown) return;
     isPointerDown = false;
     wrapper.classList.remove('is-dragging');
@@ -296,6 +293,7 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       wrapper.releasePointerCapture(e.pointerId);
     }
 
+    // ほとんど動いていなければタップとみなして3Dフリップ
     if (!hasMoved && Math.abs(currentX) < 10 && Math.abs(currentY) < 10) {
       wrapper.style.transition = '';
       wrapper.style.transform = '';
@@ -307,16 +305,16 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     }
 
     const elapsed = performance.now() - startTime;
-    // 斜め方向でも横成分がある程度（縦の0.65倍以上）あれば素早いフリックとして認定
-    const isDiagonalOrHorizontal = Math.abs(currentX) >= Math.abs(currentY) * 0.65;
-    const isQuickFlick = elapsed <= FLICK_MAX_DURATION && Math.abs(currentX) >= FLICK_MIN_DISTANCE && isDiagonalOrHorizontal;
+    // 上下方向が大きくても、少しでも左右成分があればフリックとして寛容に受け入れる
+    const isQuickFlick = elapsed <= FLICK_MAX_DURATION && Math.abs(currentX) >= FLICK_MIN_DISTANCE;
 
     if (currentX >= SWIPE_THRESHOLD || (isQuickFlick && currentX > 0)) {
-      triggerSwipeResult('right', currentY * 0.4);
+      triggerSwipeResult('right', currentY);
     } else if (currentX <= -SWIPE_THRESHOLD || (isQuickFlick && currentX < 0)) {
-      triggerSwipeResult('left', currentY * 0.4);
+      triggerSwipeResult('left', currentY);
     } else {
-      wrapper.style.transition = 'transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)';
+      // 迷って中央に戻したときは、滑らかに元の定位置へ戻る
+      wrapper.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
       wrapper.style.transform = '';
       wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
       badgeRight?.classList.remove('is-ready');
