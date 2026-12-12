@@ -3,7 +3,6 @@ import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { stripHtmlToText } from './richText.js';
 import { getTimerPrefs, setPerQuestionTimer, setWholeSessionTimer } from './studyTimer.js';
-// js/studyOptions.js の先頭付近の import に追加
 import { mountTestLeaderboardPanel } from './testLeaderboard.js';
 
 export function formatDurationJa(totalMs = 0) {
@@ -661,7 +660,8 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
     modeLabel,
     totalTimeMs = 0,
     answeredCount = totalCount,
-    slowCorrectCards = []
+    slowCorrectCards = [],
+    leaderboardParams = null
   } = summary;
 
   const wrongCount = totalCount - correctCount;
@@ -809,6 +809,8 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
         </div>
       </div>
 
+      <div id="result-test-leaderboard-slot"></div>
+
       ${slowCardsHtml}
       ${wrongListHtml}
 
@@ -827,6 +829,10 @@ export function renderStudyResultScreen(containerEl, summary, callbacks) {
       </div>
     </div>
   `;
+
+  if (leaderboardParams) {
+    mountTestLeaderboardPanel(document.getElementById('result-test-leaderboard-slot'), leaderboardParams);
+  }
 
   requestAnimationFrame(() => {
     setTimeout(() => {
