@@ -12,6 +12,7 @@ function ensureMaximizeCardStyles() {
       min-height: 0;
       display: flex;
       flex-direction: column;
+      touch-action: none !important;
     }
     #flashcard-gesture-mount .fc-scene {
       flex: 1 1 0%;
@@ -20,6 +21,7 @@ function ensureMaximizeCardStyles() {
       max-width: 100%;
       display: flex;
       flex-direction: column;
+      touch-action: none !important;
     }
     #flashcard-gesture-mount .fc-swipe-wrapper {
       flex: 1 1 0%;
@@ -43,12 +45,14 @@ function ensureMaximizeCardStyles() {
     #flashcard-gesture-mount .fc-card-inner {
       height: 100% !important;
       min-height: 0 !important;
+      touch-action: none !important;
     }
     #flashcard-gesture-mount .fc-face {
       height: 100% !important;
       min-height: 0 !important;
       padding: 1.5rem 1.5rem 2.5rem !important;
       overflow-y: auto;
+      touch-action: none !important;
       border-radius: 1.5rem !important;
     }
     #flashcard-gesture-mount .fc-face-front {
@@ -146,7 +150,6 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
   const badgeRight = container.querySelector('#fc-badge-right');
   const badgeLeft = container.querySelector('#fc-badge-left');
 
-  // ネイティブの画像ドラッグ等を完全に無効化
   wrapper.addEventListener('dragstart', (e) => e.preventDefault());
 
   if (undoFromDirection === 'right' || undoFromDirection === 'left') {
@@ -223,85 +226,55 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     }
   }
 
-  let activePointerId = null;
-  let startX = 0;
-  let startY = 0;
-  let currentX = 0;
-  let currentY = 0;
-  let hasMoved = false;
+  // 最初にタップ・クリックした基準座標 A (startX, startY) と最終位置 (currentX, currentY) のみで判定
+  let isDragging = false;
+  let activeTouchId = null;
+  let activeMouse = false;
+  let startX = 0; // 点AのX座標
+  let startY = 0; // 点AのY座標
+  let currentX = 0; // 点AからのX差分
+  let currentY = 0; // 点AからのY差分
+  let maxDistanceFromA = 0; // 一度でも点Aからどれだけ離れたか（タップかドラッグかの判別用）
 
-  // 直近のポインター移動履歴（指を離した瞬間の進行方向・速度を見るため）
-  let recentMoves = [];
+  // 点Aからの横方向しきい値（この範囲内ならキャンセル、超えたら右/左へ飛ぶ）
+  const DEADZONE_X = 32;
 
-  const SWIPE_THRESHOLD = 36;
-
-  function getCurrentDirection() {
-    // 1. 直近120ms以内に大きく切り返していればその方向を優先
-    if (recentMoves.length >= 2) {
-      const oldest = recentMoves[0];
-      const latest = recentMoves[recentMoves.length - 1];
-      const swingDx = latest.x - oldest.x;
-      if (swingDx >= 32) return 1;
-      if (swingDx <= -32) return -1;
-    }
-    // 2. 開始位置からの現在位置で判定
-    if (currentX >= SWIPE_THRESHOLD) return 1;
-    if (currentX <= -SWIPE_THRESHOLD) return -1;
-    return 0;
-  }
-
-  wrapper.addEventListener('pointerdown', (e) => {
+  function beginDragAt(clientX, clientY) {
     if (isAnimatingOut) return;
-    if (activePointerId !== null) return;
-    if (e.target.closest('[data-no-flip], button, a, input')) return;
-
-    activePointerId = e.pointerId;
-    hasMoved = false;
-    startX = e.clientX;
-    startY = e.clientY;
+    isDragging = true;
+    startX = clientX;
+    startY = clientY;
     currentX = 0;
     currentY = 0;
-    recentMoves = [{ x: 0, t: performance.now() }];
-
+    maxDistanceFromA = 0;
     wrapper.style.transition = 'none';
     wrapper.classList.add('is-dragging');
-    try {
-      wrapper.setPointerCapture(e.pointerId);
-    } catch {}
-  });
+  }
 
-  wrapper.addEventListener('pointermove', (e) => {
-    // 指が離れる（pointerup）までは、いかなる場合も絶対に自動確定しない。100%指を追うだけ。
-    if (activePointerId !== e.pointerId || isAnimatingOut) return;
+  function updateDragAt(clientX, clientY) {
+    if (!isDragging || isAnimatingOut) return;
 
-    const now = performance.now();
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
-      hasMoved = true;
-    }
-
+    const dx = clientX - startX;
+    const dy = clientY - startY;
     currentX = dx;
     currentY = dy;
-    recentMoves.push({ x: dx, t: now });
-    // 直近140ms分の軌跡だけを保持
-    while (recentMoves.length > 2 && now - recentMoves[0].t > 140) {
-      recentMoves.shift();
-    }
 
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxDistanceFromA) maxDistanceFromA = dist;
+
+    // 上下左右すべての方向に、点Aからの差分ぶんだけ100%追従する
     const rotateDeg = dx * 0.04;
     wrapper.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotateDeg}deg)`;
 
-    const dir = getCurrentDirection();
-    if (dir === 1) {
+    // 点Aから見た現在の位置関係だけで色と枠線を表示
+    if (dx > DEADZONE_X) {
       tintRight.style.opacity = '1';
       tintLeft.style.opacity = '0';
       wrapper.classList.add('fc-glow-right');
       wrapper.classList.remove('fc-glow-left');
       badgeRight?.classList.add('is-ready');
       badgeLeft?.classList.remove('is-ready');
-    } else if (dir === -1) {
+    } else if (dx < -DEADZONE_X) {
       tintLeft.style.opacity = '1';
       tintRight.style.opacity = '0';
       wrapper.classList.add('fc-glow-left');
@@ -309,36 +282,30 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       badgeLeft?.classList.add('is-ready');
       badgeRight?.classList.remove('is-ready');
     } else {
-      // まだ閾値未満の途中段階：位置に応じて薄く色だけ見せる
+      // 点Aの近く（キャンセル圏内）：色や枠の光は消して「ここなら戻れる」ことがすぐ分かるようにする
       wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
       badgeRight?.classList.remove('is-ready');
       badgeLeft?.classList.remove('is-ready');
-      if (dx > 4) {
-        tintRight.style.opacity = String(Math.min(dx / SWIPE_THRESHOLD, 0.85));
+      if (dx > 6) {
+        tintRight.style.opacity = String((dx / DEADZONE_X) * 0.55);
         tintLeft.style.opacity = '0';
-      } else if (dx < -4) {
-        tintLeft.style.opacity = String(Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 0.85));
+      } else if (dx < -6) {
+        tintLeft.style.opacity = String((Math.abs(dx) / DEADZONE_X) * 0.55);
         tintRight.style.opacity = '0';
       } else {
         tintRight.style.opacity = '0';
         tintLeft.style.opacity = '0';
       }
     }
-  });
+  }
 
-  // 指が本当に離れた瞬間（pointerup）だけ判定・確定する
-  wrapper.addEventListener('pointerup', (e) => {
-    if (activePointerId !== e.pointerId) return;
-    activePointerId = null;
+  function finishDragAt() {
+    if (!isDragging) return;
+    isDragging = false;
     wrapper.classList.remove('is-dragging');
-    try {
-      if (wrapper.hasPointerCapture(e.pointerId)) {
-        wrapper.releasePointerCapture(e.pointerId);
-      }
-    } catch {}
 
-    // ほとんど動かずに離した場合はタップとして裏返す
-    if (!hasMoved && Math.abs(currentX) < 10 && Math.abs(currentY) < 10) {
+    // 点Aからほとんど動かずに離した場合はタップとして裏返す
+    if (maxDistanceFromA < 10) {
       wrapper.style.transition = '';
       wrapper.style.transform = '';
       wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
@@ -348,22 +315,76 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       return;
     }
 
-    const finalDir = getCurrentDirection();
-    if (finalDir === 1) {
+    // 点Aに対して最終的にどの位置で指が離れたかだけで判定
+    if (currentX > DEADZONE_X) {
       triggerSwipeResult('right', currentY);
-    } else if (finalDir === -1) {
+    } else if (currentX < -DEADZONE_X) {
       triggerSwipeResult('left', currentY);
     } else {
+      // 点Aの近く（-32px 〜 +32px）で指が離れた場合は動かず元の位置に戻る
       snapBackToCenter();
     }
-  });
+  }
 
-  // システム側でキャンセルされた場合（pointercancel）は絶対に勝手に確定せず中央へ戻す
-  wrapper.addEventListener('pointercancel', (e) => {
-    if (activePointerId !== e.pointerId) return;
-    activePointerId = null;
+  // --- タッチ操作（iPad / iPhone / Android）: Safariの縦スクロール横取りを完全に防止 ---
+  wrapper.addEventListener('touchstart', (e) => {
+    if (isAnimatingOut || activeTouchId !== null) return;
+    if (e.target.closest('[data-no-flip], button, a, input')) return;
+    if (e.touches.length !== 1) return;
+
+    const t = e.touches[0];
+    activeTouchId = t.identifier;
+    beginDragAt(t.clientX, t.clientY);
+  }, { passive: true });
+
+  wrapper.addEventListener('touchmove', (e) => {
+    if (activeTouchId === null || !isDragging) return;
+    const t = [...e.touches].find(touch => touch.identifier === activeTouchId);
+    if (!t) return;
+
+    // iPadOS Safariが上下スワイプをページスクロールと誤認してキャンセルするのを阻止
+    if (e.cancelable) e.preventDefault();
+    updateDragAt(t.clientX, t.clientY);
+  }, { passive: false });
+
+  wrapper.addEventListener('touchend', (e) => {
+    if (activeTouchId === null) return;
+    const t = [...e.changedTouches].find(touch => touch.identifier === activeTouchId);
+    if (!t) return;
+
+    activeTouchId = null;
+    updateDragAt(t.clientX, t.clientY);
+    finishDragAt();
+  }, { passive: true });
+
+  wrapper.addEventListener('touchcancel', () => {
+    if (activeTouchId === null) return;
+    activeTouchId = null;
+    isDragging = false;
     wrapper.classList.remove('is-dragging');
     snapBackToCenter();
+  }, { passive: true });
+
+  // --- マウス・Apple Pencil操作（PC / iPadトラックパッド・ペン） ---
+  wrapper.addEventListener('mousedown', (e) => {
+    if (isAnimatingOut || activeTouchId !== null) return;
+    if (e.button !== 0) return;
+    if (e.target.closest('[data-no-flip], button, a, input')) return;
+
+    activeMouse = true;
+    beginDragAt(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!activeMouse || !isDragging) return;
+    updateDragAt(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (!activeMouse) return;
+    activeMouse = false;
+    updateDragAt(e.clientX, e.clientY);
+    finishDragAt();
   });
 
   activeKeyHandler = (e) => {
