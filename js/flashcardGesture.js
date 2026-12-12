@@ -209,22 +209,68 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
 
   let startX = 0;
   let startY = 0;
-  let startTime = 0;
   let currentX = 0;
   let currentY = 0;
+  // 折り返し地点（最も左に行ったX、最も右に行ったX）と直前の進行方向を記録
+  let minSwipeX = 0;
+  let maxSwipeX = 0;
+  let lastMoveX = 0;
+  let lastIntent = 0; // 1: 右, -1: 左, 0: なし
   let isPointerDown = false;
   let hasMoved = false;
   let lastThresholdState = 0;
 
-  // 非常に寛容な閾値（34px移動、素早いフリックなら20pxで判定・上向き下向きスワイプも自由に追従）
   const SWIPE_THRESHOLD = 34;
-  const FLICK_MIN_DISTANCE = 20;
-  const FLICK_MAX_DURATION = 380;
+  const REVERSAL_THRESHOLD = 28; // 一度逆方向に動かした後、切り返したとみなす距離
 
   function triggerHapticPulse() {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try { navigator.vibrate(12); } catch {}
     }
+  }
+
+  /**
+   * 現在のX座標と折り返し履歴から「今の意図（右・左・未確定）」と進捗率を算出する
+   */
+  function evaluateSwipeIntent() {
+    const reboundFromLeft = currentX - minSwipeX;   // 最左端からどれだけ右へ戻したか
+    const reboundFromRight = maxSwipeX - currentX;  // 最右端からどれだけ左へ戻したか
+
+    // 左に深く引いた状態から右へ切り返した場合（startXより左にいても即座に右意図に切り替える）
+    if (minSwipeX <= -20 && reboundFromLeft >= REVERSAL_THRESHOLD && currentX >= lastMoveX - 2) {
+      const ratio = Math.min(reboundFromLeft / (REVERSAL_THRESHOLD + 16), 1);
+      return { intent: 1, ratio };
+    }
+
+    // 右に深く引いた状態から左へ切り返した場合（startXより右にいても即座に左意図に切り替える）
+    if (maxSwipeX >= 20 && reboundFromRight >= REVERSAL_THRESHOLD && currentX <= lastMoveX + 2) {
+      const ratio = Math.min(reboundFromRight / (REVERSAL_THRESHOLD + 16), 1);
+      return { intent: -1, ratio };
+    }
+
+    // 通常の中心基準判定
+    if (currentX >= SWIPE_THRESHOLD) {
+      return { intent: 1, ratio: 1 };
+    }
+    if (currentX <= -SWIPE_THRESHOLD) {
+      return { intent: -1, ratio: 1 };
+    }
+
+    // 閾値未満のドラッグ中のビジュアル表示（切り返し途中ならそちらの色を優先）
+    if (minSwipeX <= -20 && reboundFromLeft > 12) {
+      return { intent: 0, visualDir: 1, ratio: Math.min(reboundFromLeft / REVERSAL_THRESHOLD, 0.9) };
+    }
+    if (maxSwipeX >= 20 && reboundFromRight > 12) {
+      return { intent: 0, visualDir: -1, ratio: Math.min(reboundFromRight / REVERSAL_THRESHOLD, 0.9) };
+    }
+
+    if (currentX > 3) {
+      return { intent: 0, visualDir: 1, ratio: Math.min(currentX / SWIPE_THRESHOLD, 1) };
+    }
+    if (currentX < -3) {
+      return { intent: 0, visualDir: -1, ratio: Math.min(Math.abs(currentX) / SWIPE_THRESHOLD, 1) };
+    }
+    return { intent: 0, visualDir: 0, ratio: 0 };
   }
 
   wrapper.addEventListener('pointerdown', (e) => {
@@ -236,16 +282,18 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
     lastThresholdState = 0;
     startX = e.clientX;
     startY = e.clientY;
-    startTime = performance.now();
     currentX = 0;
     currentY = 0;
+    minSwipeX = 0;
+    maxSwipeX = 0;
+    lastMoveX = 0;
+    lastIntent = 0;
     wrapper.style.transition = 'none';
     wrapper.classList.add('is-dragging');
     wrapper.setPointerCapture(e.pointerId);
   });
 
   wrapper.addEventListener('pointermove', (e) => {
-    // 手が離れる（pointerup）までは、どれほど大きく動かしても絶対に飛ばず手に追従し続ける
     if (!isPointerDown || isAnimatingOut) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
@@ -254,38 +302,41 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       hasMoved = true;
     }
 
+    lastMoveX = currentX;
     currentX = dx;
     currentY = dy;
+    if (dx < minSwipeX) minSwipeX = dx;
+    if (dx > maxSwipeX) maxSwipeX = dx;
 
-    // 上向き・下向きスワイプでもカードがそのまま手に吸い付いて自由に動く
     const rotateDeg = dx * 0.04;
     wrapper.style.transform = `translate(${dx}px, ${dy}px) rotate(${rotateDeg}deg)`;
 
-    const ratio = Math.min(Math.abs(dx) / SWIPE_THRESHOLD, 1);
-    if (dx > 3) {
-      tintRight.style.opacity = String(ratio);
+    const state = evaluateSwipeIntent();
+    lastIntent = state.intent;
+    const dir = state.intent !== 0 ? state.intent : (state.visualDir || 0);
+
+    if (dir === 1) {
+      tintRight.style.opacity = String(state.ratio);
       tintLeft.style.opacity = '0';
-    } else if (dx < -3) {
-      tintLeft.style.opacity = String(ratio);
+    } else if (dir === -1) {
+      tintLeft.style.opacity = String(state.ratio);
       tintRight.style.opacity = '0';
     } else {
       tintRight.style.opacity = '0';
       tintLeft.style.opacity = '0';
     }
 
-    const nextThresholdState = dx >= SWIPE_THRESHOLD ? 1 : dx <= -SWIPE_THRESHOLD ? -1 : 0;
-    if (nextThresholdState !== lastThresholdState) {
-      if (nextThresholdState !== 0) triggerHapticPulse();
-      lastThresholdState = nextThresholdState;
+    if (state.intent !== lastThresholdState) {
+      if (state.intent !== 0) triggerHapticPulse();
+      lastThresholdState = state.intent;
     }
-    wrapper.classList.toggle('fc-glow-right', nextThresholdState === 1);
-    wrapper.classList.toggle('fc-glow-left', nextThresholdState === -1);
-    badgeRight?.classList.toggle('is-ready', nextThresholdState === 1);
-    badgeLeft?.classList.toggle('is-ready', nextThresholdState === -1);
+    wrapper.classList.toggle('fc-glow-right', state.intent === 1);
+    wrapper.classList.toggle('fc-glow-left', state.intent === -1);
+    badgeRight?.classList.toggle('is-ready', state.intent === 1);
+    badgeLeft?.classList.toggle('is-ready', state.intent === -1);
   });
 
   function endPointer(e) {
-    // 完全に手が離れた瞬間に初めて確定またはキャンセルを判定する
     if (!isPointerDown) return;
     isPointerDown = false;
     wrapper.classList.remove('is-dragging');
@@ -293,7 +344,6 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       wrapper.releasePointerCapture(e.pointerId);
     }
 
-    // ほとんど動いていなければタップとみなして3Dフリップ
     if (!hasMoved && Math.abs(currentX) < 10 && Math.abs(currentY) < 10) {
       wrapper.style.transition = '';
       wrapper.style.transform = '';
@@ -304,16 +354,14 @@ export function mountInteractiveFlashcard(container, { frontHtml, backHtml, onKn
       return;
     }
 
-    const elapsed = performance.now() - startTime;
-    // 上下方向が大きくても、少しでも左右成分があればフリックとして寛容に受け入れる
-    const isQuickFlick = elapsed <= FLICK_MAX_DURATION && Math.abs(currentX) >= FLICK_MIN_DISTANCE;
+    const finalState = evaluateSwipeIntent();
+    const resolvedIntent = finalState.intent !== 0 ? finalState.intent : lastIntent;
 
-    if (currentX >= SWIPE_THRESHOLD || (isQuickFlick && currentX > 0)) {
+    if (resolvedIntent === 1) {
       triggerSwipeResult('right', currentY);
-    } else if (currentX <= -SWIPE_THRESHOLD || (isQuickFlick && currentX < 0)) {
+    } else if (resolvedIntent === -1) {
       triggerSwipeResult('left', currentY);
     } else {
-      // 迷って中央に戻したときは、滑らかに元の定位置へ戻る
       wrapper.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
       wrapper.style.transform = '';
       wrapper.classList.remove('fc-glow-right', 'fc-glow-left');
