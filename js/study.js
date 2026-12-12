@@ -18,6 +18,20 @@ import {
   ensureTimerControlsInPopover
 } from './studyTimer.js';
 
+const MAX_RESPONSE_TIME_MS = 120000; // 放置対策：1問あたり最大2分(120,000ms)で上限キャップ
+let currentQuestionStartedAt = 0;
+
+export function beginQuestionResponseTimer() {
+  currentQuestionStartedAt = performance.now();
+}
+
+export function consumeQuestionResponseTimeMs() {
+  if (!currentQuestionStartedAt || currentQuestionStartedAt <= 0) return null;
+  const elapsed = Math.round(performance.now() - currentQuestionStartedAt);
+  currentQuestionStartedAt = 0;
+  return Math.max(100, Math.min(MAX_RESPONSE_TIME_MS, elapsed));
+}
+
 function getContextPoolCards() {
   if (state.studyContext === 'folder') {
     return {
@@ -58,11 +72,22 @@ function getDynamicCardFontSize(htmlContent, hasImage = false, isBack = false) {
   }
 }
 
+function computeSlowCorrectCards(timings = [], answeredCount = 0) {
+  const correctTimings = timings.filter(t => t.isCorrect && t.timeMs > 0);
+  if (correctTimings.length < 2) return [];
+  const avgMs = correctTimings.reduce((acc, t) => acc + t.timeMs, 0) / correctTimings.length;
+  const thresholdMs = Math.max(5000, avgMs * 1.5);
+  return correctTimings
+    .filter(t => t.timeMs >= thresholdMs)
+    .sort((a, b) => b.timeMs - a.timeMs);
+}
+
 function finishStudySessionEarlyByTimeout() {
   stopAllStudyTimers();
   cleanupFlashcardGestures();
   const container = document.getElementById('study-card-container');
   const total = state.studyQueue.length;
+  const stats = state.studySessionStats;
   updateStudyProgressUI(state.currentStudyIndex, total, 'bg-amber-500');
   container.classList.remove('overflow-hidden');
   container.classList.add('overflow-y-auto');
@@ -70,13 +95,16 @@ function finishStudySessionEarlyByTimeout() {
     container,
     {
       totalCount: total,
-      correctCount: state.studySessionStats.correctCount,
-      wrongCards: state.studySessionStats.wrongCards,
-      modeLabel: `${state.studyModeLabel}（時間終了）`
+      correctCount: stats.correctCount,
+      wrongCards: stats.wrongCards,
+      modeLabel: `${state.studyModeLabel}（時間終了）`,
+      totalTimeMs: stats.totalTimeMs || 0,
+      answeredCount: stats.answeredCount || 0,
+      slowCorrectCards: computeSlowCorrectCards(stats.timings, stats.answeredCount)
     },
     {
       onRetryWrong: () => {
-        startQuizSession(state.studySessionStats.wrongCards, {
+        startQuizSession(stats.wrongCards, {
           isWeakMode: true,
           scope: 'weak',
           modeLabel: '間違えた問題の復習',
@@ -98,7 +126,7 @@ function finishStudySessionEarlyByTimeout() {
   );
   triggerSessionCompleteEffect(container, {
     totalCount: total,
-    correctCount: state.studySessionStats.correctCount
+    correctCount: stats.correctCount
   });
 }
 
@@ -202,7 +230,10 @@ export function startQuizSession(cardsList, config = {}) {
   state.studyHistory = [];
   state.studySessionStats = {
     correctCount: 0,
-    wrongCards: []
+    wrongCards: [],
+    totalTimeMs: 0,
+    answeredCount: 0,
+    timings: []
   };
 
   if (!skipPushState) {
@@ -231,13 +262,28 @@ export function startQuizSession(cardsList, config = {}) {
   renderCurrentQuestion();
 }
 
-export async function recordLearningLog(cardId, isCorrect) {
+export async function recordLearningLog(cardId, isCorrect, responseTimeMs = null) {
   if (!state.currentUser) return;
-  await supabaseClient.from('learning_logs').insert([{
+  const row = {
     user_id: state.currentUser.id,
     card_id: cardId,
     is_correct: isCorrect
-  }]);
+  };
+  if (typeof responseTimeMs === 'number' && responseTimeMs > 0) {
+    row.response_time_ms = Math.round(responseTimeMs);
+  }
+  await supabaseClient.from('learning_logs').insert([row]);
+}
+
+function recordSessionQuestionTiming(card, isCorrect, timeMs) {
+  if (!state.studySessionStats) return;
+  const safeMs = typeof timeMs === 'number' && timeMs > 0 ? timeMs : 0;
+  state.studySessionStats.totalTimeMs = (state.studySessionStats.totalTimeMs || 0) + safeMs;
+  state.studySessionStats.answeredCount = (state.studySessionStats.answeredCount || 0) + 1;
+  if (!Array.isArray(state.studySessionStats.timings)) {
+    state.studySessionStats.timings = [];
+  }
+  state.studySessionStats.timings.push({ card, isCorrect, timeMs: safeMs });
 }
 
 function renderCardStarButton(cardId) {
@@ -259,6 +305,13 @@ function undoLastFlashcard() {
     state.studySessionStats.correctCount = Math.max(0, state.studySessionStats.correctCount - 1);
   } else {
     state.studySessionStats.wrongCards.pop();
+  }
+  if (last.timeMs) {
+    state.studySessionStats.totalTimeMs = Math.max(0, (state.studySessionStats.totalTimeMs || 0) - last.timeMs);
+  }
+  state.studySessionStats.answeredCount = Math.max(0, (state.studySessionStats.answeredCount || 0) - 1);
+  if (Array.isArray(state.studySessionStats.timings)) {
+    state.studySessionStats.timings.pop();
   }
   state.lastUndoDirection = last.wasCorrect ? 'right' : 'left';
   state.currentStudyIndex = Math.max(0, state.currentStudyIndex - 1);
@@ -289,17 +342,21 @@ export function renderCurrentQuestion() {
     updateStudyProgressUI(total, total, 'bg-emerald-500');
     container.classList.remove('overflow-hidden');
     container.classList.add('overflow-y-auto');
+    const stats = state.studySessionStats;
     renderStudyResultScreen(
       container,
       {
         totalCount: total,
-        correctCount: state.studySessionStats.correctCount,
-        wrongCards: state.studySessionStats.wrongCards,
-        modeLabel: state.studyModeLabel
+        correctCount: stats.correctCount,
+        wrongCards: stats.wrongCards,
+        modeLabel: state.studyModeLabel,
+        totalTimeMs: stats.totalTimeMs || 0,
+        answeredCount: stats.answeredCount || total,
+        slowCorrectCards: computeSlowCorrectCards(stats.timings, stats.answeredCount)
       },
       {
         onRetryWrong: () => {
-          startQuizSession(state.studySessionStats.wrongCards, {
+          startQuizSession(stats.wrongCards, {
             isWeakMode: true,
             scope: 'weak',
             modeLabel: '間違えた問題の復習',
@@ -321,7 +378,7 @@ export function renderCurrentQuestion() {
     );
     triggerSessionCompleteEffect(container, {
       totalCount: total,
-      correctCount: state.studySessionStats.correctCount
+      correctCount: stats.correctCount
     });
     return;
   }
@@ -332,27 +389,21 @@ export function renderCurrentQuestion() {
 
   const card = state.studyQueue[state.currentStudyIndex];
   const fontClass = getFontClass(card.content?.font);
-
   const pools = getContextPoolCards();
   const isWeakCard = pools.weak.some(w => w.id === card.id);
-
   const weakBadge = isWeakCard
     ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/90">🔥 要復習</span>`
     : '';
-
   const metaBadge = (card.page_number !== null || card.question_number)
     ? `<span class="text-xs font-semibold text-slate-400">${card.page_number !== null ? `P.${card.page_number}` : ''} ${card.question_number ? escapeHtml(card.question_number) : ''}</span>`
     : '';
-
   const tagsBadges = Array.isArray(card.tags) && card.tags.length > 0
     ? card.tags.map(t => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">#${escapeHtml(t)}</span>`).join('')
     : '';
-
   const threeWayBadge = card._threeWayMeta
     ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">${escapeHtml(card._threeWayMeta.questionLabel)} → ${escapeHtml(card._threeWayMeta.answerLabel)}</span>`
     : '';
 
-  // Appleタイマー風の円グラフスロット + 星ボタンを右上に配置
   const headerBar = `
     <div class="shrink-0 flex justify-between items-center mb-1.5 sm:mb-2 min-h-[36px]">
       <div class="flex flex-wrap items-center gap-1.5">
@@ -369,12 +420,14 @@ export function renderCurrentQuestion() {
     </div>
   `;
 
+  // 問題表示時刻を記録
+  beginQuestionResponseTimer();
+
   if (card.card_type === 'basic') {
     const canUndo = state.studyHistory && state.studyHistory.length > 0;
     const tw = card._threeWayMeta;
     const frontTag = tw ? escapeHtml(tw.questionLabel) : 'QUESTION';
     const backTag = tw ? escapeHtml(tw.answerLabel) : 'ANSWER';
-
     const frontSizeClass = getDynamicCardFontSize(card.content.front, Boolean(card.content.frontImage), false);
     const backSizeClass = getDynamicCardFontSize(card.content.back, Boolean(card.content.backImage), true);
 
@@ -393,6 +446,7 @@ export function renderCurrentQuestion() {
         ${headerBar}
         <div id="flashcard-gesture-mount" class="flex-1 min-h-0 w-full"></div>
       </div>
+
       <div class="shrink-0 pt-2.5 sm:pt-3 pb-1 w-full">
         <div class="grid grid-cols-2 gap-2.5 sm:gap-4">
           <button id="judge-wrong-btn" type="button" class="bg-rose-500 hover:bg-rose-600 active:scale-[0.98] text-white font-bold py-3 sm:py-3.5 rounded-2xl shadow-sm transition flex items-center justify-center gap-1.5 text-sm sm:text-base">
@@ -404,6 +458,7 @@ export function renderCurrentQuestion() {
             <span class="hidden sm:inline text-xs opacity-75 font-mono">(→)</span>
           </button>
         </div>
+
         <div class="mt-2 text-center min-h-[34px] flex items-center justify-center">
           ${canUndo ? `
             <button id="flashcard-undo-btn" type="button"
@@ -424,18 +479,22 @@ export function renderCurrentQuestion() {
 
     const handleKnow = () => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       state.studySessionStats.correctCount++;
-      state.studyHistory.push({ card, wasCorrect: true });
-      recordLearningLog(card.id, true).catch(err => console.error(err));
+      recordSessionQuestionTiming(card, true, elapsedMs);
+      state.studyHistory.push({ card, wasCorrect: true, timeMs: elapsedMs || 0 });
+      recordLearningLog(card.id, true, elapsedMs).catch(err => console.error(err));
       state.currentStudyIndex++;
       renderCurrentQuestion();
     };
 
     const handleDontKnow = () => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       state.studySessionStats.wrongCards.push(card);
-      state.studyHistory.push({ card, wasCorrect: false });
-      recordLearningLog(card.id, false).catch(err => console.error(err));
+      recordSessionQuestionTiming(card, false, elapsedMs);
+      state.studyHistory.push({ card, wasCorrect: false, timeMs: elapsedMs || 0 });
+      recordLearningLog(card.id, false, elapsedMs).catch(err => console.error(err));
       state.currentStudyIndex++;
       renderCurrentQuestion();
     };
@@ -468,7 +527,6 @@ export function renderCurrentQuestion() {
     document.getElementById('judge-correct-btn').addEventListener('click', () => {
       gestureCtrl.swipeRight();
     });
-
     const undoBtn = document.getElementById('flashcard-undo-btn');
     if (undoBtn) {
       undoBtn.addEventListener('click', () => {
@@ -486,6 +544,7 @@ export function renderCurrentQuestion() {
         }
       }
     });
+
   } else if (card.card_type === 'order') {
     const shuffled = shuffleArray(card.content.items);
     let selectedOrder = [];
@@ -496,18 +555,22 @@ export function renderCurrentQuestion() {
         <p class="text-xs font-bold text-amber-600 mb-2">並べ替え問題（正しい順番にタップ）</p>
         <div class="text-xl md:text-3xl font-bold text-slate-800 mb-4 ${fontClass}">${sanitizeRichHtml(card.content.prompt)}</div>
         ${renderCardImageHtml(card.content.image, 'max-h-48')}
+
         <div class="mb-4 mt-3">
           <p class="text-xs text-slate-500 mb-1">あなたの解答順:</p>
           <div id="order-selected-box" class="min-h-[52px] p-3 bg-white border border-dashed border-slate-300 rounded-xl flex flex-wrap gap-2 items-center">
             <span class="text-xs text-slate-400">下の選択肢をタップしてください</span>
           </div>
         </div>
+
         <div>
           <p class="text-xs text-slate-500 mb-1">選択肢:</p>
           <div id="order-pool-box" class="flex flex-wrap gap-2"></div>
         </div>
+
         <div id="order-result-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
+
       <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto flex gap-3">
         <button id="order-reset-btn" type="button" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-3 rounded-xl transition">リセット</button>
         <button id="order-submit-btn" type="button" class="w-2/3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">解答を確定する</button>
@@ -535,16 +598,19 @@ export function renderCurrentQuestion() {
         });
       });
     }
+
     renderOrderState();
 
     const finishOrder = (forceFail = false) => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const userAnswers = selectedOrder.map(idx => shuffled[idx]);
       const isCorrect = !forceFail && userAnswers.length === shuffled.length && userAnswers.every((val, i) => val === card.content.items[i]);
-
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
+
+      recordSessionQuestionTiming(card, isCorrect, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
 
       const resultBox = document.getElementById('order-result-box');
       resultBox.classList.remove('hidden');
@@ -572,6 +638,7 @@ export function renderCurrentQuestion() {
     });
 
     startPerQuestionTimer({ onQuestionTimeout: () => finishOrder(true) });
+
   } else if (card.card_type === 'multi_element') {
     const count = card.content.answers.length;
     const inputsHtml = Array.from({ length: count }, (_, i) => `
@@ -590,6 +657,7 @@ export function renderCurrentQuestion() {
         <div class="space-y-2.5 mt-3">${inputsHtml}</div>
         <div id="multi-result-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
+
       <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
         <button id="multi-submit-btn" type="button" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl transition">採点する</button>
         <button id="multi-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
@@ -598,10 +666,12 @@ export function renderCurrentQuestion() {
 
     const finishMulti = (forceFail = false) => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const userInputs = [...document.querySelectorAll('.multi-answer-input')].map(el => el.value.trim());
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const remainingAnswers = card.content.answers.map(normalize);
       let matchedAll = !forceFail && userInputs.every(v => v !== '');
+
       if (matchedAll) {
         for (const u of userInputs) {
           const idx = remainingAnswers.indexOf(normalize(u));
@@ -609,11 +679,13 @@ export function renderCurrentQuestion() {
           remainingAnswers.splice(idx, 1);
         }
       }
-      const isCorrect = matchedAll && remainingAnswers.length === 0;
 
+      const isCorrect = matchedAll && remainingAnswers.length === 0;
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
+
+      recordSessionQuestionTiming(card, isCorrect, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
 
       document.querySelectorAll('.multi-answer-input').forEach(el => { el.disabled = true; });
       const resultBox = document.getElementById('multi-result-box');
@@ -637,11 +709,11 @@ export function renderCurrentQuestion() {
     });
 
     startPerQuestionTimer({ onQuestionTimeout: () => finishMulti(true) });
+
   } else if (card.card_type === 'cloze') {
     const rawText = card.content.text;
     const answers = [];
     let blankIndex = 0;
-
     const questionHtml = sanitizeRichHtml(rawText).replace(/\{\{(.+?)\}\}/g, (_, ans) => {
       answers.push(stripHtmlToText(ans));
       blankIndex++;
@@ -656,6 +728,7 @@ export function renderCurrentQuestion() {
         <div class="text-xl md:text-3xl leading-relaxed text-slate-800 bg-white p-5 md:p-7 rounded-2xl border border-slate-200 mt-2 ${fontClass}">${questionHtml}</div>
         <div id="cloze-result-box" class="hidden mt-4 p-3.5 rounded-xl"></div>
       </div>
+
       <div class="shrink-0 pt-3 max-w-4xl w-full mx-auto">
         <button id="cloze-submit-btn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition">答え合わせをする</button>
         <button id="cloze-next-btn" type="button" class="hidden w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition">次の問題へ →</button>
@@ -664,13 +737,16 @@ export function renderCurrentQuestion() {
 
     const finishCloze = (forceFail = false) => {
       stopQuestionTimerOnly();
+      const elapsedMs = consumeQuestionResponseTimeMs();
       const inputs = [...document.querySelectorAll('.cloze-blank-input')];
       const normalize = s => s.toLowerCase().replace(/\s+/g, '');
       const isCorrect = !forceFail && inputs.every((el, idx) => normalize(el.value) === normalize(answers[idx]));
 
       if (isCorrect) state.studySessionStats.correctCount++;
       else state.studySessionStats.wrongCards.push(card);
-      recordLearningLog(card.id, isCorrect).catch(err => console.error(err));
+
+      recordSessionQuestionTiming(card, isCorrect, elapsedMs);
+      recordLearningLog(card.id, isCorrect, elapsedMs).catch(err => console.error(err));
 
       inputs.forEach((el, idx) => {
         el.disabled = true;
@@ -745,6 +821,7 @@ export async function exitStudyToOrigin() {
     await loadFolderDecksAndSelector(state.currentFolder.id);
     return;
   }
+
   if (state.currentDeck) {
     const base = state.currentDeck.share_id && !state.isDeckOwner
       ? { share: state.currentDeck.share_id }
@@ -835,7 +912,6 @@ export function initStudyEvents() {
     state.studyOptions.shuffle = e.target.checked;
     handleLiveStudyOptionChange(state.studyScope);
   });
-
   document.getElementById('live-opt-reverse')?.addEventListener('change', (e) => {
     state.studyOptions.reverse = e.target.checked;
     handleLiveStudyOptionChange(state.studyScope);
