@@ -31,6 +31,7 @@ import { trackRecentAccess } from './recentTracker.js';
 import { extractCardPlainText, invalidateGlobalSearchCache } from './globalSearch.js';
 import { openDeckEditMode, exitDeckEditMode } from './deckEditor.js';
 import { renderUniversalFlashcardItem } from './universalCards.js';
+import { renderTargetBestRecordsPanel } from './testLeaderboard.js';
 
 let latestStatsByCard = {};
 let activeCardFilterMode = 'all';
@@ -42,7 +43,6 @@ function updateLikeButtonUI() {
   const icon = document.getElementById('like-deck-icon');
   const countEl = document.getElementById('like-deck-count');
   if (!btn || !icon || !countEl) return;
-
   icon.textContent = isCurrentDeckLiked ? '❤️' : '🤍';
   countEl.textContent = String(currentDeckLikesCount);
   btn.title = isCurrentDeckLiked ? '高評価を取り消す' : 'この単語帳に高評価する';
@@ -58,10 +58,8 @@ window.handleToggleLikeDeck = async function() {
     return;
   }
   if (!state.currentDeck) return;
-
   const btn = document.getElementById('toggle-like-deck-btn');
   if (btn) btn.disabled = true;
-
   try {
     const { data, error } = await supabaseClient.rpc('toggle_deck_like', {
       p_deck_id: state.currentDeck.id
@@ -88,11 +86,9 @@ window.handleDuplicateDeck = async function() {
     return;
   }
   if (!state.currentDeck) return;
-
   const defaultTitle = `${state.currentDeck.title}（コピー）`;
   const newTitle = prompt('自分の単語帳として複製します。新しいタイトルを入力してください:', defaultTitle);
   if (newTitle === null) return;
-
   const btn = document.getElementById('duplicate-deck-btn');
   const origText = btn ? btn.textContent : '📋 複製';
   if (btn) {
@@ -153,6 +149,32 @@ function switchDeckToolTab(tabId) {
   }
 }
 
+function ensureDeckBestRecordsSlot() {
+  let slot = document.getElementById('deck-best-records-slot');
+  if (slot) return slot;
+
+  // HTMLにスロットが未配置の場合は統計ボックスの直後に自動生成
+  const statAnchor = document.getElementById('stat-total-cards')?.closest('.grid');
+  if (statAnchor && statAnchor.parentElement) {
+    slot = document.createElement('div');
+    slot.id = 'deck-best-records-slot';
+    slot.className = 'my-4';
+    statAnchor.insertAdjacentElement('afterend', slot);
+    return slot;
+  }
+
+  const cardsListEl = document.getElementById('cards-list');
+  if (cardsListEl && cardsListEl.parentElement) {
+    slot = document.createElement('div');
+    slot.id = 'deck-best-records-slot';
+    slot.className = 'mb-4';
+    cardsListEl.parentElement.insertBefore(slot, cardsListEl);
+    return slot;
+  }
+
+  return null;
+}
+
 export async function openDeck(deckId, autoStudyMode = null, skipPushState = false, initialToolTab = null, isBackNav = false) {
   if (!isBackNav) {
     captureReturnContext({ type: 'deck', id: deckId });
@@ -199,30 +221,25 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
   state.isDeckOwner = state.currentUser && deck.user_id === state.currentUser.id;
   activeCardFilterMode = 'all';
   exitDeckEditMode(true);
-
   const searchInput = document.getElementById('deck-card-search-input');
   const searchClear = document.getElementById('deck-card-search-clear');
   if (searchInput) searchInput.value = '';
   if (searchClear) searchClear.classList.add('hidden');
   updateFilterChipUI();
-
   if (!skipPushState) {
     const params = deck.share_id && !state.isDeckOwner ? { share: deck.share_id } : { deck: deck.id };
     if (autoStudyMode) params.mode = autoStudyMode;
     updateUrlParams(params);
   }
-
   document.getElementById('detail-deck-title').textContent = deck.title;
   document.getElementById('detail-deck-textbook').textContent = deck.textbook_name ? `教科書: ${deck.textbook_name}` : '教科書未指定';
   await fetchDisplayNames([deck.user_id]);
   document.getElementById('detail-creator-name').textContent = state.profileCache[deck.user_id] || '作成者';
   document.getElementById('detail-creator-btn').onclick = () => window.openCreatorPage(deck.user_id);
-
   const sharedDeckBadge = document.getElementById('shared-deck-badge');
   const shareSettingsPanel = document.getElementById('share-settings-panel');
   const bulkImportOwnerBox = document.getElementById('bulk-import-owner-box');
   const enterEditBtn = document.getElementById('enter-deck-edit-mode-btn');
-
   if (state.isDeckOwner) {
     sharedDeckBadge.classList.add('hidden');
     shareSettingsPanel.classList.remove('hidden');
@@ -237,21 +254,17 @@ export async function setupAndRenderDeck(deck, autoStudyMode = null, skipPushSta
     if (bulkImportOwnerBox) bulkImportOwnerBox.classList.add('hidden');
     if (enterEditBtn) enterEditBtn.classList.add('hidden');
   }
-
   await Promise.all([
     checkAndRenderLikeButton(deck),
     checkAndRenderSaveButton(deck.id),
     renderDeckFolderToggles(deck.id)
   ]);
-
   if (initialToolTab && state.isDeckOwner) {
     setDeckToolsDrawerState(true, initialToolTab);
   } else {
     setDeckToolsDrawerState(false, null);
   }
-
   await loadCardsAndStats(deck.id);
-
   if (autoStudyMode === 'edit' && state.isDeckOwner) {
     showView('detail');
     enterEditModeFromDetail(true);
@@ -269,7 +282,6 @@ async function checkAndRenderLikeButton(deck) {
   if (!btn) return;
   currentDeckLikesCount = Number(deck.likes_count || 0);
   isCurrentDeckLiked = false;
-
   if (state.currentUser) {
     const { data } = await supabaseClient
       .from('deck_likes')
@@ -340,9 +352,9 @@ async function renderDeckClassShareToggles(deckId) {
   toggles.innerHTML = userClasses.map(cls => {
     const isShared = sharedSet.has(cls.id);
     return `
-      <button type="button" onclick="window.toggleDeckClassShare('${deckId}','${cls.id}', ${isShared})"
+      <button type="button" onclick="window.toggleDeckClassShare('${deckId}', '${cls.id}', ${isShared})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${isShared ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-300 hover:border-indigo-400'}">
-        ${isShared ? '✓' : '+'}${escapeHtml(cls.name)}
+        ${isShared ? '✓ ' : '+ '}${escapeHtml(cls.name)}
       </button>
     `;
   }).join('');
@@ -361,9 +373,9 @@ async function renderDeckFolderToggles(deckId) {
   toggles.innerHTML = folders.map(folder => {
     const inFolder = (folder.folder_decks || []).some(fd => fd.deck_id === deckId);
     return `
-      <button type="button" onclick="window.toggleDeckFolder('${deckId}','${folder.id}', ${inFolder})"
+      <button type="button" onclick="window.toggleDeckFolder('${deckId}', '${folder.id}', ${inFolder})"
         class="text-xs px-2.5 py-1 rounded-full font-semibold border transition ${inFolder ? 'bg-amber-500 text-white border-amber-500' : 'bg-white text-slate-600 border-slate-300 hover:border-amber-400'}">
-        ${inFolder ? '✓📁' : '+📁'}${escapeHtml(folder.title)}
+        ${inFolder ? '✓ 📁 ' : '+ 📁 '}${escapeHtml(folder.title)}
       </button>
     `;
   }).join('');
@@ -373,6 +385,13 @@ export async function loadCardsAndStats(deckId) {
   const cardsListEl = document.getElementById('cards-list');
   cardsListEl.innerHTML = '<p class="text-slate-500 text-sm">カードと学習履歴を読み込み中...</p>';
   await loadUserStarredCards();
+
+  // テストモードの自己ベスト記録を非同期描画
+  const bestRecordsSlot = ensureDeckBestRecordsSlot();
+  if (bestRecordsSlot) {
+    renderTargetBestRecordsPanel(bestRecordsSlot, { targetType: 'deck', targetId: deckId });
+  }
+
   let { data: cards, error } = await supabaseClient
     .from('cards')
     .select('*')
@@ -460,13 +479,6 @@ export function renderFilteredCardsList() {
     cardsListEl.innerHTML = '<p class="text-slate-500 text-xs bg-white p-4 rounded-xl border border-slate-200/80 text-center">条件に一致するカードがありません。</p>';
     return;
   }
-  const typeBadgeMap = {
-    basic: { label: '一問一答', color: 'bg-blue-100 text-blue-700' },
-    three_way: { label: '3面カード', color: 'bg-teal-100 text-teal-800' },
-    order: { label: '並べ替え', color: 'bg-amber-100 text-amber-700' },
-    multi_element: { label: '複数要素', color: 'bg-purple-100 text-purple-700' },
-    cloze: { label: '穴埋め', color: 'bg-emerald-100 text-emerald-700' }
-  };
   cardsListEl.innerHTML = filteredCards.map((card, idx) => {
     return renderUniversalFlashcardItem(card, idx, {
       stat: latestStatsByCard[card.id],
@@ -508,7 +520,6 @@ export function initDeckDetailEvents() {
       setDeckToolsDrawerState(true, tabId);
     }
   };
-
   const cardSearchInput = document.getElementById('deck-card-search-input');
   const cardSearchClear = document.getElementById('deck-card-search-clear');
   if (cardSearchInput) {
@@ -532,7 +543,6 @@ export function initDeckDetailEvents() {
       renderFilteredCardsList();
     });
   });
-
   document.getElementById('toggle-save-deck-btn').addEventListener('click', async () => {
     if (!state.currentUser || !state.currentDeck || state.isDeckOwner) return;
     if (state.isCurrentDeckSaved) {
@@ -545,7 +555,6 @@ export function initDeckDetailEvents() {
     invalidateGlobalSearchCache();
     updateSaveButtonUI();
   });
-
   document.getElementById('deck-visibility-select').addEventListener('change', async (e) => {
     if (!state.currentDeck || !state.isDeckOwner) return;
     const { data, error } = await supabaseClient.rpc('update_deck_settings', {
@@ -558,7 +567,6 @@ export function initDeckDetailEvents() {
       updateShareLinkBox(data);
     }
   });
-
   document.getElementById('copy-share-url-btn').addEventListener('click', async () => {
     const input = document.getElementById('share-url-input');
     const btn = document.getElementById('copy-share-url-btn');
@@ -573,10 +581,8 @@ export function initDeckDetailEvents() {
       alert('共有URLをコピーしました！');
     }
   });
-
   initImportExportEvents(loadCardsAndStats);
   window.openDeck = openDeck;
-
   window.toggleDeckClassShare = async function(deckId, classId, currentlyShared) {
     if (!state.currentUser) return;
     if (currentlyShared) {
@@ -586,7 +592,6 @@ export function initDeckDetailEvents() {
     }
     await renderDeckClassShareToggles(deckId);
   };
-
   window.toggleDeckFolder = async function(deckId, folderId, currentlyInFolder) {
     if (!state.currentUser) return;
     if (currentlyInFolder) {
@@ -596,7 +601,6 @@ export function initDeckDetailEvents() {
     }
     await renderDeckFolderToggles(deckId);
   };
-
   window.deleteCard = async function(cardId) {
     if (!state.isDeckOwner || !confirm('このカードを削除しますか？')) return;
     const { error } = await supabaseClient.from('cards').delete().eq('id', cardId);
@@ -606,7 +610,6 @@ export function initDeckDetailEvents() {
       await loadCardsAndStats(state.currentDeck.id);
     }
   };
-
   window.toggleInlineEditTag = function(cardId, tag) {
     const input = document.getElementById(`edit-tags-${cardId}`);
     if (!input) return;
@@ -615,7 +618,6 @@ export function initDeckDetailEvents() {
     else cur.add(tag);
     input.value = [...cur].join(', ');
   };
-
   window.openEditCard = function(cardId) {
     if (!state.isDeckOwner) return;
     const card = state.currentCards.find(c => c.id === cardId);
@@ -715,7 +717,7 @@ export function initDeckDetailEvents() {
         <div class="flex flex-wrap items-center gap-1 mt-1">
           <span class="text-[10px] text-slate-400">既存タグ:</span>
           ${existingDeckTags.map(t => `
-            <button type="button" onclick="window.toggleInlineEditTag('${cardId}','${escapeHtml(t)}')"
+            <button type="button" onclick="window.toggleInlineEditTag('${cardId}', '${escapeHtml(t)}')"
               class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-300 bg-white text-slate-600 hover:border-indigo-400">
               +${escapeHtml(t)}
             </button>
@@ -750,7 +752,6 @@ export function initDeckDetailEvents() {
     bindRichEditors(formBox);
     bindImagePickers(formBox);
   };
-
   window.saveEditedCard = async function(cardId) {
     if (!state.isDeckOwner || !state.currentDeck) return;
     const card = state.currentCards.find(c => c.id === cardId);
