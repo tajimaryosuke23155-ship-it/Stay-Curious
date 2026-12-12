@@ -2,6 +2,7 @@
 import { supabaseClient, escapeHtml } from './config.js';
 import { state } from './state.js';
 import { triggerNewRecordEffect } from './studyEffects.js';
+import { playCompleteSound } from './soundEffects.js';
 
 export function formatRaceTime(ms = 0) {
   const safeMs = Math.max(0, Math.round(Number(ms) || 0));
@@ -162,9 +163,9 @@ export async function mountTestLeaderboardPanel(mountEl, params) {
       currentUserId
     } = result;
 
-    // 自己ベスト更新時はゴールドの紙吹雪エフェクトを発火！
     if (isNewBest) {
       triggerNewRecordEffect(mountEl);
+      playCompleteSound(true);
     }
 
     let personalBannerHtml = '';
@@ -269,9 +270,6 @@ export async function mountTestLeaderboardPanel(mountEl, params) {
   }
 }
 
-/**
- * デッキ詳細画面（またはフォルダ詳細画面）に自分の自己ベスト＆1位記録一覧を描画する
- */
 export async function renderTargetBestRecordsPanel(mountEl, { targetType = 'deck', targetId }) {
   if (!mountEl || !targetId || !state.currentUser) {
     if (mountEl) mountEl.innerHTML = '';
@@ -292,7 +290,6 @@ export async function renderTargetBestRecordsPanel(mountEl, { targetType = 'deck
       return;
     }
 
-    // カテゴリ（format × question_count × is_reverse）ごとに集計
     const categoryMap = new Map();
     rows.forEach(row => {
       const key = `${row.format}__${row.question_count}__${row.is_reverse ? '1' : '0'}`;
