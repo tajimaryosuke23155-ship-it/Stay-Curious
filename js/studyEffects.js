@@ -223,3 +223,51 @@ export function ensureSoundToggleInStudyPopover() {
     }
   });
 }
+
+// js/studyEffects.js の末尾に追加
+export function triggerNewRecordEffect(containerEl) {
+  if (!containerEl) return;
+
+  const colors = ['#f59e0b', '#fbbf24', '#fcd34d', '#10b981', '#8b5cf6', '#f43f5e'];
+  const overlay = document.createElement('div');
+  overlay.className = 'pointer-events-none fixed inset-0 z-50 overflow-hidden';
+  document.body.appendChild(overlay);
+
+  // ゴールド中心の紙吹雪を60枚生成
+  for (let i = 0; i < 60; i++) {
+    const piece = document.createElement('div');
+    const color = colors[i % colors.length];
+    const left = Math.random() * 100;
+    const size = 6 + Math.random() * 7;
+    const duration = 1800 + Math.random() * 1400;
+    const delay = Math.random() * 450;
+    const drift = (Math.random() - 0.5) * 160;
+    const rotateEnd = 360 + Math.random() * 720;
+
+    piece.style.cssText = `
+      position: absolute;
+      top: -16px;
+      left: ${left}%;
+      width: ${size}px;
+      height: ${size * 0.6}px;
+      background-color: ${color};
+      border-radius: 2px;
+      opacity: 0.95;
+      transform: translate3d(0, 0, 0) rotate(0deg);
+      transition: transform ${duration}ms cubic-bezier(0.22, 0.61, 0.36, 1) ${delay}ms,
+                  opacity ${duration * 0.35}ms ease-out ${delay + duration * 0.65}ms;
+    `;
+    overlay.appendChild(piece);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        piece.style.transform = `translate3d(${drift}px, ${window.innerHeight + 40}px, 0) rotate(${rotateEnd}deg)`;
+        piece.style.opacity = '0';
+      });
+    });
+  }
+
+  setTimeout(() => {
+    overlay.remove();
+  }, 3800);
+}
